@@ -369,6 +369,45 @@ test('the music is drawn larger to fill a tall box, but never so large that fewe
   });
 });
 
+/** How the noteheads and the marker sit in the box, top to bottom. */
+const upright = (page) => page.evaluate(() => {
+  const box = document.getElementById('score').getBoundingClientRect();
+  const heads = [...document.querySelectorAll('[data-key]')].map((head) => head.getBoundingClientRect());
+  const marker = document.querySelector('.score-marker').getBoundingClientRect();
+  const svg = document.querySelector('#score svg');
+  return {
+    headsCut: heads.filter((head) => head.top < box.top - 0.5 || head.bottom > box.bottom + 0.5).length,
+    markerCut: marker.top < box.top - 0.5 || marker.bottom > box.bottom + 0.5,
+    scale: svg.getBoundingClientRect().height / svg.height.baseVal.value,
+    scrolls: document.getElementById('score').style.overflowY,
+  };
+});
+
+// tall.musicxml reaches from the lowest note of the piano to the highest: its one line is 327.5 px tall at natural size.
+test('in a short box the whole height of the music is shown, drawn smaller rather than cut off', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openInBox(page, baseUrl, 'tall.musicxml', 844, 240);
+
+    const fit = await upright(page);
+    assert.equal(fit.headsCut, 0);
+    assert.ok(Math.abs(fit.scale - 234 / 327.5) < 0.01, JSON.stringify(fit));      // 0.71: the box height, less a little air
+    assert.equal(fit.scrolls, 'hidden');
+  });
+});
+
+test('when the music cannot be drawn small enough to fit, the box scrolls up and down and keeps the staves in view', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });         // scroll in one jump, so the place can be read at once
+    await openInBox(page, baseUrl, 'tall.musicxml', 844, 150);
+    await page.evaluate(() => window.view.showStep(0));
+
+    const fit = await upright(page);
+    assert.ok(Math.abs(fit.scale - 0.6) < 0.01, JSON.stringify(fit));               // never smaller than this
+    assert.equal(fit.scrolls, 'auto');
+    assert.equal(fit.markerCut, false);
+  });
+});
+
 test('a box with no fixed height leaves the music at its natural size', async () => {
   await withPage(async (page, baseUrl) => {
     await open(page, baseUrl, 'two-hands.musicxml');

@@ -16,7 +16,8 @@ const BAND_UNITS = 2.5;        // the marker and loop band reach this far above 
 const TAP_UNITS = 4;           // a tap this far above or below the staves still counts as on the bar
 
 // One long line: as tall as the box allows, but always with about two and a half bars in view.
-const ONE = { from: 0.9, to: 1.5, minVisible: 640 };
+// A line too tall for the box is drawn smaller, down to `smallest`, so that no note is cut off.
+const ONE = { smallest: 0.6, from: 0.9, to: 1.5, minVisible: 640 };
 // Several lines: used when the box could hold two lines or more. Sized by the width of the box.
 const MANY = { from: 0.9, to: 1.4, widthAtFullSize: 800, linesNeeded: 2.1 };
 // Where the marker may sit before the music scrolls: fractions of the visible width or height.
@@ -131,11 +132,16 @@ export class ScoreView {
         this.container.scrollTo({ top: Math.max(0, place.top - LINE_TOP * visible), behavior });
       }
     } else {
+      const to = {};
       const visible = this.container.clientWidth;
       const x = place.left - this.container.scrollLeft;
-      if (x < KEEP_FROM * visible || x + place.width > KEEP_TO * visible) {
-        this.container.scrollTo({ left: Math.max(0, place.left - SCROLL_TO * visible), behavior });
+      if (x < KEEP_FROM * visible || x + place.width > KEEP_TO * visible) to.left = Math.max(0, place.left - SCROLL_TO * visible);
+      const tall = this.container.clientHeight;
+      if (this.container.scrollHeight > tall + 1) {            // a line taller than the box: keep its staves in the middle
+        const y = place.top - this.container.scrollTop;
+        if (y < 0 || y + place.height > tall) to.top = Math.max(0, place.top - (tall - place.height) / 2);
       }
+      if ('left' in to || 'top' in to) this.container.scrollTo({ ...to, behavior });
     }
   }
 
@@ -166,7 +172,8 @@ export class ScoreView {
     this.sheet.style.display = 'none';                       // measure the box without the music in it
     const height = this.container.clientHeight, width = this.container.clientWidth;
     this.sheet.style.display = '';
-    const scale = height < 50 ? 1 : clamp(Math.min((height - 6) / this.lineHeight, width / ONE.minVisible), ONE.from, ONE.to);
+    const widest = Math.max(width / ONE.minVisible, ONE.from);
+    const scale = height < 50 ? 1 : clamp(Math.min((height - 6) / this.lineHeight, widest), ONE.smallest, ONE.to);
 
     if (height >= MANY.linesNeeded * this.lineHeight * scale) {
       const zoom = clamp(width / MANY.widthAtFullSize, MANY.from, MANY.to);
@@ -181,6 +188,8 @@ export class ScoreView {
       const svg = this._svg();
       svg.style.width = `${svg.width.baseVal.value * scale}px`;
       svg.style.height = `${svg.height.baseVal.value * scale}px`;
+      // Too tall even at the smallest size: the box scrolls up and down, and follows the staves.
+      this.container.style.overflowY = height >= 50 && this.lineHeight * scale > height ? 'auto' : 'hidden';
     }
     this._placeMarker();
     this._placeLoop();
