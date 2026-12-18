@@ -9,6 +9,7 @@ const STAFF = { right: 0, left: 1 };
 const OPTIONS = { autoResize: false, backend: 'svg', drawTitle: false, drawPartNames: false, drawCredits: false,
                   renderSingleHorizontalStaffline: true, followCursor: false };
 const PAGE_MARGIN = 1;         // OSMD units of 10 px: the phone screen has no room for wide margins
+const LONGEST_LINE = 2000000;  // px. OSMD squeezes one long line into 32767 px unless told it may be longer
 const MARKER_PAD = 5;          // px either side of the noteheads
 const STAFF_UNITS = 4;         // a staff is four spaces tall
 const BAND_UNITS = 2.5;        // the marker and loop band reach this far above and below the staves
@@ -47,7 +48,9 @@ async function readable(source) {
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       return binary;
     }
-    text = new TextDecoder().decode(bytes);
+    // Most notation programs write UTF-8. A few write UTF-16, which starts with a byte order mark.
+    const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : null;
+    text = new TextDecoder(utf16 ?? 'utf-8').decode(bytes);
   }
   const doc = new DOMParser().parseFromString(text.trim(), 'application/xml');
   if (doc.getElementsByTagName('parsererror').length > 0 || doc.documentElement.nodeName !== 'score-partwise') {
@@ -87,6 +90,7 @@ export class ScoreView {
       const osmd = new globalThis.opensheetmusicdisplay.OpenSheetMusicDisplay(this.music, OPTIONS);
       const rules = osmd.EngravingRules;
       rules.PageTopMargin = rules.PageBottomMargin = rules.PageLeftMargin = rules.PageRightMargin = PAGE_MARGIN;
+      rules.SheetMaximumWidth = LONGEST_LINE;
       await osmd.load(await readable(source));
       this.osmd = osmd;
       this._draw('one', 1);

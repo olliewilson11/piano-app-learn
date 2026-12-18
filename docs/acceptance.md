@@ -1,0 +1,42 @@
+# Acceptance: the first build on the real piano
+
+The design sets four checks. They are run on the piano, with the phone or tablet on the music stand.
+Results are filled in here once the owner has run them.
+
+## Before the checks
+
+1. Open the app's address in Safari on the iPhone or iPad.
+2. Share, then Add to Home Screen. Open the app from the home screen.
+3. Home, Microphone check. The level should move when a note is played and "Notes heard" should name it.
+
+## The four checks
+
+| # | Check | How | Result |
+| --- | --- | --- | --- |
+| 1 | The built-in piece can be played hands separately with no more than one false red in 50 notes the microphone can check | Play music, Ode to Joy, Allow microphone. Choose Right and play it through, then Left. Count any note that turns red although it was played right | Not yet run |
+| 2 | Verdicts arrive within about a quarter of a second | Watch whether the blue lands with the note or lags behind it | Not yet run |
+| 3 | Listening still works straight after the app plays a bar back | Press Listen, wait for the bar to finish, then play the next note | Not yet run |
+| 4 | A notation file from the player's own device loads and shows correctly | Pieces, Add a piece, pick a .musicxml or .mxl file, open it and compare it with the printed music | Not yet run |
+
+## The recording to send back
+
+On Microphone check, press Record 10 seconds and play, in this order:
+
+1. a C major chord (C, E and G above middle C), held for two seconds
+2. the scale of C major, one octave up from middle C
+3. the same key four times at a walking pace, lifting the finger between strikes
+4. the same key four times quickly, barely lifting the finger
+
+Then save or share `mic-test.wav` and send it back. Parts 3 and 4 show how a repeated note sounds on this piano:
+the listener only counts a note as played again when it gets clearly louder, and no recording so far has a repeated note in it.
+
+## What the tests on the computer already show
+
+| Test | Result |
+| --- | --- |
+| The recording of twenty chords replayed through the listener, at five block sizes | 20 of 20 right each time, no false red |
+| The same recording played to the whole app in Chrome as its microphone | All 64 notes blue or grey, none red, 11 of 11 bars clean |
+| The held chords of both recordings with one note moved by a semitone or a tone | 170 of 172 not accepted |
+| A "right" verdict | About 0.2 s after the strike. 0.35 s when the notes of a chord land unevenly |
+
+All of this is Chrome on a computer hearing recordings. Safari on the iPhone hearing the piano live is what the four checks are for.

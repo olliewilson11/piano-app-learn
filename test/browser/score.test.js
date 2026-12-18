@@ -497,3 +497,59 @@ test('marks and the marker stay on their notes when the box changes shape and th
     assert.ok(wide.marker.left <= wide.heads[shown].left && wide.marker.right >= wide.heads[shown].right);
   });
 });
+
+test('a long piece on one line keeps its natural spacing instead of being squeezed', async () => {
+  await withPage(async (page, baseUrl, errors) => {
+    await page.goto(baseUrl + '/test/fixtures/page.html');
+    await page.evaluate(() => Object.assign(document.getElementById('score').style, { width: '844px', height: '279px' }));
+
+    const result = await page.evaluate(async () => {
+      // The built-in piece thirty times over: 240 bars.
+      const starter = await (await fetch('/pieces/starter.musicxml')).text();
+      const bars = starter.match(/    <measure number="\d+">[\s\S]*?    <\/measure>\n/g);
+      const attributes = bars[0].match(/      <attributes>[\s\S]*?<\/attributes>\n/)[0];
+      const plain = bars.map((bar) => bar.replace(attributes, '').replace(/      <barline[\s\S]*?<\/barline>\n/, ''));
+      let long = starter.slice(0, starter.indexOf(bars[0])) + bars[0].replace(/      <barline[\s\S]*?<\/barline>\n/, '');
+      for (let i = 1; i < 240; i++) long += plain[i % 8].replace(/number="\d+"/, `number="${i + 1}"`);
+      long += '  </part>\n</score-partwise>\n';
+
+      const { ScoreView } = await import('/js/score/view.js');
+      const view = new ScoreView(document.getElementById('score'));
+      const steps = await view.load(long);
+      const svg = document.querySelector('#score svg');
+      const last = document.querySelector(`[data-key="${steps.length - 1}:0"]`).getBoundingClientRect();
+      return { lines: document.getElementById('score').dataset.lines, bars: steps[steps.length - 1].bar + 1,
+               widthPerBar: svg.width.baseVal.value / 240, lastInside: last.right <= svg.getBoundingClientRect().right };
+    });
+
+    assert.equal(result.lines, 'one');
+    assert.equal(result.bars, 240);
+    // Drawn freely, these bars are 156 px wide. Squeezed into the library's usual limit they would be 136 px.
+    assert.ok(result.widthPerBar > 150, `each bar gets ${result.widthPerBar} px`);
+    assert.equal(result.lastInside, true);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('a MusicXML file saved as UTF-16 loads from a Blob', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + '/test/fixtures/page.html');
+
+    const loaded = await page.evaluate(async () => {
+      const text = await (await fetch('/test/fixtures/tie-and-rest.musicxml')).text();
+      const encode = (littleEndian) => {
+        const bytes = new Uint8Array(2 + 2 * text.length);
+        const view = new DataView(bytes.buffer);
+        view.setUint16(0, 0xfeff, littleEndian);                 // the byte order mark
+        for (let i = 0; i < text.length; i++) view.setUint16(2 + 2 * i, text.charCodeAt(i), littleEndian);
+        return new Blob([bytes]);
+      };
+      const { ScoreView } = await import('/js/score/view.js');
+      const view = new ScoreView(document.getElementById('score'));
+      const midis = (steps) => steps.map((step) => step.notes.map((n) => n.midi));
+      return [midis(await view.load(encode(true))), midis(await view.load(encode(false)))];
+    });
+
+    assert.deepEqual(loaded, [[[60], [64]], [[60], [64]]]);
+  });
+});

@@ -424,3 +424,38 @@ test('turning the phone lays the music out again, keeps the marks and brings the
     assert.equal(inView, true);
   });
 });
+
+test('a file the chooser greys out can be picked from all files instead', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openLibrary(page, baseUrl);
+
+    const unfiltered = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: /all files/ }).click();
+    const chooser = await unfiltered;
+    assert.equal(await chooser.element().getAttribute('accept'), null);
+    await chooser.setFiles(fixture('two-hands.musicxml'));
+    await page.getByRole('button', { name: 'two-hands', exact: true }).waitFor();
+
+    const filtered = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Add a piece' }).click();
+    assert.equal(await (await filtered).element().getAttribute('accept'), '.musicxml,.xml,.mxl');
+  });
+});
+
+test('the microphone cannot be asked for until the music is on the screen', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.route('**/vendor/opensheetmusicdisplay.min.js', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    await openLibrary(page, baseUrl);
+    await page.getByRole('button', { name: /Ode to Joy/ }).click();
+
+    const allow = page.getByRole('button', { name: 'Allow microphone' });
+    await allow.waitFor();
+    assert.equal(await allow.isDisabled(), true);
+
+    await waitForPlayer(page);
+    assert.equal(await allow.isEnabled(), true);
+  });
+});

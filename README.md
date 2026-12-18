@@ -7,6 +7,20 @@ This is the first build: one piece at a time, wait mode only. The design and the
 ## Running it
 
 It is a static site with no build step. Serve the repository root over HTTPS (the microphone needs it) and open `index.html`.
+On a phone, add it to the home screen. After one visit with a connection it also opens without one.
+
+Home has a small "Microphone check" link. It shows what the phone hears and records ten seconds to send to the builder.
+
+## Where things are
+
+| Folder | What is in it |
+| --- | --- |
+| `js/listen/` | The listener: Fourier maths, the check of one step, strike detection over the live stream, the microphone |
+| `js/practice/` | Wait-mode practice: which step is next, which hand, looping a bar |
+| `js/score/` | Steps from the notation file, and drawing and colouring the music |
+| `js/audio/`, `js/store/`, `js/ui/` | Playback, storage on the device, the screens |
+| `pieces/` | The built-in piece: the "Ode to Joy" melody in an arrangement written for this app |
+| `docs/` | The design, the build plan and the acceptance checks |
 
 ## Tests
 

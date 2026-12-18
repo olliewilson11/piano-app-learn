@@ -6,21 +6,26 @@ import { ScoreView } from '../score/view.js';
 const STARTER = { id: 'starter', title: 'Ode to Joy', detail: 'Beethoven. Built in.' };
 const STARTER_URL = new URL('../../pieces/starter.musicxml', import.meta.url);
 const UNREADABLE = 'This file could not be read as sheet music';
+const ACCEPT = '.musicxml,.xml,.mxl';
 
 export function mountLibrary(host, { onOpen, onBack }) {
   const back = el('button', { type: 'button', className: 'back', textContent: 'Home' });
   const list = el('ul', { className: 'pieces' });
   const add = el('button', { type: 'button', className: 'action action-main', textContent: 'Add a piece' });
-  const input = el('input', { type: 'file', accept: '.musicxml,.xml,.mxl', hidden: true });
+  const input = el('input', { type: 'file', hidden: true });
+  // Some phones grey out files whose kind they do not know. This opens the chooser with no filter.
+  const anyFile = el('button', { type: 'button', className: 'text-link', textContent: 'File greyed out? Choose from all files' });
   const message = el('p', { className: 'library-message', attrs: { role: 'status' } });
   // A new file is drawn once in this off-screen box, to prove it can be read before it is kept.
   const proof = el('div', { className: 'library-proof', attrs: { 'aria-hidden': 'true' } });
+  input.setAttribute('accept', ACCEPT);
   host.replaceChildren(el('div', { className: 'library' }, [
     back,
     el('h1', { textContent: 'Pieces' }),
     list,
     add, input,
     el('p', { className: 'library-hint', textContent: 'Notation files from this device: .musicxml, .xml or .mxl.' }),
+    anyFile,
     message, proof,
   ]));
   let closed = false;
@@ -66,10 +71,8 @@ export function mountLibrary(host, { onOpen, onBack }) {
     message.textContent = 'Reading the file';
     const title = file.name.replace(/\.[^.]+$/, '');
     try {
-      const start = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-      const source = start[0] === 0x50 && start[1] === 0x4b ? file : await file.text();     // 'PK': a compressed .mxl
-      await new ScoreView(proof).load(source);
-      await savePiece({ id: crypto.randomUUID?.() ?? `piece-${Date.now()}`, title, source });
+      await new ScoreView(proof).load(file);
+      await savePiece({ id: crypto.randomUUID?.() ?? `piece-${Date.now()}`, title, source: file });
       message.textContent = `Added ${title}`;
     } catch {
       message.textContent = UNREADABLE;
@@ -79,7 +82,12 @@ export function mountLibrary(host, { onOpen, onBack }) {
   }
 
   back.addEventListener('click', onBack);
-  add.addEventListener('click', () => input.click());
+  const choose = (filtered) => {
+    if (filtered) input.setAttribute('accept', ACCEPT); else input.removeAttribute('accept');
+    input.click();
+  };
+  add.addEventListener('click', () => choose(true));
+  anyFile.addEventListener('click', () => choose(false));
   input.addEventListener('change', () => {
     const file = input.files[0];
     input.value = '';

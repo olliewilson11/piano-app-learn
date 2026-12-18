@@ -27,7 +27,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   const listen = el('button', { type: 'button', className: 'bar-button', textContent: 'Listen' });
   const remeasure = el('button', { type: 'button', className: 'bar-button', textContent: 'Re-measure room' });
   const scoreBox = el('div', { className: 'score' });
-  const micButton = el('button', { type: 'button', className: 'status-mic', textContent: 'Allow microphone' });
+  const micButton = el('button', { type: 'button', className: 'status-mic', textContent: 'Allow microphone', disabled: true });
   const message = el('p', { className: 'status-message', attrs: { role: 'status' } });
   const loopText = el('span', { className: 'status-loop' });
   const stopLoop = el('button', { type: 'button', className: 'bar-button', textContent: 'Stop loop', hidden: true });
@@ -234,6 +234,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     session = new Session(steps, { hand: saved?.hand ?? 'both', cleanBars: saved?.cleanBars ?? [] });
     view.setHand(session.hand);
     say('The app needs the microphone to hear the piano.');
+    micButton.disabled = false;
     refresh();
     if (testing) window.__test = { verdict: onVerdict };
   })();
