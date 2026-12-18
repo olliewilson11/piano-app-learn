@@ -14,9 +14,11 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
 };
 
-function serve() {
+function serve(prefix) {
   const server = http.createServer((req, res) => {
     let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (!rel.startsWith(prefix + '/')) { res.writeHead(404); res.end('not found'); return; }
+    rel = rel.slice(prefix.length);
     if (rel.endsWith('/')) rel += 'index.html';
     const file = path.join(ROOT, rel);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -32,17 +34,18 @@ function serve() {
  * Run fn(page, baseUrl, errors, { stopServer }) against the app served from the repository root.
  * errors collects uncaught page errors. stopServer() takes the site away, as if the connection dropped.
  * fakeMicWav: path of a WAV file that Chrome plays as the microphone.
+ * prefix: serve the app under this path, such as '/piano', the way GitHub Pages serves a project site.
  */
-export async function withPage(fn, { fakeMicWav = null } = {}) {
-  const server = await serve();
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+export async function withPage(fn, { fakeMicWav = null, prefix = '' } = {}) {
+  const server = await serve(prefix);
+  const baseUrl = `http://127.0.0.1:${server.address().port}${prefix}`;
   const args = ['--no-sandbox', '--autoplay-policy=no-user-gesture-required',
                 '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
   if (fakeMicWav) args.push(`--use-file-for-fake-audio-capture=${fakeMicWav}`);
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args });
   try {
     const context = await browser.newContext({ viewport: { width: 844, height: 390 } });
-    await context.grantPermissions(['microphone'], { origin: baseUrl });
+    await context.grantPermissions(['microphone'], { origin: new URL(baseUrl).origin });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));

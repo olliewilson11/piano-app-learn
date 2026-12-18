@@ -59,3 +59,34 @@ test('after one visit with a connection, the app opens and plays a piece with no
     assert.deepEqual(errors, []);
   }, { fakeMicWav: toneWav() });
 });
+
+test('served from a folder of a site, as GitHub Pages does, the app still loads every file and works with no connection', { timeout: 90000 }, async () => {
+  await withPage(async (page, baseUrl, errors, { stopServer }) => {
+    const failed = [];
+    page.on('response', (response) => { if (response.status() >= 400) failed.push(response.url()); });
+    await page.goto(baseUrl + '/');
+    await page.getByRole('button', { name: 'Play music' }).waitFor();
+    const scope = await page.evaluate(() => Promise.race([
+      navigator.serviceWorker.ready.then(async (registration) => {
+        if (!navigator.serviceWorker.controller) {
+          await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+        }
+        return new URL(registration.scope).pathname;
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('no service worker took charge of the page within 10 s')), 10000)),
+    ]));
+    assert.equal(scope, '/piano-app-learn/');
+
+    await stopServer();
+    await page.reload();
+
+    await page.getByRole('button', { name: 'Play music' }).click();
+    await page.getByRole('button', { name: /Ode to Joy/ }).click();
+    await page.waitForFunction(() => document.querySelector('.score svg')
+      && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
+    await page.getByRole('button', { name: 'Allow microphone' }).click();
+    await page.getByText('Stay quiet for a moment').waitFor({ timeout: 5000 });
+    assert.deepEqual(failed, []);
+    assert.deepEqual(errors, []);
+  }, { fakeMicWav: toneWav(), prefix: '/piano-app-learn' });
+});
