@@ -16,10 +16,13 @@ export function buildSteps(osmd) {
   const handles = new Map();
   const keyOf = new Map();     // source note -> key of the struck note
   let held = [];               // { midi, until } for notes that may still be sounding
+  let before = -Infinity;      // the time of the position before this one
   cursor.reset();
   while (!cursor.Iterator.EndReached) {
     const iterator = cursor.Iterator;
     const t = iterator.CurrentSourceTimestamp.RealValue;
+    if (t < before - EPS) held = [];                      // the music went back for a repeat: what was held has ended
+    before = t;
     const drawn = cursor.GNotesUnderCursor();
     const struck = [];
     for (const entry of iterator.CurrentVoiceEntries) {

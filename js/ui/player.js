@@ -45,7 +45,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   ]));
 
   const view = new ScoreView(scoreBox);
-  let steps = [], bars = 0, session = null;
+  let steps = [], session = null;
   let mic = null, listener = null, expecting = null;
   let opening = false, calibrating = false, playing = false, closed = false;
   let loopJustCleared = false, wakeLock = null;
@@ -72,7 +72,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     loopText.textContent = loop ? `Loop: ${loop.clean} of ${loop.target}`
       : loopJustCleared ? `Loop: ${session.cleanTarget} of ${session.cleanTarget}` : '';
     stopLoop.hidden = !loop;
-    cleanText.textContent = `Clean bars: ${session.cleanBars.length} of ${bars}`;
+    cleanText.textContent = `Clean bars: ${session.cleanBars.length} of ${session.bars}`;
     for (const button of handButtons) button.setAttribute('aria-checked', String(button.dataset.hand === session.hand));
     expectCurrent();
   }
@@ -84,12 +84,12 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     if (result.ignored) return;
     if (result.clearAll) view.clearAll();          // a new time through the piece starts with a clean sheet
     for (const { key, state } of result.marks) view.mark(key, state);
-    if (result.clearBar !== null) view.clearBar(result.clearBar);
+    for (const bar of result.clearBars) view.clearBar(bar);      // a loop starting again, or a repeat going back
     loopJustCleared = result.loopCleared;
     if (verdict.verdict === 'right') say(result.finished ? FINISHED : verdict.unchecked.length > 0 ? ON_TRUST : '');
     else say(verdict.wrong.length > 0 ? `Heard: ${noteNames(verdict.wrong)}` : `Not heard: ${noteNames(verdict.missing)}`);
     refresh();
-    if (result.moved && (barOf(session.current) !== barBefore || result.clearBar !== null || result.finished)) save();   // after every bar
+    if (result.moved && (barOf(session.current) !== barBefore || result.clearBars.length > 0 || result.finished)) save();   // after every bar
   }
 
   async function startMic() {
@@ -158,13 +158,14 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     if (!session || opening) return;
     if (playing) { stopPlayback(); return; }
     primePlayback();
-    const bar = session.current ? barOf(session.current) : steps[steps.length - 1].bar;
+    // In a repeat the bar is played once, as it stands this time through.
+    const barSteps = session.current ? session.barSteps : steps.filter((step) => step.bar === steps[steps.length - 1].bar);
     const wasListening = Boolean(mic);
     playing = true;
     listen.textContent = 'Stop';
     await stopMic();
     say('Playing the bar');
-    await playSteps(steps.filter((step) => step.bar === bar), { hand: session.hand });
+    await playSteps(barSteps, { hand: session.hand });
     playing = false;
     listen.textContent = 'Listen';
     if (closed) return;
@@ -233,7 +234,6 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     }
     const saved = await getProgress(piece.id).catch(() => null);
     if (closed) return;
-    bars = Math.max(...steps.map((step) => step.bar)) + 1;
     session = new Session(steps, { hand: saved?.hand ?? 'both', cleanBars: saved?.cleanBars ?? [] });
     view.setHand(session.hand);
     say('The app needs the microphone to hear the piano.');

@@ -65,6 +65,45 @@ test('notes that are in the file but not printed are never asked for', async () 
   });
 });
 
+// repeat.musicxml: a repeat with a first and a second ending. Played: bar 1, bar 2, bar 1 again, bar 3, bar 4.
+test('a repeat is walked the way it is played: back to its start, then on past the first ending', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'repeat.musicxml');
+
+    assert.deepEqual(steps.map((s) => s.bar), [0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 2, 3]);
+    assert.deepEqual(steps.map((s) => s.t), [0, 0.25, 0.5, 0.75, 1, 1.5, 0, 0.25, 0.5, 0.75, 2, 3]);
+    assert.deepEqual(steps.map((s) => onStaff(s, 0)), [[72], [74], [76], [77], [79], [79], [72], [74], [76], [77], [81], [84]]);
+  });
+});
+
+test('notes held before a repeat do not count as sounding once the music has gone back', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'repeat.musicxml');
+
+    assert.deepEqual(steps.map((s) => s.sounding), [[], [48], [48], [48], [], [52], [], [48], [48], [48], [], []]);
+  });
+});
+
+test('in a repeated passage a note shows its mark the first time through and again the second', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'repeat.musicxml');
+    const first = steps[1].notes[0].key, second = steps[7].notes[0].key;      // the same printed D, played twice
+    const fill = () => page.evaluate((k) =>
+      [...document.querySelectorAll(`[data-keys~="${k}"]`)].map((head) => head.getAttribute('fill')), second);
+
+    await page.evaluate((k) => window.view.mark(k, 'right'), first);
+    assert.deepEqual(await fill(), [BLUE]);
+
+    await page.evaluate(() => window.view.clearBar(0));
+    assert.deepEqual(await fill(), [null]);
+
+    await page.evaluate((k) => window.view.mark(k, 'wrong'), second);
+    assert.deepEqual(await fill(), [RED]);
+    await page.evaluate((k) => window.view.mark(k, 'right'), second);
+    assert.deepEqual(await fill(), [BLUE]);
+  });
+});
+
 test('a note held under later notes, also through a tie, is listed as sounding', async () => {
   await withPage(async (page, baseUrl) => {
     const steps = await open(page, baseUrl, 'held.musicxml');

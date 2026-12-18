@@ -297,7 +297,9 @@ export class ScoreView {
           const group = handle.getSVGGElement?.();
           const head = group?.querySelectorAll('.vf-notehead')[handle.vfnoteIndex ?? 0];
           if (!head) continue;
-          head.dataset.key = note.key;
+          // A repeated passage is walked more than once, so one notehead can stand for several step notes.
+          head.dataset.key ??= note.key;
+          head.dataset.keys = head.dataset.keys ? `${head.dataset.keys} ${note.key}` : note.key;
           head.dataset.staff = String(note.staff);
           heads.push({ head, group });
           if (!this.groups.has(group)) this.groups.set(group, { heads: [], stems: new Set(), beams: new Set() });
@@ -324,8 +326,13 @@ export class ScoreView {
   /** Colour each notehead in a group by its own note. Stem, flag and accidentals follow when every note agrees. */
   _paint(group) {
     const { heads, stems, beams } = this.groups.get(group);
-    const colours = heads.map(({ key }) => this._colourOf(key));
-    heads.forEach(({ head }, i) => this._tint(head, colours[i]));
+    // In a repeated passage a notehead stands for the note of every time through: it shows whichever mark there is.
+    const shown = new Map();
+    for (const { key, head } of heads) {
+      if (!shown.has(head) || this.states.has(key)) shown.set(head, this._colourOf(key));
+    }
+    for (const [head, colour] of shown) this._tint(head, colour);
+    const colours = [...shown.values()];
     const shared = colours.every((c) => c === colours[0]) ? colours[0] : null;
     for (const path of group.querySelectorAll('path')) if (!path.dataset.key) this._tint(path, shared);
     for (const stem of stems) this._tint(stem, shared);

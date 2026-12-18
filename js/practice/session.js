@@ -14,6 +14,12 @@ export class Session {
     this.hand = hand;
     this.cleanTarget = cleanTarget;
     this.clean = new Set(cleanBars);
+    // A repeat brings a bar round again. Each time a bar is played is a visit of its own, numbered in playing order.
+    this.visits = [];
+    steps.forEach((step, i) => {
+      const before = steps[i - 1];
+      this.visits.push(i === 0 ? 0 : this.visits[i - 1] + (step.bar !== before.bar || step.t <= before.t ? 1 : 0));
+    });
     this.looping = null;            // { bar, clean } while a bar is looped
     this.slipped = false;           // a wrong verdict since this pass of the bar began
     this.resting = false;           // the piece was just finished: waiting at the top to be started again
@@ -35,12 +41,21 @@ export class Session {
   /** Bars passed without a wrong verdict, in the hand now chosen. */
   get cleanBars() { return ascending([...this.clean]); }
 
+  /** How many bars the chosen hand has notes in. A repeated bar counts once. */
+  get bars() { return new Set(this.steps.filter((s) => this._mine(s).length > 0).map((s) => s.bar)).size; }
+
+  /** Every step of the bar the marker is in, for this time through it only. */
+  get barSteps() {
+    if (this.pos < 0) return [];
+    return this.steps.filter((_, i) => this.visits[i] === this.visits[this.pos]);
+  }
+
   /** The looped bar and its count of clean passes in a row: { bar, clean, target }, or null. */
   get loop() { return this.looping ? { ...this.looping, target: this.cleanTarget } : null; }
 
   /** Choose a hand. The current bar starts again; after the end of the piece, the piece does. */
   setHand(hand) {
-    const first = this.pos < 0 ? 0 : this.steps.findIndex((s) => s.bar === this.steps[this.pos].bar);
+    const first = this.pos < 0 ? 0 : this.visits.indexOf(this.visits[this.pos]);
     if (hand !== this.hand) this.clean.clear();
     this.hand = hand;
     this.slipped = false;
@@ -50,7 +65,10 @@ export class Session {
     if (this.looping) this.looping = this._barStart(this.looping.bar) < 0 ? null : { bar: this.looping.bar, clean: 0 };
   }
 
-  /** Loop a bar from its first step, or pass null to stop looping. A bar the hand does not play is ignored. */
+  /**
+   * Loop a bar from its first step, or pass null to stop looping. A bar the hand does not play is ignored.
+   * A bar inside a repeat is looped in the time through nearest to where the player is.
+   */
   setLoop(bar) {
     if (bar === null) { this.looping = null; return; }
     const start = this._barStart(bar);
@@ -63,14 +81,15 @@ export class Session {
 
   /**
    * Take the listener's verdict for the current step.
-   * Returns { marks: [{ key, state }], moved, clearBar, clearAll, loopCleared, finished, ignored }.
+   * Returns { marks: [{ key, state }], moved, clearBars, clearAll, loopCleared, finished, ignored }.
    *   state     'right' | 'unchecked' | 'wrong' | 'none' ('none' clears a red left by an earlier try)
+   *   clearBars bars to take the marks from: a looped bar starting again, or bars a repeat is about to play again
    *   clearAll  take every mark away first: a new time through the piece has begun
    *   finished  this verdict ended the piece. The session is back at the top, waiting to be started again
    *   ignored   the verdict changed nothing
    */
   onVerdict(verdict) {
-    const result = { marks: [], moved: false, clearBar: null, clearAll: false, loopCleared: false, finished: false, ignored: false };
+    const result = { marks: [], moved: false, clearBars: [], clearAll: false, loopCleared: false, finished: false, ignored: false };
     // After the end, only a right first step starts the piece again. A stray sound must not turn a finished piece red.
     if (this.pos < 0 || (this.resting && verdict.verdict !== 'right')) {
       result.ignored = true;
@@ -91,21 +110,26 @@ export class Session {
 
     result.marks = mine.map((n) => ({ key: n.key, state: verdict.unchecked.includes(n.midi) ? 'unchecked' : 'right' }));
     result.moved = true;
+    const visit = this.visits[this.pos];
     let next = this._from(this.pos + 1);
-    if (next < 0 || this.steps[next].bar !== step.bar) {      // that was the last step of the bar
+    if (next < 0 || this.visits[next] !== visit) {            // that was the last step of the bar, this time through
       const cleanPass = !this.slipped;
       this.slipped = false;
       if (cleanPass) this.clean.add(step.bar);
+      let again = false;
       if (this.looping && this.looping.bar === step.bar) {
         this.looping.clean = cleanPass ? this.looping.clean + 1 : 0;
         if (this.looping.clean >= this.cleanTarget) {
           this.looping = null;
           result.loopCleared = true;
         } else {
-          next = this._barStart(step.bar);
-          result.clearBar = step.bar;
+          again = true;
+          next = this._visitStart(visit);
+          result.clearBars = [step.bar];
         }
       }
+      // A repeat sign sends the music back: the bars about to be played again start with a clean sheet.
+      if (!again && next >= 0 && this.steps[next].bar <= step.bar) result.clearBars = this._barsFrom(next, step.bar);
     }
     if (next < 0) {                                           // the end of the piece: back to the top, and wait there
       result.finished = true;
@@ -126,8 +150,33 @@ export class Session {
     return -1;
   }
 
-  /** First position in `bar` with a note for the chosen hand, or -1. */
+  /** First position in one visit of a bar with a note for the chosen hand, or -1. */
+  _visitStart(visit) {
+    for (let i = this.visits.indexOf(visit); i >= 0 && this.visits[i] === visit; i++) {
+      if (this._mine(this.steps[i]).length > 0) return i;
+    }
+    return -1;
+  }
+
+  /**
+   * Where to start `bar`: its first position with a note for the chosen hand, or -1.
+   * A repeated bar has several visits: the one nearest to where the player is now is taken, the earlier on a tie.
+   */
   _barStart(bar) {
-    return this.steps.findIndex((s) => s.bar === bar && this._mine(s).length > 0);
+    const here = this.pos < 0 ? 0 : this.visits[this.pos];
+    let best = -1;
+    for (let i = 0; i < this.steps.length; i++) {
+      if (this.steps[i].bar !== bar || this.visits[i] === this.visits[i - 1]) continue;     // not the start of a visit
+      const start = this._visitStart(this.visits[i]);
+      if (start >= 0 && (best < 0 || Math.abs(this.visits[i] - here) < Math.abs(this.visits[best] - here))) best = start;
+    }
+    return best;
+  }
+
+  /** The bars played from position `from` until the music moves on past bar `last`. */
+  _barsFrom(from, last) {
+    const bars = [];
+    for (let i = from; i < this.steps.length && this.steps[i].bar <= last; i++) bars.push(this.steps[i].bar);
+    return ascending(bars);
   }
 }

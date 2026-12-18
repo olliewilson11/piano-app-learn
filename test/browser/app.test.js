@@ -318,6 +318,48 @@ test('the list of pieces is complete when the store on the device answers late',
   });
 });
 
+test('in a repeat the notes turn blue the first time through, are wiped when the music goes back, and turn blue again', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openLibrary(page, baseUrl);
+    await page.locator('input[type="file"]').setInputFiles(fixture('repeat.musicxml'));
+    await page.getByRole('button', { name: 'repeat', exact: true }).click();
+    await waitForPlayer(page);
+    // Played: bar 1, bar 2 (the first ending), bar 1 again, bar 3 (the second ending), bar 4.
+    const fill = (key) => page.evaluate((k) => document.querySelector(`[data-keys~="${k}"]`).getAttribute('fill'), key);
+    const firstNote = await keyAt(page, 0, 0);
+
+    await play(page, 4);                                    // bar 1, the first time
+    assert.equal(await fill('1:0'), BLUE);
+
+    await play(page, 2);                                    // the first ending: its repeat sign sends the music back
+    assert.equal(await markerOn(page, firstNote), true);
+    assert.deepEqual([await fill('1:0'), await fill('5:0')], [null, BLUE]);     // bar 1 is clean again, the ending keeps its marks
+
+    await play(page, 4);                                    // bar 1 again: the same printed notes, a later step
+    assert.equal(await fill('7:0'), BLUE);
+
+    await play(page, 2);                                    // the second ending, then the last bar
+    assert.match(await text(page, '.status-message'), /whole piece/);
+    assert.equal(await text(page, '.status-clean'), 'Clean bars: 4 of 4');
+  });
+});
+
+test('the count of clean bars is out of the bars the chosen hand plays', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openLibrary(page, baseUrl);
+    await page.locator('input[type="file"]').setInputFiles(fixture('left-rests.musicxml'));
+    await page.getByRole('button', { name: 'left-rests', exact: true }).click();
+    await waitForPlayer(page);
+    assert.equal(await text(page, '.status-clean'), 'Clean bars: 0 of 2');
+
+    await page.getByRole('radio', { name: 'Left' }).click();
+    assert.equal(await text(page, '.status-clean'), 'Clean bars: 0 of 1');
+    await play(page, 1);
+
+    assert.equal(await text(page, '.status-clean'), 'Clean bars: 1 of 1');
+  });
+});
+
 test('clean bars and the chosen hand are kept when the page is loaded again', async () => {
   await withPage(async (page, baseUrl) => {
     await openStarter(page, baseUrl);
