@@ -1,0 +1,77 @@
+// The verdict for one step: were the expected notes played, and was a loud note played that should not be there?
+import { pickPeaks, levelAt } from './spectrum.js';
+
+const LOWEST_CHECKED = 48;                       // the C below middle C. Lower notes are taken on trust.
+const OVERTONE_INTERVALS = [12, 19, 24, 28, 31]; // semitones from a note to its 2nd..6th overtone
+const PRESENT = 10 ** (-30 / 20);                // an expected note must reach this, relative to the loudest peak
+const LOUD = 10 ** (-15 / 20);                   // only peaks this strong can be wrong notes
+const ROSE = 10 ** (6 / 20);                     // new sound: 6 dB above what was there before the strike
+const CLEAR_OF_NOISE = 10;                       // the loudest peak must stand 20 dB above the room noise
+const FMIN = 70, FMAX = 5000;
+
+const cents = (f, ref) => 1200 * Math.log2(f / ref);
+
+/**
+ * Expected notes the microphone cannot check: a note that sits on an overtone of another
+ * expected or still-sounding note, and any note below the lowest checked note.
+ */
+export function hiddenNotes(expected, sounding = []) {
+  const hidden = new Set();
+  const lower = [...expected, ...sounding];
+  for (const note of expected) {
+    if (note < LOWEST_CHECKED || lower.some((other) => OVERTONE_INTERVALS.includes(note - other))) hidden.add(note);
+  }
+  return hidden;
+}
+
+/**
+ * Judge one step from the spectrum just after a strike.
+ *   now    spectrum of the slice after the strike
+ *   pre    spectrum just before the strike (optional): sound already there is not new
+ *   later  spectrum a moment after `now` (optional): a wrong note must still be there
+ *   noise  room-noise profile on the same bins as `now` (optional)
+ * Returns null when no new pitched sound stands clear of the room, else
+ * { verdict: 'right' | 'wrong', missing, wrong, unchecked } with MIDI numbers.
+ */
+export function checkStep({ now, pre = null, later = null, noise = null }, expected, { tuneCents = 0, sounding = [] } = {}) {
+  const { peaks, top } = pickPeaks(now, noise);
+  if (peaks.length === 0) return null;
+  if (noise) {
+    const lo = Math.ceil(FMIN / now.binHz), hi = Math.min(noise.length - 1, Math.floor(FMAX / now.binHz));
+    let noiseTop = 0;
+    for (let k = lo; k <= hi; k++) if (noise[k] > noiseTop) noiseTop = noise[k];
+    if (top < noiseTop * CLEAR_OF_NOISE) return null;
+  }
+  const isNew = (p) => !pre || p.a >= levelAt(pre, p.f) * ROSE;
+  if (pre && !peaks.some(isNew)) return null;
+
+  const freqOf = (midi) => 440 * 2 ** ((midi - 69) / 12 + tuneCents / 1200);
+  const midiOf = (f) => Math.round(69 + 12 * Math.log2(f / 440) - tuneCents / 100);
+
+  const hidden = hiddenNotes(expected, sounding);
+  const missing = expected.filter((note) => !hidden.has(note)
+    && !peaks.some((p) => p.a >= top * PRESENT && Math.abs(cents(p.f, freqOf(note))) <= 30));
+
+  const known = [...expected, ...sounding].map(freqOf);
+  const explained = (f) => known.some((f0) => {
+    const h = Math.round(f / f0);
+    if (h < 1 || h > 12) return false;
+    const c = cents(f, h * f0);
+    return c >= -30 && c <= 30 + 0.5 * h * h;   // overtones of real strings run slightly sharp
+  });
+  const heard = new Set();
+  for (const p of peaks) {
+    if (p.a < top * LOUD || explained(p.f) || !isNew(p)) continue;
+    if (later && p.a > levelAt(later, p.f) * ROSE) continue;   // gone again already: a knock
+    heard.add(midiOf(p.f));
+  }
+  // Report the key that was pressed, not its overtones.
+  const wrong = [...heard].filter((note) => !OVERTONE_INTERVALS.some((i) => heard.has(note - i))).sort((a, b) => a - b);
+
+  return {
+    verdict: missing.length === 0 && wrong.length === 0 ? 'right' : 'wrong',
+    missing,
+    wrong,
+    unchecked: [...hidden].sort((a, b) => a - b),
+  };
+}

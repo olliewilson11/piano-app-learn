@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spectrum } from '../../js/listen/spectrum.js';
+import { hiddenNotes, checkStep } from '../../js/listen/check.js';
+
+const RATE = 48000;
+const SLICE = 6672; // 139 ms
+const freq = (midi) => 440 * 2 ** ((midi - 69) / 12);
+
+/** A chord of piano-like notes: each note is a fundamental plus three weaker overtones. */
+function chord(midis, { overtones = [0.15, 0.1, 0.05], amp = 0.2, length = SLICE } = {}) {
+  const out = new Float32Array(length);
+  for (const m of midis) {
+    [1, ...overtones].forEach((gain, h) => {
+      const f = freq(m) * (h + 1);
+      for (let i = 0; i < length; i++) out[i] += amp * gain * Math.sin(2 * Math.PI * f * i / RATE);
+    });
+  }
+  return out;
+}
+const look = (samples) => ({ now: spectrum(samples, RATE) });
+const sorted = (set) => [...set].sort((a, b) => a - b);
+
+test('a note an octave or a twelfth above another expected note is hidden', () => {
+  assert.deepEqual(sorted(hiddenNotes([48, 60, 64, 67])), [60, 67]);
+});
+
+test('the top note of an octave-doubled chord is hidden', () => {
+  assert.deepEqual(sorted(hiddenNotes([60, 64, 67, 72])), [72]);
+});
+
+test('notes two octaves, two octaves and a third, and two octaves and a fifth above are hidden', () => {
+  assert.deepEqual(sorted(hiddenNotes([48, 72, 76, 79])), [72, 76, 79]);
+});
+
+test('a note below the C below middle C is always hidden', () => {
+  assert.deepEqual(sorted(hiddenNotes([45, 62])), [45]);
+});
+
+test('a note still sounding from an earlier step hides the notes on its overtones', () => {
+  assert.deepEqual(sorted(hiddenNotes([57], [45])), [57]);
+  assert.deepEqual(sorted(hiddenNotes([62], [45])), []);
+});
+
+test('the chord that was expected is right', () => {
+  const v = checkStep(look(chord([60, 64, 67])), [60, 64, 67]);
+
+  assert.equal(v.verdict, 'right');
+  assert.deepEqual(v.missing, []);
+  assert.deepEqual(v.wrong, []);
+  assert.deepEqual(v.unchecked, []);
+});
+
+test('a chord with the wrong third names the missing note and the note that was heard', () => {
+  const v = checkStep(look(chord([60, 64, 67])), [60, 63, 67]);
+
+  assert.equal(v.verdict, 'wrong');
+  assert.deepEqual(v.missing, [63]);
+  assert.deepEqual(v.wrong, [64]);
+});
+
+test('a wrong note is reported once, without its own loud overtones', () => {
+  const v = checkStep(look(chord([64], { overtones: [0.6, 0.4, 0.2] })), [60]);
+
+  assert.deepEqual(v.wrong, [64]);
+});
+
+test('a hidden note is unchecked and never missing', () => {
+  const v = checkStep(look(chord([48, 64, 67])), [48, 60, 64, 67]);
+
+  assert.equal(v.verdict, 'right');
+  assert.deepEqual(v.unchecked, [60, 67]);
+});
+
+test('a played note that sits on an overtone of an expected note is not called wrong', () => {
+  const v = checkStep(look(chord([60, 64, 67, 72])), [60, 64, 67]);
+
+  assert.equal(v.verdict, 'right');
+});
+
+test('silence gives no verdict', () => {
+  assert.equal(checkStep(look(new Float32Array(SLICE)), [60]), null);
+});
+
+test('sound no louder than the room noise gives no verdict', () => {
+  const hum = chord([60], { amp: 0.001 });
+  const now = spectrum(hum, RATE);
+
+  assert.equal(checkStep({ now, noise: now.mag }, [60]), null);
+});
+
+test('a chord that was already ringing before the strike gives no verdict', () => {
+  const ringing = spectrum(chord([60, 64, 67]), RATE);
+
+  assert.equal(checkStep({ now: ringing, pre: ringing }, [60, 64, 67]), null);
+});
+
+test('a note that was already ringing is not called wrong when a new note is struck', () => {
+  const pre = spectrum(chord([60]), RATE);
+  const now = spectrum(chord([60, 64]), RATE);
+
+  const v = checkStep({ now, pre }, [64]);
+
+  assert.equal(v.verdict, 'right');
+  assert.deepEqual(v.wrong, []);
+});
+
+test('a loud sound that is gone a moment later is a knock and is not called wrong', () => {
+  const now = spectrum(chord([60, 65]), RATE);
+  const later = spectrum(chord([60]), RATE);
+
+  const v = checkStep({ now, later }, [60]);
+
+  assert.equal(v.verdict, 'right');
+});
+
+test('tuning offset shifts where the notes are looked for', () => {
+  const sharp = new Float32Array(SLICE);
+  const f = freq(60) * 2 ** (40 / 1200);
+  for (let i = 0; i < SLICE; i++) sharp[i] = 0.2 * Math.sin(2 * Math.PI * f * i / RATE);
+
+  assert.equal(checkStep(look(sharp), [60]).verdict, 'wrong');
+  assert.equal(checkStep(look(sharp), [60], { tuneCents: 40 }).verdict, 'right');
+});
