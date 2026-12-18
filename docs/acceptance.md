@@ -44,5 +44,6 @@ the listener only counts a note as played again when it gets clearly louder, and
 | The same recording played to the whole app in Chrome as its microphone | All 64 notes blue or grey, none red, 11 of 11 bars clean |
 | The held chords of both recordings with one note moved by a semitone or a tone | 170 of 172 not accepted |
 | A "right" verdict | About 0.2 s after the strike. 0.35 s when the notes of a chord land unevenly |
+| The 69 piano pieces of MuseTrainer's public-domain library, each added as a file and played right from first note to last on a phone-sized screen (59,901 steps) | All 69 open and reach the end. Every step is free of marks when the marker arrives and marked once played, repeats included. No notehead is cut off, except in two virtuoso pieces too tall for a phone even at the smallest size, where the box scrolls |
 
-All of this is Chrome on a computer hearing recordings. Safari on the iPhone hearing the piano live is what the four checks are for.
+All of this is Chrome on a computer hearing recordings, or fed verdicts by a test. Safari on the iPhone hearing the piano live is what the four checks are for.

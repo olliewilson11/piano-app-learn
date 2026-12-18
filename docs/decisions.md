@@ -87,6 +87,24 @@ This is the full list in the order the calls were made, with what each one costs
 - At the end of the piece the app goes back to the first note by itself. The finished piece stays blue until the next time through begins, and the first right note then clears the sheet.
 - While the finished piece waits at the top, a wrong verdict is ignored. Hands coming off the keys or a tap on the phone must not turn a finished piece red. Cost: a wrong first note straight after the end shows no red, and the app simply goes on waiting for the right one.
 
+## Changed after the first real pieces
+
+On 18 December 2026 the 69 piano pieces of MuseTrainer's public-domain library were put through the app, each from its first note to its last. All 69 opened and ran to the end. They showed faults that the test pieces never touched.
+
+- Repeats are followed the way they are played: back at the repeat sign, past the first ending the second time. This was already so, by way of the drawing library, but a note played right the first time through stayed black, because the unplayed second time through painted over it. A notehead now shows whichever mark one of its times through has. 26 of the 69 pieces have a repeat.
+- When a repeat sign sends the music back, the bars about to be played again are wiped. A first ending keeps its marks. Cost: the blue of the first time through is gone as soon as the second begins.
+- A bar that comes round again counts as a visit of its own. Looping it, changing hand and Listen stay in the time through being played. A tap on a repeated bar loops the visit nearest to where the player is.
+- Notes that a file holds without printing them are no longer asked for. Notation programs keep such notes for their own playback, for example a trill written out. 17 of the 69 pieces have some.
+- One long line of music is drawn as small as it takes to show its whole height, down to 0.6 of natural size. Before, it stopped at 0.9 and the lowest notes fell below the edge of a phone held sideways: 50 of the 69 pieces were too tall for such a screen. Past 0.6 the box scrolls up and down and keeps the staves in view. Cost: small notes on a phone. A tablet, or the phone held upright, shows them larger.
+- A written grace note is still not asked for, but it may sound with the note it leads to without being called wrong. Cost: a note an octave or a twelfth above a grace note is taken on trust.
+- The count of clean bars is out of the bars the chosen hand plays, each counted once.
+- A piece takes its name from its file, with underscores turned into spaces.
+
+Not changed, and known:
+
+- A file with two piano parts, or a part with more than two staves, puts everything below the first staff in the left hand.
+- The app has not heard a real piano play a repeat, a grace note or one of these pieces. These changes were checked with verdicts fed in by the tests.
+
 ## Found in the final review and fixed
 
 The review was done by the builder, with no second reviewer.
