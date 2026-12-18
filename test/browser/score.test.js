@@ -56,6 +56,15 @@ test('a tied-on note, a rest and a grace note are not steps', async () => {
   });
 });
 
+test('notes that are in the file but not printed are never asked for', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'hidden-notes.musicxml');
+
+    assert.deepEqual(steps.map((s) => [s.t, onStaff(s, 0), onStaff(s, 1)]),
+      [[0, [72], [48]], [0.25, [], [52]], [0.5, [74], [55]], [0.75, [], [52]]]);
+  });
+});
+
 test('a note held under later notes, also through a tie, is listed as sounding', async () => {
   await withPage(async (page, baseUrl) => {
     const steps = await open(page, baseUrl, 'held.musicxml');

@@ -24,7 +24,8 @@ export function buildSteps(osmd) {
     const struck = [];
     for (const entry of iterator.CurrentVoiceEntries) {
       for (const note of entry.Notes) {
-        if (note.isRest() || note.IsGraceNote) continue;
+        // A file can hold notes it does not print, such as a trill written out for a program's own playback.
+        if (note.isRest() || note.IsGraceNote || note.PrintObject === false) continue;
         const handle = drawn.find((g) => g.sourceNote === note);
         const tie = note.NoteTie;
         if (tie && tie.StartNote !== note) {            // tied on from an earlier note: not struck again
