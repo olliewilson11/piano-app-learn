@@ -1,5 +1,6 @@
-// Draws a piece as one long line of sheet music with OpenSheetMusicDisplay,
-// colours its notes and shows where the player is.
+// Draws a piece as sheet music with OpenSheetMusicDisplay, colours its notes and shows where the player is.
+// A short box (a phone on its side) gets one long line that scrolls sideways.
+// A tall box (a tablet, or a phone held upright) gets several lines that scroll down.
 import { buildSteps } from './model.js';
 
 const COLOURS = { right: '#1f6feb', wrong: '#d1242f', unchecked: '#8b949e' };
@@ -9,10 +10,18 @@ const OPTIONS = { autoResize: false, backend: 'svg', drawTitle: false, drawPartN
                   renderSingleHorizontalStaffline: true, followCursor: false };
 const PAGE_MARGIN = 1;         // OSMD units of 10 px: the phone screen has no room for wide margins
 const MARKER_PAD = 5;          // px either side of the noteheads
-const MIN_VISIBLE = 640;       // px of music at natural size that must stay in view: about two and a half bars
-const SCALE_FROM = 0.9, SCALE_TO = 2.2;
-const KEEP_FROM = 0.1, KEEP_TO = 0.6, SCROLL_TO = 0.25;   // where the marker may sit, as fractions of the visible width
+const STAFF_UNITS = 4;         // a staff is four spaces tall
+const BAND_UNITS = 2.5;        // the marker and loop band reach this far above and below the staves
+const TAP_UNITS = 4;           // a tap this far above or below the staves still counts as on the bar
 
+// One long line: as tall as the box allows, but always with about two and a half bars in view.
+const ONE = { from: 0.9, to: 1.5, minVisible: 640 };
+// Several lines: used when the box could hold two lines or more. Sized by the width of the box.
+const MANY = { from: 0.9, to: 1.4, widthAtFullSize: 800, linesNeeded: 2.1 };
+// Where the marker may sit before the music scrolls: fractions of the visible width or height.
+const KEEP_FROM = 0.1, KEEP_TO = 0.6, SCROLL_TO = 0.25, LINE_TOP = 0.08;
+
+const clamp = (value, from, to) => Math.min(to, Math.max(from, value));
 let libraryLoading = null;
 
 /** Load the vendored OpenSheetMusicDisplay bundle the first time a score is shown. */
@@ -48,7 +57,7 @@ async function readable(source) {
 }
 
 export class ScoreView {
-  /** container: a horizontally scrolling element that the view fills. */
+  /** container: the element the view fills and scrolls. Give it a height to have the music fitted to it. */
   constructor(container) {
     this.container = container;
     this.sheet = document.createElement('div');
@@ -56,15 +65,14 @@ export class ScoreView {
     this.sheet.style.cssText = 'position: relative; width: max-content; min-width: 100%;';
     this.music = document.createElement('div');
     this.music.className = 'score-music';
-    this.marker = document.createElement('div');
-    this.marker.className = 'score-marker';
-    this.marker.style.cssText = 'position: absolute; top: 0; bottom: 0; display: none; pointer-events: none; '
-      + 'border-radius: 4px; background: var(--marker, rgba(255, 170, 0, 0.3));';
+    const band = 'position: absolute; display: none; pointer-events: none; ';
     this.loop = document.createElement('div');
     this.loop.className = 'score-loop';
-    this.loop.style.cssText = 'position: absolute; top: 0; bottom: 0; display: none; pointer-events: none; '
-      + 'background: var(--loop, rgba(11, 122, 117, 0.08)); '
+    this.loop.style.cssText = `${band}background: var(--loop, rgba(11, 122, 117, 0.08)); `
       + 'box-shadow: inset 2px 0 var(--loop-edge, #0b7a75), inset -2px 0 var(--loop-edge, #0b7a75);';
+    this.marker = document.createElement('div');
+    this.marker.className = 'score-marker';
+    this.marker.style.cssText = `${band}border-radius: 4px; background: var(--marker, rgba(255, 170, 0, 0.3));`;
     this.sheet.append(this.music, this.loop, this.marker);
     container.replaceChildren(this.sheet);
     this.hand = 'both';
@@ -80,15 +88,12 @@ export class ScoreView {
       const rules = osmd.EngravingRules;
       rules.PageTopMargin = rules.PageBottomMargin = rules.PageLeftMargin = rules.PageRightMargin = PAGE_MARGIN;
       await osmd.load(await readable(source));
-      osmd.render();
-      const { steps, handles } = buildSteps(osmd);
-      if (steps.length === 0) throw new Error('no notes');
       this.osmd = osmd;
-      this.steps = steps;
-      this._index(handles);
-      for (const group of this.groups.keys()) this._paint(group);
+      this._draw('one', 1);
+      this.lineHeight = this._svg().height.baseVal.value;       // how tall one line of this piece is, as drawn
+      if (this.steps.length === 0) throw new Error('no notes');
       this.fit();
-      return steps;
+      return this.steps;
     } catch (error) {
       this._forget();
       throw new Error('unreadable', { cause: error });
@@ -114,37 +119,25 @@ export class ScoreView {
     const place = this._placeMarker();
     if (!place) return;
     // Scroll in jumps, like a page turn, so the music holds still while it is read.
-    const visible = this.container.clientWidth;
-    const x = place.left - this.container.scrollLeft;
-    if (x < KEEP_FROM * visible || x + place.width > KEEP_TO * visible) {
-      const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      this.container.scrollTo({ left: Math.max(0, place.left - SCROLL_TO * visible), behavior: still ? 'auto' : 'smooth' });
+    const behavior = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    if (this.lines === 'many') {
+      const visible = this.container.clientHeight;
+      const y = place.top - this.container.scrollTop;
+      if (y < 0 || y + place.height > visible) {
+        this.container.scrollTo({ top: Math.max(0, place.top - LINE_TOP * visible), behavior });
+      }
+    } else {
+      const visible = this.container.clientWidth;
+      const x = place.left - this.container.scrollLeft;
+      if (x < KEEP_FROM * visible || x + place.width > KEEP_TO * visible) {
+        this.container.scrollTo({ left: Math.max(0, place.left - SCROLL_TO * visible), behavior });
+      }
     }
   }
 
   /** Show which bar is being looped. Pass null to take the band away. */
   showLoop(bar) {
     this.loopBar = bar;
-    this._placeLoop();
-  }
-
-  /**
-   * Scale the music to the box it sits in: as tall as the box allows, but never so large that
-   * fewer than about two and a half bars show. A box with no height of its own leaves the music as drawn.
-   */
-  fit() {
-    const svg = this.music.querySelector('svg');
-    if (!svg) return;
-    this.sheet.style.display = 'none';                       // measure the box without the music in it
-    const height = this.container.clientHeight, width = this.container.clientWidth;
-    this.sheet.style.display = '';
-    const natural = { width: svg.width.baseVal.value, height: svg.height.baseVal.value };
-    const wanted = Math.min((height - 6) / natural.height, width / MIN_VISIBLE);
-    const scale = height < 50 ? 1 : Math.min(SCALE_TO, Math.max(SCALE_FROM, wanted));
-    svg.style.display = 'block';
-    svg.style.width = `${natural.width * scale}px`;
-    svg.style.height = `${natural.height * scale}px`;
-    this._placeMarker();
     this._placeLoop();
   }
 
@@ -155,19 +148,45 @@ export class ScoreView {
     for (const group of this.groups.keys()) this._paint(group);
   }
 
+  /**
+   * Fit the music to the box it sits in. Call it again when the box changes size.
+   * A box with no height of its own leaves the music on one line, as drawn.
+   */
+  fit() {
+    if (!this.osmd) return;
+    this.sheet.style.display = 'none';                       // measure the box without the music in it
+    const height = this.container.clientHeight, width = this.container.clientWidth;
+    this.sheet.style.display = '';
+    const scale = height < 50 ? 1 : clamp(Math.min((height - 6) / this.lineHeight, width / ONE.minVisible), ONE.from, ONE.to);
+
+    if (height >= MANY.linesNeeded * this.lineHeight * scale) {
+      const zoom = clamp(width / MANY.widthAtFullSize, MANY.from, MANY.to);
+      if (this.lines !== 'many' || this.zoom !== zoom || this.drawnFor !== width) {
+        this._draw('many', zoom);
+        // A scroll bar that takes room of its own narrows the box once the music is in it: draw once more to fit.
+        if (this.container.clientWidth < width - 1) this._draw('many', zoom);
+        this.drawnFor = width;
+      }
+    } else {
+      if (this.lines !== 'one') this._draw('one', 1);
+      const svg = this._svg();
+      svg.style.width = `${svg.width.baseVal.value * scale}px`;
+      svg.style.height = `${svg.height.baseVal.value * scale}px`;
+    }
+    this._placeMarker();
+    this._placeLoop();
+  }
+
   /** The bar under a point on the screen, or null when the point is off the music. */
   barAt(clientX, clientY) {
-    const svg = this.music.querySelector('svg');
-    if (!svg || !this.osmd) return null;
-    const box = svg.getBoundingClientRect();
-    if (clientY < box.top || clientY > box.bottom) return null;
-    const x = (clientX - box.left) / this._unit(svg);
+    const svg = this._svg();
+    if (!svg) return null;
+    const box = svg.getBoundingClientRect(), unit = this._unit(svg);
+    const x = (clientX - box.left) / unit, y = (clientY - box.top) / unit;
     const bars = this.osmd.GraphicSheet.MeasureList;
     for (let bar = 0; bar < bars.length; bar++) {
-      const measure = bars[bar].find(Boolean);
-      if (!measure) continue;
-      const from = measure.PositionAndShape.AbsolutePosition.x;
-      if (x >= from && x < from + measure.PositionAndShape.Size.width) return bar;
+      const span = this._span(bar);
+      if (span && x >= span.left && x < span.left + span.width && y >= span.top - TAP_UNITS && y < span.bottom + TAP_UNITS) return bar;
     }
     return null;
   }
@@ -179,6 +198,10 @@ export class ScoreView {
     this.groups = new Map();      // a drawn note group -> { heads: [{ key, head }], stems, beams }
     this.states = new Map();      // key -> 'right' | 'wrong' | 'unchecked'
     this.original = new WeakMap();
+    this.lines = null;            // 'one' long line or 'many' lines
+    this.zoom = 1;
+    this.drawnFor = 0;            // the box width the several-line drawing was made for
+    this.lineHeight = 0;
     this.shown = null;            // the step the marker is on
     this.loopBar = null;
     this.music.replaceChildren();
@@ -186,35 +209,74 @@ export class ScoreView {
     this.loop.style.display = 'none';
   }
 
-  /** Screen px for one OSMD unit, whatever the scale. */
+  _svg() { return this.music.querySelector('svg'); }
+
+  /** Draw the piece on one long line or over several, then find every note again and give it back its colour. */
+  _draw(lines, zoom) {
+    this.lines = lines;
+    this.zoom = zoom;
+    const many = lines === 'many';
+    this.container.dataset.lines = lines;
+    Object.assign(this.container.style, many ? { overflowX: 'hidden', overflowY: 'auto' } : { overflowX: 'auto', overflowY: 'hidden' });
+    this.sheet.style.width = many ? '100%' : 'max-content';   // several lines wrap at the width of the box
+    this.osmd.setOptions({ renderSingleHorizontalStaffline: !many });
+    this.osmd.zoom = zoom;
+    this.osmd.render();
+    this._svg().style.display = 'block';
+    const { steps, handles } = buildSteps(this.osmd);
+    this.steps = steps;
+    this.notes = new Map();
+    this.groups = new Map();
+    this.original = new WeakMap();
+    this._index(handles);
+    for (const group of this.groups.keys()) this._paint(group);
+  }
+
+  /** Screen px for one OSMD unit, whatever the zoom and scale. */
   _unit(svg) {
     return 10 * this.osmd.zoom * (svg.getBoundingClientRect().width / svg.width.baseVal.value);
   }
 
-  /** Put the marker over the noteheads of the shown step. Returns { left, width } in the sheet, or null. */
+  /** Where a bar is drawn, in OSMD units: its left edge and width, and the top and bottom of its staves. */
+  _span(bar) {
+    const staves = this.osmd.GraphicSheet.MeasureList[bar]?.filter(Boolean) ?? [];
+    if (staves.length === 0) return null;
+    const tops = staves.map((measure) => measure.PositionAndShape.AbsolutePosition.y);
+    return { left: staves[0].PositionAndShape.AbsolutePosition.x, width: staves[0].PositionAndShape.Size.width,
+             top: Math.min(...tops), bottom: Math.max(...tops) + STAFF_UNITS };
+  }
+
+  /** Top and height, in px inside the sheet, of a band over the line of music that holds a bar. */
+  _band(bar, svg, unit) {
+    const span = this._span(bar);
+    const origin = svg.getBoundingClientRect().top - this.sheet.getBoundingClientRect().top;
+    return { top: origin + (span.top - BAND_UNITS) * unit, height: (span.bottom - span.top + 2 * BAND_UNITS) * unit };
+  }
+
+  /** Put the marker over the noteheads of the shown step. Returns its place in the sheet, or null. */
   _placeMarker() {
     const step = this.steps[this.shown];
     const heads = step ? step.notes.flatMap((n) => this.notes.get(n.key).heads.slice(0, 1)) : [];
     if (heads.length === 0) { this.marker.style.display = 'none'; return null; }
+    const svg = this._svg();
     const origin = this.sheet.getBoundingClientRect().left;
     const boxes = heads.map(({ head }) => head.getBoundingClientRect());
     const left = Math.min(...boxes.map((b) => b.left)) - origin - MARKER_PAD;
     const width = Math.max(...boxes.map((b) => b.right)) - origin + MARKER_PAD - left;
-    this.marker.style.left = `${left}px`;
-    this.marker.style.width = `${width}px`;
-    this.marker.style.display = 'block';
-    return { left, width };
+    const { top, height } = this._band(step.bar, svg, this._unit(svg));
+    Object.assign(this.marker.style, { left: `${left}px`, width: `${width}px`, top: `${top}px`, height: `${height}px`, display: 'block' });
+    return { left, width, top, height };
   }
 
   _placeLoop() {
-    const svg = this.music.querySelector('svg');
-    const measure = svg && this.loopBar !== null ? this.osmd.GraphicSheet.MeasureList[this.loopBar]?.find(Boolean) : null;
-    if (!measure) { this.loop.style.display = 'none'; return; }
+    const svg = this._svg();
+    const span = svg && this.loopBar !== null ? this._span(this.loopBar) : null;
+    if (!span) { this.loop.style.display = 'none'; return; }
     const unit = this._unit(svg);
     const origin = svg.getBoundingClientRect().left - this.sheet.getBoundingClientRect().left;
-    this.loop.style.left = `${origin + measure.PositionAndShape.AbsolutePosition.x * unit}px`;
-    this.loop.style.width = `${measure.PositionAndShape.Size.width * unit}px`;
-    this.loop.style.display = 'block';
+    const { top, height } = this._band(this.loopBar, svg, unit);
+    Object.assign(this.loop.style, { left: `${origin + span.left * unit}px`, width: `${span.width * unit}px`,
+                                     top: `${top}px`, height: `${height}px`, display: 'block' });
   }
 
   /** Find the drawn notehead of every step note and remember which note group it sits in. */

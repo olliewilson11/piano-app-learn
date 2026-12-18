@@ -3,6 +3,7 @@ import { openMic } from '../listen/mic.js';
 import { spectrum, pickPeaks } from '../listen/spectrum.js';
 import { encodeWav } from '../listen/wav.js';
 import { noteNames } from './note-names.js';
+import { el } from './dom.js';
 
 const CLIP_SECONDS = 10;
 const SLICE_S = 0.139;                 // the same length of sound the listener looks at
@@ -10,12 +11,6 @@ const LOUD = 10 ** (-15 / 20);
 const QUIET = 0.003;                   // about 50 dB below full scale: nothing worth naming
 const OVERTONES = [12, 19, 24, 28, 31];
 const SETTINGS_SHOWN = ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'channelCount', 'sampleRate', 'latency'];
-
-const element = (tag, props = {}, children = []) => {
-  const el = Object.assign(document.createElement(tag), props);
-  el.append(...children);
-  return el;
-};
 
 /** The keys that seem to be sounding in a slice of sound, as MIDI numbers. */
 function heard(samples, sampleRate) {
@@ -27,22 +22,22 @@ function heard(samples, sampleRate) {
 
 /** Fill `host` with the microphone check. Returns { close() }, which lets go of the microphone. */
 export function mountDiagnostics(host) {
-  const status = element('p', { className: 'diag-status' });
+  const status = el('p', { className: 'diag-status' });
   status.setAttribute('role', 'status');
-  const hint = element('p', { className: 'diag-hint', hidden: true });
-  const retry = element('button', { type: 'button', className: 'diag-retry', textContent: 'Try again', hidden: true });
+  const hint = el('p', { className: 'diag-hint', hidden: true });
+  const retry = el('button', { type: 'button', className: 'diag-retry', textContent: 'Try again', hidden: true });
   const facts = {};
   const rows = [['rate', 'Sample rate'], ['level', 'Input level'], ['notes', 'Notes heard'], ['settings', 'Microphone settings']]
     .flatMap(([name, label]) => {
-      facts[name] = element('dd');
+      facts[name] = el('dd');
       facts[name].dataset.fact = name;
-      return [element('dt', { textContent: label }), facts[name]];
+      return [el('dt', { textContent: label }), facts[name]];
     });
-  const record = element('button', { type: 'button', className: 'diag-record', textContent: `Record ${CLIP_SECONDS} seconds`, disabled: true });
-  const clip = element('p', { className: 'diag-clip' });
-  host.replaceChildren(element('section', { className: 'diagnostics' }, [
-    element('h2', { textContent: 'Microphone check' }), status, hint, retry,
-    element('dl', { className: 'diag-facts' }, rows), record, clip,
+  const record = el('button', { type: 'button', className: 'diag-record', textContent: `Record ${CLIP_SECONDS} seconds`, disabled: true });
+  const clip = el('p', { className: 'diag-clip' });
+  host.replaceChildren(el('section', { className: 'diagnostics' }, [
+    el('h2', { textContent: 'Microphone check' }), status, hint, retry,
+    el('dl', { className: 'diag-facts' }, rows), record, clip,
   ]));
 
   let mic = null, closed = false, clipUrl = null;
@@ -93,10 +88,10 @@ export function mountDiagnostics(host) {
     const file = new File([encodeWav(samples, mic.sampleRate)], 'mic-test.wav', { type: 'audio/wav' });
     if (clipUrl) URL.revokeObjectURL(clipUrl);
     clipUrl = URL.createObjectURL(file);
-    const save = element('a', { href: clipUrl, download: 'mic-test.wav', textContent: 'Save mic-test.wav' });
+    const save = el('a', { href: clipUrl, download: 'mic-test.wav', textContent: 'Save mic-test.wav' });
     clip.replaceChildren(save);
     if (navigator.canShare?.({ files: [file] })) {
-      const share = element('button', { type: 'button', className: 'diag-share', textContent: 'Share it' });
+      const share = el('button', { type: 'button', className: 'diag-share', textContent: 'Share it' });
       share.addEventListener('click', () => { navigator.share({ files: [file], title: 'mic-test.wav' }).catch(() => {}); });
       clip.append(' ', share);
     }

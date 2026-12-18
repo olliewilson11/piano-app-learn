@@ -1,0 +1,147 @@
+/*
+  Piano practice. The music is the only thing with colour that moves.
+  Everything else is ink on white, with hairline rules and no boxes or shadows.
+*/
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --stand: #eef1f5;
+  --ink: #14213d;
+  --ink-soft: #55607a;
+  --rule: #c5cedb;
+  --teal: #0b7a75;
+  --teal-deep: #075e5a;
+  --amber: #ffaa00;
+  --marker: rgba(255, 170, 0, 0.32);
+  --loop: rgba(11, 122, 117, 0.08);
+  --loop-edge: #0b7a75;
+  --gutter: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --display: "Didot", "Bodoni 72", "Baskerville", "Times New Roman", serif;
+  --text: "Avenir Next", "Avenir", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--stand);
+  color: var(--ink);
+  font: 17px/1.4 var(--text);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* Actions */
+.action {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-height: 52px; padding: 0 22px;
+  border: 1.5px solid var(--ink); border-radius: 6px;
+  background: transparent; font-size: 18px; font-weight: 600; cursor: pointer;
+}
+.action small { font-size: 15px; font-weight: 400; }
+.action-main { border-color: var(--teal); background: var(--teal); color: #fff; }
+.action-main:active { border-color: var(--teal-deep); background: var(--teal-deep); }
+.action:disabled { border-color: var(--rule); color: var(--ink-soft); cursor: default; }
+.text-link, .back {
+  min-height: 44px; padding: 0; border: 0; background: none;
+  color: var(--teal-deep); font-weight: 600; cursor: pointer;
+}
+.text-link { text-decoration: underline; text-underline-offset: 4px; }
+.back::before { content: "\2039"; margin-right: 6px; font-size: 1.3em; line-height: 0; }
+
+/* Home, the list of pieces and the microphone check */
+.home, .library, .page { max-width: 860px; padding: 20px var(--gutter) 24px; }
+.home-staff {
+  --line: linear-gradient(rgba(20, 33, 61, 0.5), rgba(20, 33, 61, 0.5));
+  height: 80px; margin: 0 calc(-1 * var(--gutter)) 16px; padding-left: var(--gutter);
+  background:
+    var(--line) 0 16px / 100% 1px no-repeat, var(--line) 0 28px / 100% 1px no-repeat,
+    var(--line) 0 40px / 100% 1px no-repeat, var(--line) 0 52px / 100% 1px no-repeat,
+    var(--line) 0 64px / 100% 1px no-repeat;
+}
+.home-staff svg { display: block; width: 330px; height: 80px; }
+.home h1 { margin: 0 0 6px; font: 400 44px/1.05 var(--display); letter-spacing: 0.01em; }
+.home-line { max-width: 34em; margin: 0 0 24px; color: var(--ink-soft); font-size: 18px; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
+
+.library h1, .page h2 { margin: 2px 0 14px; font: 400 32px/1.1 var(--display); }
+.pieces { margin: 0 0 20px; padding: 0; border-top: 1px solid var(--rule); list-style: none; }
+.piece { display: flex; align-items: center; gap: 16px; min-height: 58px; border-bottom: 1px solid var(--rule); }
+.piece-open {
+  flex: 1; min-height: 56px; padding: 0; border: 0; background: none;
+  font-size: 19px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.piece-detail { color: var(--ink-soft); font-size: 15px; }
+.piece-remove { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #a4262c; cursor: pointer; }
+.library-hint { margin: 10px 0 0; color: var(--ink-soft); font-size: 15px; }
+.library-message { min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
+.library-proof { position: absolute; top: 0; left: -10000px; width: 800px; height: 300px; overflow: hidden; visibility: hidden; }
+
+.diag-status { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+.diag-hint { margin: 0 0 10px; color: var(--ink-soft); }
+.diag-retry, .diag-record, .diag-share {
+  min-height: 48px; padding: 0 18px; border: 1.5px solid var(--ink); border-radius: 6px;
+  background: transparent; font-weight: 600; cursor: pointer;
+}
+.diag-record:disabled { border-color: var(--rule); color: var(--ink-soft); cursor: default; }
+.diag-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 16px 0 20px; }
+.diag-facts dt { color: var(--ink-soft); }
+.diag-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.diag-clip { min-height: 1.4em; margin: 12px 0 0; }
+.diag-clip a { color: var(--teal-deep); font-weight: 600; }
+
+/* The player: a bar of controls, the music, a line of status */
+.player {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh; height: 100dvh;
+  background: var(--paper);
+}
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  padding: 6px var(--gutter);
+  border-bottom: 1px solid var(--rule); background: var(--stand);
+}
+.bar-title {
+  flex: 1 1 120px; min-width: 0; margin: 0;
+  font: 400 22px/1.2 var(--display);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.hands { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 6px; overflow: hidden; }
+.hands button { min-width: 62px; min-height: 44px; padding: 0 14px; border: 0; background: transparent; cursor: pointer; }
+.hands button + button { border-left: 1.5px solid var(--ink); }
+.hands button[aria-checked="true"] { background: var(--ink); color: #fff; font-weight: 600; }
+.hands button:focus-visible { outline-offset: -3px; }
+.bar-button {
+  min-height: 44px; padding: 0 14px;
+  border: 1.5px solid var(--ink); border-radius: 6px; background: transparent; cursor: pointer;
+}
+
+.score {
+  display: flex; align-items: center;
+  padding: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain;
+  touch-action: pan-x; -webkit-user-select: none; user-select: none;
+}
+.score[data-lines="many"] { display: block; padding-top: 6px; touch-action: pan-y; }
+.score-sheet { flex: none; }
+.score-marker { transition: left 120ms ease-out, top 120ms ease-out, width 120ms ease-out; }
+
+.status {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
+  min-height: 54px; padding: 4px var(--gutter) max(4px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule); background: var(--stand);
+}
+.status-mic {
+  min-height: 44px; padding: 0 16px; border: 0; border-radius: 6px;
+  background: var(--teal); color: #fff; font-weight: 600; cursor: pointer;
+}
+.status-message { flex: 1 1 220px; margin: 0; font-size: 18px; font-weight: 600; }
+.status-loop, .status-clean { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status-loop { color: var(--teal-deep); font-weight: 600; }
+.status-clean { color: var(--ink-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .score-marker { transition: none; }
+}

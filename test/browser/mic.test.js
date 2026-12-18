@@ -1,20 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import os from 'node:os';
-import path from 'node:path';
-import fs from 'node:fs';
 import { withPage } from '../helpers/browser.js';
-import { writeWav } from '../helpers/wav.js';
+import { toneWav } from '../helpers/tone.js';
 
 const PAGE = '/test/fixtures/page.html';
 
-// Chrome plays this file as the microphone: two seconds of A4, which loops without a click.
-const TONE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mic-')), 'tone.wav');
-{
-  const tone = new Float32Array(96000);
-  for (let i = 0; i < tone.length; i++) tone[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / 48000);
-  writeWav(TONE, tone, 48000);
-}
+// Chrome plays this file as the microphone: a steady A4.
+const TONE = toneWav();
 const withTone = (fn) => withPage(fn, { fakeMicWav: TONE });
 
 /** Keep the stream and the constraints of every getUserMedia call where the test can see them. */

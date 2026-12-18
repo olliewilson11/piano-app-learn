@@ -386,3 +386,114 @@ test('with reduced motion asked for, the music jumps to the marker instead of sl
     assert.ok(scrolled > 300, `scrolled ${scrolled}`);
   });
 });
+
+/** What the test needs to know about where things are drawn, in page px. */
+const drawn = (page, keys) => page.evaluate((list) => {
+  const box = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, height: b.height, width: b.width }; };
+  const score = document.getElementById('score');
+  return {
+    lines: score.dataset.lines, scrollTop: score.scrollTop, box: box(score), music: box(document.querySelector('#score svg')),
+    marker: box(document.querySelector('.score-marker')), loop: box(document.querySelector('.score-loop')),
+    heads: Object.fromEntries(list.map((key) => [key, box(document.querySelector(`[data-key="${key}"]`))])),
+  };
+}, keys);
+/** Inside, give or take a pixel of rounding. */
+const within = (inner, outer) => inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1 && inner.left >= outer.left - 1 && inner.right <= outer.right + 1;
+
+test('in a tall box the music runs over several lines, each as wide as the box', async () => {
+  await withPage(async (page, baseUrl, errors) => {
+    const steps = await openInBox(page, baseUrl, 'two-hands.musicxml', 500, 700);
+    const [first, later] = [steps[0].notes[0].key, steps[9].notes[0].key];        // bar 1 and bar 3
+
+    const d = await drawn(page, [first, later]);
+
+    assert.equal(d.lines, 'many');
+    assert.ok(d.music.width <= 501 && d.music.width > 440, `music is ${d.music.width} wide`);
+    assert.ok(d.heads[later].top > d.heads[first].bottom + 100, 'bar 3 is on a lower line');
+    assert.ok(d.heads[later].left < 250, 'and starts again at the left');
+    assert.deepEqual(steps.map((s) => [s.t, onStaff(s, 0), onStaff(s, 1)]), TWO_HANDS);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('a short box keeps the music on one long line', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openInBox(page, baseUrl, 'two-hands.musicxml', 844, 320);
+
+    assert.equal((await drawn(page, [])).lines, 'one');
+  });
+});
+
+test('on several lines the marker and the loop band stay on their own line, and a tap finds the bar on its line', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await openInBox(page, baseUrl, 'two-hands.musicxml', 500, 700);
+    const [first, later] = [steps[0].notes[0].key, steps[9].notes[0].key];
+
+    await page.evaluate(() => { window.view.showStep(0); window.view.showLoop(0); });
+    const top = await drawn(page, [first, later]);
+    assert.ok(top.marker.top < top.heads[first].top && top.marker.bottom > top.heads[first].bottom, 'the marker covers its note');
+    assert.ok(top.marker.bottom < top.heads[later].top, 'and stops above the next line');
+    assert.ok(top.loop.bottom < top.heads[later].top && top.loop.left <= top.heads[first].left && top.loop.right >= top.heads[first].right);
+
+    await page.evaluate(() => { window.view.showStep(9); window.view.showLoop(2); });
+    const lower = await drawn(page, [first, later]);
+    assert.ok(lower.marker.top > top.marker.bottom, 'the marker has moved down a line');
+    assert.ok(lower.marker.top < lower.heads[later].top && lower.marker.bottom > lower.heads[later].bottom);
+    assert.ok(lower.loop.top > top.loop.bottom && lower.loop.left <= lower.heads[later].left && lower.loop.right >= lower.heads[later].right);
+
+    const bars = await page.evaluate(([a, b]) => [a, b].map((key) => {
+      const head = document.querySelector(`[data-key="${key}"]`).getBoundingClientRect();
+      return window.view.barAt(head.left + head.width / 2, head.top + head.height / 2);
+    }), [first, later]);
+    assert.deepEqual(bars, [0, 2]);
+  });
+});
+
+test('on several lines, moving to a line that is out of view scrolls down to it', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(baseUrl + '/test/fixtures/page.html');
+    await page.evaluate(() => Object.assign(document.getElementById('score').style, { width: '500px', height: '380px' }));
+    const steps = await page.evaluate(async () => {
+      const { ScoreView } = await import('/js/score/view.js');
+      window.view = new ScoreView(document.getElementById('score'));
+      return window.view.load(await (await fetch('/pieces/starter.musicxml')).text());
+    });
+
+    await page.evaluate(() => window.view.showStep(0));
+    const before = await drawn(page, []);
+    await page.evaluate((last) => window.view.showStep(last), steps.length - 1);
+    const after = await drawn(page, []);
+
+    assert.equal(before.lines, 'many');
+    assert.ok(before.music.height > 450, `the piece is ${before.music.height} tall`);      // three lines in a box of 380
+    assert.equal(before.scrollTop, 0);
+    assert.ok(after.scrollTop > 100, `scrolled ${after.scrollTop}`);
+    assert.ok(within(after.marker, after.box), JSON.stringify([after.marker, after.box]));
+  });
+});
+
+test('marks and the marker stay on their notes when the box changes shape and the music is laid out again', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await openInBox(page, baseUrl, 'two-hands.musicxml', 844, 320);
+    const [marked, shown] = [steps[1].notes[0].key, steps[9].notes[0].key];
+    await page.evaluate(([k]) => { window.view.mark(k, 'right'); window.view.showStep(9); }, [marked]);
+    const reshape = (width, height) => page.evaluate(([w, h]) => {
+      Object.assign(document.getElementById('score').style, { width: `${w}px`, height: `${h}px` });
+      window.view.fit();
+    }, [width, height]);
+
+    await reshape(500, 700);
+    const tall = await drawn(page, [marked, shown]);
+    assert.equal(tall.lines, 'many');
+    assert.deepEqual(await headFills(page, marked), [BLUE]);
+    assert.ok(tall.marker.left <= tall.heads[shown].left && tall.marker.right >= tall.heads[shown].right
+      && tall.marker.top < tall.heads[shown].top && tall.marker.bottom > tall.heads[shown].bottom);
+
+    await reshape(844, 320);
+    const wide = await drawn(page, [marked, shown]);
+    assert.equal(wide.lines, 'one');
+    assert.deepEqual(await headFills(page, marked), [BLUE]);
+    assert.ok(wide.marker.left <= wide.heads[shown].left && wide.marker.right >= wide.heads[shown].right);
+  });
+});
