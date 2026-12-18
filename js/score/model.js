@@ -1,0 +1,56 @@
+// Turns OpenSheetMusicDisplay's reading of a score into the steps the player waits for.
+// Every note the app expects comes from this walk: there is no second parser.
+
+const EPS = 1e-6;
+
+/**
+ * Walk the rendered score once with OSMD's cursor.
+ * Returns { steps, handles }.
+ *   steps    Step[]: { index, bar, t, notes: [{ midi, staff, key }], sounding: number[] }
+ *   handles  Map from a note's key to the graphical notes that draw it: the struck note first,
+ *            then any notes tied on from it.
+ */
+export function buildSteps(osmd) {
+  const cursor = osmd.cursor;
+  const steps = [];
+  const handles = new Map();
+  const keyOf = new Map();     // source note -> key of the struck note
+  let held = [];               // { midi, until } for notes that may still be sounding
+  cursor.reset();
+  while (!cursor.Iterator.EndReached) {
+    const iterator = cursor.Iterator;
+    const t = iterator.CurrentSourceTimestamp.RealValue;
+    const drawn = cursor.GNotesUnderCursor();
+    const struck = [];
+    for (const entry of iterator.CurrentVoiceEntries) {
+      for (const note of entry.Notes) {
+        if (note.isRest() || note.IsGraceNote) continue;
+        const handle = drawn.find((g) => g.sourceNote === note);
+        const tie = note.NoteTie;
+        if (tie && tie.StartNote !== note) {            // tied on from an earlier note: not struck again
+          const key = keyOf.get(tie.StartNote);
+          if (key !== undefined && handle) handles.get(key).push(handle);
+          continue;
+        }
+        struck.push({ note, handle });
+      }
+    }
+    if (struck.length > 0) {
+      const index = steps.length;
+      held = held.filter((h) => h.until > t + EPS);
+      const sounding = [...new Set(held.map((h) => h.midi))].sort((a, b) => a - b);
+      const notes = struck.map(({ note, handle }, position) => {
+        const key = `${index}:${position}`;
+        const midi = note.halfTone + 12;
+        keyOf.set(note, key);
+        handles.set(key, handle ? [handle] : []);
+        held.push({ midi, until: t + (note.NoteTie ? note.NoteTie.Duration : note.Length).RealValue });
+        return { midi, staff: Math.min(note.ParentStaff.idInMusicSheet, 1), key };
+      });
+      steps.push({ index, bar: iterator.CurrentMeasureIndex, t, notes, sounding });
+    }
+    cursor.next();
+  }
+  cursor.reset();
+  return { steps, handles };
+}

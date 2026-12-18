@@ -1,0 +1,287 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { withPage } from '../helpers/browser.js';
+
+const BLUE = '#1f6feb', RED = '#d1242f', GREY = '#8b949e', OTHER_HAND = '#c9d1d9';
+
+/** Open the test page, load a fixture into a ScoreView kept as window.view, and return its steps. */
+async function open(page, baseUrl, fixture) {
+  await page.goto(baseUrl + '/test/fixtures/page.html');
+  return page.evaluate(async (url) => {
+    const { ScoreView } = await import('/js/score/view.js');
+    window.view = new ScoreView(document.getElementById('score'));
+    window.steps = await window.view.load(await (await fetch(url)).text());
+    return window.steps;
+  }, '/test/fixtures/' + fixture);
+}
+
+const onStaff = (step, staff) => step.notes.filter((n) => n.staff === staff).map((n) => n.midi).sort((a, b) => a - b);
+const keyOf = (step, midi) => step.notes.find((n) => n.midi === midi).key;
+/** The fill of every notehead drawn for a key. */
+const headFills = (page, key) => page.evaluate((k) =>
+  [...document.querySelectorAll(`[data-key="${k}"]`)].map((head) => head.getAttribute('fill')), key);
+/** The fills of everything else drawn in the same note group: stem, flag, accidentals. */
+const restFills = (page, key) => page.evaluate((k) => {
+  const head = document.querySelector(`[data-key="${k}"]`);
+  return [...head.closest('.vf-stavenote').querySelectorAll('path')].filter((p) => !p.dataset.key).map((p) => p.getAttribute('fill'));
+}, key);
+
+// Counted from the file itself: time in whole notes, right-hand notes, left-hand notes.
+// The file has a nineteenth position, at 2.25, that holds only a rest. It is not a step.
+const TWO_HANDS = [
+  [0, [65, 71, 74], [49, 60]], [0.25, [71], [54]], [0.375, [74], []], [0.5, [], [55, 61, 67]], [0.75, [70], [52]],
+  [1, [74], [56]], [1.25, [76], [50]], [1.5, [69], [52]], [1.75, [61], []], [2, [59], [55]], [2.125, [61], []],
+  [2.375, [], [47]], [2.5, [71], [48, 52]], [2.625, [74], []], [2.75, [71], [54]], [3, [76], [50]],
+  [3.375, [86], []], [3.5, [86], []],
+];
+
+test('a two-hand piece becomes one step for each moment a note is struck, with each hand on its own staff', async () => {
+  await withPage(async (page, baseUrl, errors) => {
+    const steps = await open(page, baseUrl, 'two-hands.musicxml');
+
+    assert.deepEqual(steps.map((s) => [s.t, onStaff(s, 0), onStaff(s, 1)]), TWO_HANDS);
+    assert.deepEqual(steps.map((s) => s.index), steps.map((_, i) => i));
+    assert.deepEqual(steps[0].notes.map((n) => n.key), ['0:0', '0:1', '0:2', '0:3', '0:4']);
+    assert.deepEqual(steps.map((s) => s.bar), [0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3]);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('a tied-on note, a rest and a grace note are not steps', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'tie-and-rest.musicxml');
+
+    assert.deepEqual(steps.map((s) => s.notes.map((n) => n.midi)), [[60], [64]]);
+    assert.deepEqual(steps.map((s) => s.bar), [0, 1]);
+  });
+});
+
+test('a note held under later notes, also through a tie, is listed as sounding', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'held.musicxml');
+
+    assert.deepEqual(steps.map((s) => [s.t, onStaff(s, 0), onStaff(s, 1), s.sounding]), [
+      [0, [72], [48], []],
+      [0.25, [74], [], [48]],
+      [0.5, [76], [], [48]],
+      [0.75, [77], [], [48]],
+      [1, [79], [], [48]],
+      [1.25, [81], [], [48]],
+      [1.5, [83], [52], []],
+    ]);
+  });
+});
+
+test('marking a note colours all of it, and marking it none puts the original colour back', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'two-hands.musicxml');
+    const key = keyOf(steps[1], 54);                       // a single note with a stem
+    const before = [await headFills(page, key), await restFills(page, key)];
+    assert.equal(before[0].length, 1);
+    assert.ok(before[1].length >= 1);
+
+    for (const [state, colour] of [['right', BLUE], ['wrong', RED], ['unchecked', GREY]]) {
+      await page.evaluate(([k, s]) => window.view.mark(k, s), [key, state]);
+      assert.deepEqual(await headFills(page, key), [colour]);
+      assert.ok((await restFills(page, key)).every((fill) => fill === colour), state);
+    }
+
+    await page.evaluate((k) => window.view.mark(k, 'none'), key);
+    assert.deepEqual([await headFills(page, key), await restFills(page, key)], before);
+  });
+});
+
+test('a beamed note takes its stem with it, and the other hand takes its beams too', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'two-hands.musicxml');
+    const key = keyOf(steps[1], 71);                       // the first of two beamed quavers in the right hand
+    const stemAndBeam = () => page.evaluate((k) => {
+      const id = document.querySelector(`[data-key="${k}"]`).closest('.vf-stavenote').id;
+      return [document.getElementById(`${id}-stem`).getAttribute('stroke'), document.getElementById(`${id}-beam0`).getAttribute('fill')];
+    }, key);
+    const [stemBefore, beamBefore] = await stemAndBeam();
+
+    await page.evaluate((k) => window.view.mark(k, 'right'), key);
+    assert.deepEqual(await stemAndBeam(), [BLUE, beamBefore]);
+
+    await page.evaluate(() => window.view.setHand('left'));
+    assert.deepEqual(await stemAndBeam(), [OTHER_HAND, OTHER_HAND]);
+
+    await page.evaluate(() => window.view.setHand('both'));
+    assert.deepEqual(await stemAndBeam(), [stemBefore, beamBefore]);
+  });
+});
+
+test('in a chord only the marked notehead changes colour, until the whole chord shares one mark', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'two-hands.musicxml');
+    const [low, middle, high] = [65, 71, 74].map((midi) => keyOf(steps[0], midi));
+
+    const stemBefore = await restFills(page, middle);
+    assert.ok(stemBefore.length >= 1);
+
+    await page.evaluate((k) => window.view.mark(k, 'wrong'), middle);
+    assert.deepEqual(await headFills(page, middle), [RED]);
+    assert.deepEqual(await headFills(page, low), [null]);
+    assert.deepEqual(await headFills(page, high), [null]);
+    assert.deepEqual(await restFills(page, middle), stemBefore);
+
+    await page.evaluate((keys) => keys.forEach((k) => window.view.mark(k, 'right')), [low, middle, high]);
+    assert.deepEqual([await headFills(page, low), await headFills(page, middle), await headFills(page, high)], [[BLUE], [BLUE], [BLUE]]);
+    assert.ok((await restFills(page, middle)).every((fill) => fill === BLUE));
+  });
+});
+
+test('a tied-on notehead is coloured together with the note it continues', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'tie-and-rest.musicxml');
+
+    await page.evaluate((k) => window.view.mark(k, 'right'), steps[0].notes[0].key);
+
+    assert.deepEqual(await headFills(page, steps[0].notes[0].key), [BLUE, BLUE]);
+  });
+});
+
+test('the marker moves right with the steps, is kept in view, and can be hidden', async () => {
+  await withPage(async (page, baseUrl) => {
+    await open(page, baseUrl, 'two-hands.musicxml');
+    const markerBox = () => page.evaluate(() => {
+      const m = document.querySelector('.score-marker').getBoundingClientRect();
+      const c = document.getElementById('score').getBoundingClientRect();
+      const shown = getComputedStyle(document.querySelector('.score-marker')).display !== 'none';
+      return { left: m.left + document.getElementById('score').scrollLeft, width: m.width, height: m.height, shown,
+               inView: m.left >= c.left && m.right <= c.right };
+    });
+
+    await page.evaluate(() => window.view.showStep(0));
+    const first = await markerBox();
+    await page.evaluate(() => window.view.showStep(5));
+    const sixth = await markerBox();
+
+    assert.ok(first.shown && first.width > 8 && first.height > 100, JSON.stringify(first));
+    assert.ok(sixth.left > first.left, `${sixth.left} > ${first.left}`);
+
+    await page.evaluate(() => window.view.showStep(17));
+    await page.waitForFunction(() => {
+      const m = document.querySelector('.score-marker').getBoundingClientRect();
+      const c = document.getElementById('score').getBoundingClientRect();
+      return m.left >= c.left && m.right <= c.right && document.getElementById('score').scrollLeft > 300;
+    }, null, { timeout: 5000 });
+
+    await page.evaluate(() => window.view.showStep(null));
+    assert.equal((await markerBox()).shown, false);
+  });
+});
+
+test('a file that is not sheet music is refused, the page is left clean, and a good file still loads', async () => {
+  await withPage(async (page, baseUrl, errors) => {
+    await page.goto(baseUrl + '/test/fixtures/page.html');
+    const result = await page.evaluate(async () => {
+      const { ScoreView } = await import('/js/score/view.js');
+      const view = new ScoreView(document.getElementById('score'));
+      const attempt = async (source) => {
+        try { await view.load(source); return 'loaded'; } catch (error) { return error.message; }
+      };
+      const text = async (name) => (await fetch('/test/fixtures/' + name)).text();
+      const restsOnly = (await text('tie-and-rest.musicxml')).replace(/<pitch>.*?<\/pitch>/g, '<rest/>').replace(/<grace[^>]*>/g, '')
+        .replace(/<tie [^>]*>|<notations>.*?<\/notations>/g, '');
+      const outcomes = {
+        truncated: await attempt(await text('broken.musicxml')),
+        letter: await attempt('<?xml version="1.0"?><letter>Dear pianist</letter>'),
+        notXml: await attempt('just some words'),
+        restsOnly: await attempt(restsOnly),
+      };
+      outcomes.leftBehind = document.querySelectorAll('#score svg').length;
+      outcomes.good = (await view.load(await text('two-hands.musicxml'))).length;
+      return outcomes;
+    });
+
+    assert.deepEqual(result, { truncated: 'unreadable', letter: 'unreadable', notXml: 'unreadable', restsOnly: 'unreadable',
+                               leftBehind: 0, good: 18 });
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('a compressed .mxl file and a plain file both load from a Blob', async () => {
+  await withPage(async (page, baseUrl) => {
+    const plain = await open(page, baseUrl, 'two-hands.musicxml');
+
+    const fromBlobs = await page.evaluate(async () => {
+      const compressed = await (await fetch('/test/fixtures/two-hands.mxl')).blob();
+      const uncompressed = await (await fetch('/test/fixtures/two-hands.musicxml')).blob();
+      return [await window.view.load(compressed), await window.view.load(uncompressed)];
+    });
+
+    assert.deepEqual(fromBlobs[0], plain);
+    assert.deepEqual(fromBlobs[1], plain);
+  });
+});
+
+test('choosing a hand greys the other hand and forgets earlier marks', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'two-hands.musicxml');
+    const fillsOnStaff = (staff) => page.evaluate((s) =>
+      [...new Set([...document.querySelectorAll(`[data-staff="${s}"]`)].map((head) => head.getAttribute('fill')))], staff);
+    await page.evaluate((k) => window.view.mark(k, 'right'), keyOf(steps[0], 49));
+
+    await page.evaluate(() => window.view.setHand('left'));
+    assert.deepEqual(await fillsOnStaff(0), [OTHER_HAND]);
+    assert.deepEqual(await fillsOnStaff(1), [null]);
+
+    await page.evaluate(() => window.view.setHand('right'));
+    assert.deepEqual(await fillsOnStaff(0), [null]);
+    assert.deepEqual(await fillsOnStaff(1), [OTHER_HAND]);
+
+    await page.evaluate(() => window.view.setHand('both'));
+    assert.deepEqual([await fillsOnStaff(0), await fillsOnStaff(1)], [[null], [null]]);
+  });
+});
+
+test('the chosen hand is kept when another piece is loaded', async () => {
+  await withPage(async (page, baseUrl) => {
+    await open(page, baseUrl, 'two-hands.musicxml');
+
+    const fills = await page.evaluate(async () => {
+      window.view.setHand('left');
+      await window.view.load(await (await fetch('/test/fixtures/held.musicxml')).text());
+      return [...new Set([...document.querySelectorAll('[data-staff="0"]')].map((head) => head.getAttribute('fill')))];
+    });
+
+    assert.deepEqual(fills, [OTHER_HAND]);
+  });
+});
+
+test('clearing a bar removes the marks in that bar only', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'held.musicxml');
+    const inBar0 = steps[1].notes[0].key, inBar1 = steps[5].notes[0].key;
+    await page.evaluate((keys) => keys.forEach((k) => window.view.mark(k, 'right')), [inBar0, inBar1]);
+
+    await page.evaluate(() => window.view.clearBar(0));
+
+    assert.deepEqual(await headFills(page, inBar0), [null]);
+    assert.deepEqual(await headFills(page, inBar1), [BLUE]);
+  });
+});
+
+test('a tap is mapped to the bar under it, and a tap off the music to nothing', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'held.musicxml');
+
+    const bars = await page.evaluate(([k0, k1]) => {
+      const centre = (key) => {
+        const r = document.querySelector(`[data-key="${key}"]`).getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2];
+      };
+      const svg = document.querySelector('#score svg').getBoundingClientRect();
+      return {
+        first: window.view.barAt(...centre(k0)),
+        second: window.view.barAt(...centre(k1)),
+        below: window.view.barAt(centre(k0)[0], svg.bottom + 50),
+        leftOfMusic: window.view.barAt(svg.left + 2, centre(k0)[1]),
+      };
+    }, [steps[2].notes[0].key, steps[5].notes[0].key]);
+
+    assert.deepEqual(bars, { first: 0, second: 1, below: null, leftOfMusic: null });
+  });
+});
