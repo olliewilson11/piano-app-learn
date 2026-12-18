@@ -16,10 +16,12 @@ export class Session {
     this.clean = new Set(cleanBars);
     this.looping = null;            // { bar, clean } while a bar is looped
     this.slipped = false;           // a wrong verdict since this pass of the bar began
-    this.pos = this._from(0);       // position in steps, -1 when finished
+    this.resting = false;           // the piece was just finished: waiting at the top to be started again
+    this.stale = false;             // the marks of the finished time through are still on the screen
+    this.pos = this._from(0);       // position in steps, -1 when the chosen hand has nothing to play
   }
 
-  /** What the listener should wait for: { index, notes, sounding }, or null when the piece is finished. */
+  /** What the listener should wait for: { index, notes, sounding }, or null when the chosen hand has nothing to play. */
   get current() {
     if (this.pos < 0) return null;
     const step = this.steps[this.pos];
@@ -42,6 +44,8 @@ export class Session {
     if (hand !== this.hand) this.clean.clear();
     this.hand = hand;
     this.slipped = false;
+    this.resting = false;
+    this.stale = false;             // the view clears its marks when the hand changes
     this.pos = this._from(first);
     if (this.looping) this.looping = this._barStart(this.looping.bar) < 0 ? null : { bar: this.looping.bar, clean: 0 };
   }
@@ -53,17 +57,28 @@ export class Session {
     if (start < 0) return;
     this.looping = { bar, clean: 0 };
     this.slipped = false;
+    this.resting = false;
     this.pos = start;
   }
 
   /**
    * Take the listener's verdict for the current step.
-   * Returns { marks: [{ key, state }], moved, clearBar, loopCleared, finished }.
-   * state is 'right' | 'unchecked' | 'wrong' | 'none' ('none' clears a red left by an earlier try).
+   * Returns { marks: [{ key, state }], moved, clearBar, clearAll, loopCleared, finished, ignored }.
+   *   state     'right' | 'unchecked' | 'wrong' | 'none' ('none' clears a red left by an earlier try)
+   *   clearAll  take every mark away first: a new time through the piece has begun
+   *   finished  this verdict ended the piece. The session is back at the top, waiting to be started again
+   *   ignored   the verdict changed nothing
    */
   onVerdict(verdict) {
-    const result = { marks: [], moved: false, clearBar: null, loopCleared: false, finished: this.pos < 0 };
-    if (this.pos < 0) return result;
+    const result = { marks: [], moved: false, clearBar: null, clearAll: false, loopCleared: false, finished: false, ignored: false };
+    // After the end, only a right first step starts the piece again. A stray sound must not turn a finished piece red.
+    if (this.pos < 0 || (this.resting && verdict.verdict !== 'right')) {
+      result.ignored = true;
+      return result;
+    }
+    result.clearAll = this.stale;
+    this.resting = false;
+    this.stale = false;
     const step = this.steps[this.pos];
     const mine = this._mine(step);
 
@@ -92,8 +107,13 @@ export class Session {
         }
       }
     }
+    if (next < 0) {                                           // the end of the piece: back to the top, and wait there
+      result.finished = true;
+      this.resting = true;
+      this.stale = true;
+      next = this._from(0);
+    }
     this.pos = next;
-    result.finished = next < 0;
     return result;
   }
 

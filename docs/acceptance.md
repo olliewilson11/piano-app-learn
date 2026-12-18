@@ -1,7 +1,12 @@
 # Acceptance: the first build on the real piano
 
 The design sets four checks. They are run on the piano, with the phone or tablet on the music stand.
-Results are filled in here once the owner has run them.
+
+## Result
+
+18 December 2026: the owner ran the app on the piano the evening it was published and reported that the test was good.
+The result was not broken down check by check. One change was asked for and made the same evening:
+at the end of the piece the app now goes back to the first note by itself, where before the only way back was to tap the first bar, which loops it.
 
 ## Before the checks
 
@@ -13,21 +18,22 @@ Results are filled in here once the owner has run them.
 
 | # | Check | How | Result |
 | --- | --- | --- | --- |
-| 1 | The built-in piece can be played hands separately with no more than one false red in 50 notes the microphone can check | Play music, Ode to Joy, Allow microphone. Choose Right and play it through, then Left. Count any note that turns red although it was played right | Not yet run |
-| 2 | Verdicts arrive within about a quarter of a second | Watch whether the blue lands with the note or lags behind it | Not yet run |
-| 3 | Listening still works straight after the app plays a bar back | Press Listen, wait for the bar to finish, then play the next note | Not yet run |
-| 4 | A notation file from the player's own device loads and shows correctly | Pieces, Add a piece, pick a .musicxml or .mxl file, open it and compare it with the printed music | Not yet run |
+| 1 | The built-in piece can be played hands separately with no more than one false red in 50 notes the microphone can check | Play music, Ode to Joy, Allow microphone. Choose Right and play it through, then Left. Count any note that turns red although it was played right | Not reported one by one |
+| 2 | Verdicts arrive within about a quarter of a second | Watch whether the blue lands with the note or lags behind it | Not reported one by one |
+| 3 | Listening still works straight after the app plays a bar back | Press Listen, wait for the bar to finish, then play the next note | Not reported one by one |
+| 4 | A notation file from the player's own device loads and shows correctly | Pieces, Add a piece, pick a .musicxml or .mxl file, open it and compare it with the printed music | Not reported one by one |
 
-## The recording to send back
+## A recording, if a problem shows up
 
-On Microphone check, press Record 10 seconds and play, in this order:
+The first test was good, so no recording is needed now. If notes start to be missed or marked wrong,
+a ten-second clip from Microphone check shows why. Press Record 10 seconds and play, in this order:
 
 1. a C major chord (C, E and G above middle C), held for two seconds
 2. the scale of C major, one octave up from middle C
 3. the same key four times at a walking pace, lifting the finger between strikes
 4. the same key four times quickly, barely lifting the finger
 
-Then save or share `mic-test.wav` and send it back. Parts 3 and 4 show how a repeated note sounds on this piano:
+Then share `mic-test.wav` in the chat. Parts 3 and 4 show how a repeated note sounds on this piano:
 the listener only counts a note as played again when it gets clearly louder, and no recording so far has a repeated note in it.
 
 ## What the tests on the computer already show

@@ -46,7 +46,8 @@ test('with the left hand, right-hand steps are skipped and right-hand notes coun
   const session = new Session(STEPS, { hand: 'left' });
 
   const seen = [];
-  while (session.current) { seen.push(session.current); session.onVerdict(right()); }
+  let result;
+  do { seen.push(session.current); result = session.onVerdict(right()); } while (!result.finished);
 
   assert.deepEqual(seen, [
     { index: 0, notes: [48], sounding: [72] },
@@ -71,7 +72,7 @@ test('a right verdict marks every expected note right or unchecked and moves on'
 
   assert.deepEqual(result, {
     marks: [{ key: '0:0', state: 'unchecked' }, { key: '0:1', state: 'right' }],
-    moved: true, clearBar: null, loopCleared: false, finished: false,
+    moved: true, clearBar: null, clearAll: false, loopCleared: false, finished: false, ignored: false,
   });
   assert.equal(session.current.index, 1);
 });
@@ -89,7 +90,7 @@ test('a wrong verdict marks the missing notes wrong and stays on the step', () =
 
   assert.deepEqual(result, {
     marks: [{ key: '0:0', state: 'wrong' }, { key: '0:1', state: 'none' }],
-    moved: false, clearBar: null, loopCleared: false, finished: false,
+    moved: false, clearBar: null, clearAll: false, loopCleared: false, finished: false, ignored: false,
   });
   assert.equal(session.current.index, 0);
 });
@@ -103,17 +104,64 @@ test('a note marked wrong on one try is cleared when the next try misses a diffe
   assert.deepEqual(marks, [{ key: '0:0', state: 'none' }, { key: '0:1', state: 'wrong' }]);
 });
 
-test('the session is finished after the last step and then ignores verdicts', () => {
+test('at the end of the piece the session says so, goes back to the top and waits there', () => {
   const session = new Session(STEPS);
 
   const last = play(session, 6);
 
   assert.equal(last.finished, true);
-  assert.equal(session.current, null);
-  assert.deepEqual(session.onVerdict(right()), { marks: [], moved: false, clearBar: null, loopCleared: false, finished: true });
+  assert.equal(last.moved, true);
+  assert.deepEqual(session.current, { index: 0, notes: [48, 72], sounding: [] });
 });
 
-test('a session with no steps for the chosen hand is finished from the start', () => {
+test('the first right step of the next time through clears the marks of the last', () => {
+  const session = new Session(STEPS);
+  play(session, 6);
+
+  const first = session.onVerdict(right());
+  const second = session.onVerdict(right());
+
+  assert.deepEqual(first, {
+    marks: [{ key: '0:0', state: 'right' }, { key: '0:1', state: 'right' }],
+    moved: true, clearBar: null, clearAll: true, loopCleared: false, finished: false, ignored: false,
+  });
+  assert.equal(second.clearAll, false);
+  assert.equal(session.current.index, 2);
+});
+
+test('while the finished piece waits at the top, a wrong verdict is ignored', () => {
+  const session = new Session(STEPS);
+  play(session, 6);
+
+  const stray = session.onVerdict(wrong([72], [70]));
+
+  assert.deepEqual(stray, { marks: [], moved: false, clearBar: null, clearAll: false, loopCleared: false, finished: false, ignored: true });
+  assert.equal(session.current.index, 0);
+  assert.deepEqual(session.cleanBars, [0, 1]);
+  assert.equal(session.onVerdict(right()).clearAll, true);        // the next time through starts with a right step
+  assert.equal(session.onVerdict(wrong([74])).ignored, false);    // and from then on a wrong note counts again
+});
+
+test('looping a bar after the end starts practice again: wrong verdicts count and the old marks are cleared', () => {
+  const session = new Session(STEPS);
+  play(session, 6);
+
+  session.setLoop(1);
+  const slip = session.onVerdict(wrong([76]));
+
+  assert.equal(slip.ignored, false);
+  assert.equal(slip.clearAll, true);
+  assert.deepEqual(slip.marks, [{ key: '3:0', state: 'wrong' }, { key: '3:1', state: 'none' }]);
+});
+
+test('a verdict when the chosen hand has nothing to play is ignored', () => {
+  const rightOnly = [{ index: 0, bar: 0, t: 0, notes: [note(72, 0, '0:0')], sounding: [] }];
+  const session = new Session(rightOnly, { hand: 'left' });
+
+  assert.deepEqual(session.onVerdict(right()), { marks: [], moved: false, clearBar: null, clearAll: false, loopCleared: false, finished: false, ignored: true });
+});
+
+test('a session with no steps for the chosen hand has nothing to wait for', () => {
   const rightOnly = [{ index: 0, bar: 0, t: 0, notes: [note(72, 0, '0:0')], sounding: [] }];
 
   assert.equal(new Session(rightOnly, { hand: 'left' }).current, null);
@@ -175,13 +223,14 @@ test('a wrong verdict in a looped bar sets the count of clean passes back to non
   assert.equal(session.current.index, 0);
 });
 
-test('a looped last bar finishes the session once the loop clears', () => {
+test('a looped last bar ends the piece once the loop clears, and the session goes back to the top', () => {
   const session = new Session(STEPS, { cleanTarget: 1 });
   session.setLoop(1);
 
   const result = play(session, 3);
 
   assert.deepEqual({ loopCleared: result.loopCleared, finished: result.finished }, { loopCleared: true, finished: true });
+  assert.equal(session.current.index, 0);
 });
 
 test('a loop can be dropped, and looping a bar the hand does not play does nothing', () => {
@@ -212,14 +261,15 @@ test('choosing a hand restarts at the first step of the current bar for that han
   assert.deepEqual(session.current, { index: 3, notes: [48], sounding: [76] });
 });
 
-test('choosing a hand after the piece is finished starts again from the top', () => {
+test('choosing a hand after the end starts that hand from the top, with wrong verdicts counting at once', () => {
   const session = new Session(STEPS, { hand: 'right' });
   play(session, 5);
-  assert.equal(session.current, null);
 
   session.setHand('left');
+  const slip = session.onVerdict(wrong([48]));
 
   assert.equal(session.current.index, 0);
+  assert.deepEqual({ ignored: slip.ignored, clearAll: slip.clearAll }, { ignored: false, clearAll: false });
 });
 
 test('clean bars belong to the hand that played them, so a new hand starts the count again', () => {

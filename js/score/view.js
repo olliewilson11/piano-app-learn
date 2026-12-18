@@ -145,11 +145,16 @@ export class ScoreView {
     this._placeLoop();
   }
 
+  /** Take away every mark. The other hand stays grey. */
+  clearAll() {
+    this.states.clear();
+    for (const group of this.groups.keys()) this._paint(group);
+  }
+
   /** 'right' | 'left' | 'both'. Greys the notes of the other hand and starts with no marks. */
   setHand(hand) {
     this.hand = hand;
-    this.states.clear();
-    for (const group of this.groups.keys()) this._paint(group);
+    this.clearAll();
   }
 
   /**

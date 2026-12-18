@@ -212,15 +212,47 @@ test('Stop loop lets the player carry on past the looped bar', async () => {
   });
 });
 
-test('playing to the end says so, counts the clean bars and takes the marker away', async () => {
+test('playing to the end says so, leaves the piece blue and puts the marker back on the first note', async () => {
   await withPage(async (page, baseUrl) => {
     await openStarter(page, baseUrl);
+    const [first, second, last] = [await keyAt(page, 0, 0), await keyAt(page, 1, 0), await keyAt(page, 29, 0)];
 
     await play(page, 30);
 
     assert.match(await text(page, '.status-message'), /whole piece/);
     assert.equal(await text(page, '.status-clean'), 'Clean bars: 8 of 8');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.score-marker')).display), 'none');
+    assert.equal(await markerOn(page, first), true);
+    assert.deepEqual([await fillOf(page, first), await fillOf(page, second), await fillOf(page, last)], [BLUE, BLUE, BLUE]);
+  });
+});
+
+test('after the end, the next right note starts the piece again with a clean sheet', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openStarter(page, baseUrl);
+    const [first, second, last] = [await keyAt(page, 0, 0), await keyAt(page, 1, 0), await keyAt(page, 29, 0)];
+    await play(page, 30);
+
+    await verdict(page, right());
+
+    assert.deepEqual([await fillOf(page, first), await fillOf(page, second), await fillOf(page, last)], [BLUE, null, null]);
+    assert.equal(await markerOn(page, second), true);
+    assert.equal(await text(page, '.status-message'), '');
+    assert.equal(await text(page, '.status-loop'), '');
+    assert.equal(await text(page, '.status-clean'), 'Clean bars: 8 of 8');
+  });
+});
+
+test('a stray wrong note while the finished piece waits at the top changes nothing', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openStarter(page, baseUrl);
+    const [first, last] = [await keyAt(page, 0, 0), await keyAt(page, 29, 0)];
+    await play(page, 30);
+
+    await verdict(page, { verdict: 'wrong', missing: [64], wrong: [70], unchecked: [] });
+
+    assert.deepEqual([await fillOf(page, first), await fillOf(page, last)], [BLUE, BLUE]);
+    assert.match(await text(page, '.status-message'), /whole piece/);
+    assert.equal(await markerOn(page, first), true);
   });
 });
 

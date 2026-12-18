@@ -553,3 +553,21 @@ test('a MusicXML file saved as UTF-16 loads from a Blob', async () => {
     assert.deepEqual(loaded, [[[60], [64]], [[60], [64]]]);
   });
 });
+
+test('all the marks can be taken away at once, and the other hand stays grey', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'held.musicxml');
+    const [inBar0, inBar1, leftHand] = [steps[1].notes[0].key, steps[5].notes[0].key, keyOf(steps[0], 48)];
+    await page.evaluate(([a, b, c]) => {
+      window.view.setHand('right');
+      window.view.mark(a, 'right');
+      window.view.mark(b, 'wrong');
+    }, [inBar0, inBar1, leftHand]);
+    assert.deepEqual([await headFills(page, inBar0), await headFills(page, inBar1)], [[BLUE], [RED]]);
+
+    await page.evaluate(() => window.view.clearAll());
+
+    assert.deepEqual([await headFills(page, inBar0), await headFills(page, inBar1)], [[null], [null]]);
+    assert.deepEqual(await headFills(page, leftHand), [OTHER_HAND, OTHER_HAND]);     // the tied C3 has two noteheads
+  });
+});

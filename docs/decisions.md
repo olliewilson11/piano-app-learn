@@ -82,6 +82,11 @@ This is the full list in the order the calls were made, with what each one costs
 34. A piece with repeat signs is practised straight through once, and grace notes and ornaments are not judged. Cost: a repeated section is played once unless its bars are tapped again.
 35. The listener assumes the piano is within 30 cents of concert pitch, and nothing in the app measures or sets the tuning. Your recordings pass as they are. Cost: a piano further out of tune would show false reds until a tuning setting is added.
 
+## Changed after the first test on the piano
+
+- At the end of the piece the app goes back to the first note by itself. The finished piece stays blue until the next time through begins, and the first right note then clears the sheet.
+- While the finished piece waits at the top, a wrong verdict is ignored. Hands coming off the keys or a tap on the phone must not turn a finished piece red. Cost: a wrong first note straight after the end shows no red, and the app simply goes on waiting for the right one.
+
 ## Found in the final review and fixed
 
 The review was done by the builder, with no second reviewer.

@@ -10,7 +10,8 @@ import { getProgress, saveProgress } from '../store/db.js';
 
 const CALIBRATE_S = 1.0;
 const HANDS = [['right', 'Right'], ['left', 'Left'], ['both', 'Both']];
-const FINISHED = 'That is the whole piece. Tap a bar to go over it again.';
+const FINISHED = 'That is the whole piece. Play the first note to go again.';
+const NOTHING = 'This hand has nothing to play in this piece.';
 const ON_TRUST = 'Grey notes are taken on trust: the microphone cannot tell them from the note below.';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -80,13 +81,15 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     if (!session || playing) return;
     const barBefore = barOf(session.current);
     const result = session.onVerdict(verdict);
+    if (result.ignored) return;
+    if (result.clearAll) view.clearAll();          // a new time through the piece starts with a clean sheet
     for (const { key, state } of result.marks) view.mark(key, state);
     if (result.clearBar !== null) view.clearBar(result.clearBar);
     loopJustCleared = result.loopCleared;
     if (verdict.verdict === 'right') say(result.finished ? FINISHED : verdict.unchecked.length > 0 ? ON_TRUST : '');
     else say(verdict.wrong.length > 0 ? `Heard: ${noteNames(verdict.wrong)}` : `Not heard: ${noteNames(verdict.missing)}`);
     refresh();
-    if (result.moved && (barOf(session.current) !== barBefore || result.clearBar !== null)) save();   // after every bar
+    if (result.moved && (barOf(session.current) !== barBefore || result.clearBar !== null || result.finished)) save();   // after every bar
   }
 
   async function startMic() {
@@ -122,7 +125,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     if (firstTime) {
       await measureRoom();
     } else {
-      say(session.current ? '' : FINISHED);
+      say(session.current ? '' : NOTHING);
       expectCurrent();
     }
   }
@@ -146,7 +149,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     await wait(CALIBRATE_S * 1000 + 250);
     calibrating = false;
     if (closed || !mic) return;
-    say(session.current ? '' : FINISHED);
+    say(session.current ? '' : NOTHING);
     expectCurrent();
   }
 
@@ -165,7 +168,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     playing = false;
     listen.textContent = 'Listen';
     if (closed) return;
-    say(session.current ? '' : FINISHED);
+    say(session.current ? '' : NOTHING);
     if (wasListening) await startMic();
   }
 
@@ -174,7 +177,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     session.setHand(hand);
     view.setHand(hand);
     loopJustCleared = false;
-    say(session.current ? '' : FINISHED);
+    say(session.current ? '' : NOTHING);
     refresh();
     save();
   }
