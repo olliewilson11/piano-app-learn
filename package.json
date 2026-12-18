@@ -1,0 +1,15 @@
+{
+  "name": "piano-practice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A piano practice app: real sheet music, live listening, wait-mode feedback.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:browser": "node --test --test-concurrency=1 \"test/browser/*.test.js\""
+  },
+  "devDependencies": {
+    "opensheetmusicdisplay": "3.0.0",
+    "playwright-core": "^1.50.0"
+  }
+}

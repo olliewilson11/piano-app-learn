@@ -1,0 +1,53 @@
+// Test utility: serve the repository root and open a page in the installed Chrome.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.musicxml': 'application/xml',
+  '.xml': 'application/xml', '.mxl': 'application/octet-stream', '.wav': 'audio/wav', '.png': 'image/png',
+  '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
+};
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (rel.endsWith('/')) rel += 'index.html';
+    const file = path.join(ROOT, rel);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404); res.end('not found'); return;
+    }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+/**
+ * Run fn(page, baseUrl) against the app served from the repository root.
+ * fakeMicWav: path of a WAV file that Chrome plays as the microphone.
+ */
+export async function withPage(fn, { fakeMicWav = null } = {}) {
+  const server = await serve();
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const args = ['--no-sandbox', '--autoplay-policy=no-user-gesture-required',
+                '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
+  if (fakeMicWav) args.push(`--use-file-for-fake-audio-capture=${fakeMicWav}`);
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args });
+  try {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 } });
+    await context.grantPermissions(['microphone'], { origin: baseUrl });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await fn(page, baseUrl, errors);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
