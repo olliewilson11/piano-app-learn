@@ -19,6 +19,15 @@ function audio() {
   return context;
 }
 
+/**
+ * Make playback ready. Call it at the start of a tap handler: a phone only lets sound start
+ * from inside a tap, and playSteps may be reached after a wait.
+ */
+export function primePlayback() {
+  const ctx = audio();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
 /** Bring whatever is playing to silence over `fade` seconds and settle its promise now. */
 function finish(fade) {
   const playing = current;

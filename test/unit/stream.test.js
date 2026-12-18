@@ -182,6 +182,22 @@ test('nothing is judged while no step is expected', () => {
   assert.equal(verdicts.length, 0);
 });
 
+test('a strike heard just before the listener is told to idle is not judged when listening starts again', () => {
+  const samples = room(4, { notes: chordAt([60, 64, 67], 2.0) });
+  const listener = new StepListener({ sampleRate: RATE });
+  listener.calibrate(1.0);
+  listener.expect(step([60, 64, 67]));
+  const verdicts = [];
+  for (let pos = 0; pos + BLOCK <= samples.length; pos += BLOCK) {
+    const t = pos / RATE;
+    if (t >= 2.05 && t < 2.05 + BLOCK / RATE) listener.expect(null);                  // the microphone is about to close
+    if (t >= 2.10 && t < 2.10 + BLOCK / RATE) listener.expect(step([60, 64, 67]));    // and listening starts again
+    for (const event of listener.push(samples.subarray(pos, pos + BLOCK))) if (event.type === 'verdict') verdicts.push(event);
+  }
+
+  assert.equal(verdicts.length, 0);
+});
+
 test('a hidden note is reported as unchecked in the verdict', () => {
   const { verdicts } = listen(room(3.5, { notes: chordAt([48, 64], 2.0) }), [step([48, 60, 64])]);
 

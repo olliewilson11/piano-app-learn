@@ -9,6 +9,8 @@ const OPTIONS = { autoResize: false, backend: 'svg', drawTitle: false, drawPartN
                   renderSingleHorizontalStaffline: true, followCursor: false };
 const PAGE_MARGIN = 1;         // OSMD units of 10 px: the phone screen has no room for wide margins
 const MARKER_PAD = 5;          // px either side of the noteheads
+const MIN_VISIBLE = 640;       // px of music at natural size that must stay in view: about two and a half bars
+const SCALE_FROM = 0.9, SCALE_TO = 2.2;
 const KEEP_FROM = 0.1, KEEP_TO = 0.6, SCROLL_TO = 0.25;   // where the marker may sit, as fractions of the visible width
 
 let libraryLoading = null;
@@ -58,7 +60,12 @@ export class ScoreView {
     this.marker.className = 'score-marker';
     this.marker.style.cssText = 'position: absolute; top: 0; bottom: 0; display: none; pointer-events: none; '
       + 'border-radius: 4px; background: var(--marker, rgba(255, 170, 0, 0.3));';
-    this.sheet.append(this.music, this.marker);
+    this.loop = document.createElement('div');
+    this.loop.className = 'score-loop';
+    this.loop.style.cssText = 'position: absolute; top: 0; bottom: 0; display: none; pointer-events: none; '
+      + 'background: var(--loop, rgba(11, 122, 117, 0.08)); '
+      + 'box-shadow: inset 2px 0 var(--loop-edge, #0b7a75), inset -2px 0 var(--loop-edge, #0b7a75);';
+    this.sheet.append(this.music, this.loop, this.marker);
     container.replaceChildren(this.sheet);
     this.hand = 'both';
     this._forget();
@@ -80,6 +87,7 @@ export class ScoreView {
       this.steps = steps;
       this._index(handles);
       for (const group of this.groups.keys()) this._paint(group);
+      this.fit();
       return steps;
     } catch (error) {
       this._forget();
@@ -102,23 +110,42 @@ export class ScoreView {
 
   /** Move the marker to a step and keep it in view. Pass null to hide the marker. */
   showStep(index) {
-    const step = this.steps[index];
-    const heads = step ? step.notes.flatMap((n) => this.notes.get(n.key).heads.slice(0, 1)) : [];
-    if (heads.length === 0) { this.marker.style.display = 'none'; return; }
-    const origin = this.sheet.getBoundingClientRect().left;
-    const boxes = heads.map(({ head }) => head.getBoundingClientRect());
-    const left = Math.min(...boxes.map((b) => b.left)) - origin - MARKER_PAD;
-    const width = Math.max(...boxes.map((b) => b.right)) - origin + MARKER_PAD - left;
-    this.marker.style.left = `${left}px`;
-    this.marker.style.width = `${width}px`;
-    this.marker.style.display = 'block';
-
+    this.shown = index;
+    const place = this._placeMarker();
+    if (!place) return;
     // Scroll in jumps, like a page turn, so the music holds still while it is read.
     const visible = this.container.clientWidth;
-    const x = left - this.container.scrollLeft;
-    if (x < KEEP_FROM * visible || x + width > KEEP_TO * visible) {
-      this.container.scrollTo({ left: Math.max(0, left - SCROLL_TO * visible), behavior: 'smooth' });
+    const x = place.left - this.container.scrollLeft;
+    if (x < KEEP_FROM * visible || x + place.width > KEEP_TO * visible) {
+      const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      this.container.scrollTo({ left: Math.max(0, place.left - SCROLL_TO * visible), behavior: still ? 'auto' : 'smooth' });
     }
+  }
+
+  /** Show which bar is being looped. Pass null to take the band away. */
+  showLoop(bar) {
+    this.loopBar = bar;
+    this._placeLoop();
+  }
+
+  /**
+   * Scale the music to the box it sits in: as tall as the box allows, but never so large that
+   * fewer than about two and a half bars show. A box with no height of its own leaves the music as drawn.
+   */
+  fit() {
+    const svg = this.music.querySelector('svg');
+    if (!svg) return;
+    this.sheet.style.display = 'none';                       // measure the box without the music in it
+    const height = this.container.clientHeight, width = this.container.clientWidth;
+    this.sheet.style.display = '';
+    const natural = { width: svg.width.baseVal.value, height: svg.height.baseVal.value };
+    const wanted = Math.min((height - 6) / natural.height, width / MIN_VISIBLE);
+    const scale = height < 50 ? 1 : Math.min(SCALE_TO, Math.max(SCALE_FROM, wanted));
+    svg.style.display = 'block';
+    svg.style.width = `${natural.width * scale}px`;
+    svg.style.height = `${natural.height * scale}px`;
+    this._placeMarker();
+    this._placeLoop();
   }
 
   /** 'right' | 'left' | 'both'. Greys the notes of the other hand and starts with no marks. */
@@ -134,8 +161,7 @@ export class ScoreView {
     if (!svg || !this.osmd) return null;
     const box = svg.getBoundingClientRect();
     if (clientY < box.top || clientY > box.bottom) return null;
-    const unit = 10 * this.osmd.zoom * (box.width / svg.width.baseVal.value);    // px per OSMD unit on screen
-    const x = (clientX - box.left) / unit;
+    const x = (clientX - box.left) / this._unit(svg);
     const bars = this.osmd.GraphicSheet.MeasureList;
     for (let bar = 0; bar < bars.length; bar++) {
       const measure = bars[bar].find(Boolean);
@@ -153,8 +179,42 @@ export class ScoreView {
     this.groups = new Map();      // a drawn note group -> { heads: [{ key, head }], stems, beams }
     this.states = new Map();      // key -> 'right' | 'wrong' | 'unchecked'
     this.original = new WeakMap();
+    this.shown = null;            // the step the marker is on
+    this.loopBar = null;
     this.music.replaceChildren();
     this.marker.style.display = 'none';
+    this.loop.style.display = 'none';
+  }
+
+  /** Screen px for one OSMD unit, whatever the scale. */
+  _unit(svg) {
+    return 10 * this.osmd.zoom * (svg.getBoundingClientRect().width / svg.width.baseVal.value);
+  }
+
+  /** Put the marker over the noteheads of the shown step. Returns { left, width } in the sheet, or null. */
+  _placeMarker() {
+    const step = this.steps[this.shown];
+    const heads = step ? step.notes.flatMap((n) => this.notes.get(n.key).heads.slice(0, 1)) : [];
+    if (heads.length === 0) { this.marker.style.display = 'none'; return null; }
+    const origin = this.sheet.getBoundingClientRect().left;
+    const boxes = heads.map(({ head }) => head.getBoundingClientRect());
+    const left = Math.min(...boxes.map((b) => b.left)) - origin - MARKER_PAD;
+    const width = Math.max(...boxes.map((b) => b.right)) - origin + MARKER_PAD - left;
+    this.marker.style.left = `${left}px`;
+    this.marker.style.width = `${width}px`;
+    this.marker.style.display = 'block';
+    return { left, width };
+  }
+
+  _placeLoop() {
+    const svg = this.music.querySelector('svg');
+    const measure = svg && this.loopBar !== null ? this.osmd.GraphicSheet.MeasureList[this.loopBar]?.find(Boolean) : null;
+    if (!measure) { this.loop.style.display = 'none'; return; }
+    const unit = this._unit(svg);
+    const origin = svg.getBoundingClientRect().left - this.sheet.getBoundingClientRect().left;
+    this.loop.style.left = `${origin + measure.PositionAndShape.AbsolutePosition.x * unit}px`;
+    this.loop.style.width = `${measure.PositionAndShape.Size.width * unit}px`;
+    this.loop.style.display = 'block';
   }
 
   /** Find the drawn notehead of every step note and remember which note group it sits in. */

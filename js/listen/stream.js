@@ -51,6 +51,7 @@ export class StepListener {
   /** The step to listen for: { notes: number[], sounding: number[] }, or null to idle. */
   expect(step) {
     this.expected = step ? { notes: [...step.notes], sounding: [...(step.sounding ?? [])] } : null;
+    if (!step) this.pending = [];                    // strikes heard so far are not for whatever comes next
   }
 
   /** Feed a block of mono samples. Returns the events it completed: strikes and verdicts. */

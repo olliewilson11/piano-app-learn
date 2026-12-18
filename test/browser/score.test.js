@@ -285,3 +285,104 @@ test('a tap is mapped to the bar under it, and a tap off the music to nothing', 
     assert.deepEqual(bars, { first: 0, second: 1, below: null, leftOfMusic: null });
   });
 });
+
+/** Give the score's box a fixed size, as the player screen does, then load a fixture. */
+async function openInBox(page, baseUrl, fixture, width, height) {
+  await page.goto(baseUrl + '/test/fixtures/page.html');
+  await page.evaluate(([w, h]) => {
+    Object.assign(document.getElementById('score').style, { width: `${w}px`, height: `${h}px`, overflowY: 'hidden' });
+  }, [width, height]);
+  return page.evaluate(async (url) => {
+    const { ScoreView } = await import('/js/score/view.js');
+    window.view = new ScoreView(document.getElementById('score'));
+    window.steps = await window.view.load(await (await fetch(url)).text());
+    return window.steps;
+  }, '/test/fixtures/' + fixture);
+}
+const musicSize = (page) => page.evaluate(() => {
+  const box = document.querySelector('#score svg').getBoundingClientRect();
+  return { width: box.width, height: box.height };
+});
+
+test('the music is drawn larger to fill a tall box, but never so large that fewer than two bars show', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await openInBox(page, baseUrl, 'two-hands.musicxml', 844, 320);
+
+    // Natural size is 971 x 195.5. The height would allow 1.6 times, the width of 844 allows 844 / 640 = 1.32 times.
+    const size = await musicSize(page);
+    assert.ok(Math.abs(size.height - 195.5 * 844 / 640) < 2, JSON.stringify(size));
+    assert.ok(Math.abs(size.width / size.height - 970.94 / 195.5) < 0.01, JSON.stringify(size));
+
+    const bar = await page.evaluate((key) => {
+      const head = document.querySelector(`[data-key="${key}"]`).getBoundingClientRect();
+      return window.view.barAt(head.left + head.width / 2, head.top + head.height / 2);
+    }, steps[6].notes[0].key);
+    assert.equal(bar, 1);
+  });
+});
+
+test('a box with no fixed height leaves the music at its natural size', async () => {
+  await withPage(async (page, baseUrl) => {
+    await open(page, baseUrl, 'two-hands.musicxml');
+
+    assert.ok(Math.abs((await musicSize(page)).height - 195.5) < 0.5);
+  });
+});
+
+test('fitting again after the box changes size rescales the music and keeps the marker on its step', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await openInBox(page, baseUrl, 'two-hands.musicxml', 844, 320);
+    await page.evaluate(() => window.view.showStep(2));
+
+    const result = await page.evaluate((key) => {
+      Object.assign(document.getElementById('score').style, { width: '500px', height: '200px' });
+      window.view.fit();
+      const head = document.querySelector(`[data-key="${key}"]`).getBoundingClientRect();
+      const marker = document.querySelector('.score-marker').getBoundingClientRect();
+      return { height: document.querySelector('#score svg').getBoundingClientRect().height,
+               covers: marker.left <= head.left && marker.right >= head.right };
+    }, steps[2].notes[0].key);
+
+    assert.ok(Math.abs(result.height - 195.5 * 0.9) < 1, `height ${result.height}`);     // small boxes stop at 0.9 times
+    assert.equal(result.covers, true);
+  });
+});
+
+test('a looped bar is shown by a band that covers that bar and no other', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'held.musicxml');
+    const band = (keys) => page.evaluate((list) => {
+      const loop = document.querySelector('.score-loop');
+      const box = loop.getBoundingClientRect();
+      const inside = (key) => {
+        const head = document.querySelector(`[data-key="${key}"]`).getBoundingClientRect();
+        return head.left >= box.left && head.right <= box.right;
+      };
+      return { shown: getComputedStyle(loop).display !== 'none', inside: list.map(inside) };
+    }, keys);
+    const keys = [steps[0].notes[0].key, steps[3].notes[0].key, steps[4].notes[0].key, steps[6].notes[0].key];
+
+    await page.evaluate(() => window.view.showLoop(1));
+    assert.deepEqual(await band(keys), { shown: true, inside: [false, false, true, true] });
+
+    await page.evaluate(() => window.view.showLoop(0));
+    assert.deepEqual(await band(keys), { shown: true, inside: [true, true, false, false] });
+
+    await page.evaluate(() => window.view.showLoop(null));
+    assert.equal((await band(keys)).shown, false);
+  });
+});
+
+test('with reduced motion asked for, the music jumps to the marker instead of sliding', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, baseUrl, 'two-hands.musicxml');
+
+    const scrolled = await page.evaluate(() => {
+      window.view.showStep(17);
+      return document.getElementById('score').scrollLeft;
+    });
+
+    assert.ok(scrolled > 300, `scrolled ${scrolled}`);
+  });
+});

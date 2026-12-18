@@ -128,3 +128,23 @@ test('starting to play again stops what was playing, and playing nothing is done
     assert.equal(result.settledByRestart, true);
   });
 });
+
+test('playback can be made ready inside a tap, so sound may start after a wait', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + PAGE);
+    await instrument(page);
+
+    const result = await page.evaluate(async (steps) => {
+      let made = 0;
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real { constructor(...args) { super(...args); made++; } };
+      const { primePlayback, playSteps } = await import('/js/audio/playback.js');
+      primePlayback();
+      const afterPriming = made;
+      await playSteps(steps, { bpm: 240 });
+      return { afterPriming, afterPlaying: made, started: window.started.length };
+    }, STEPS);
+
+    assert.deepEqual(result, { afterPriming: 1, afterPlaying: 1, started: 4 });
+  });
+});
