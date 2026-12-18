@@ -105,6 +105,34 @@ test('a note that was already ringing is not called wrong when a new note is str
   assert.deepEqual(v.wrong, []);
 });
 
+test('notes that only ring on are not a new strike of the same notes, even when their overtones swell', () => {
+  const pre = spectrum(chord([48, 64, 67]), RATE);
+  const now = spectrum(chord([48, 64, 67], { overtones: [0.15, 0.1, 0.11] }), RATE);   // the top overtones swell by 7 dB
+
+  assert.equal(checkStep({ now, pre }, [48, 64, 67]), null);
+});
+
+test('a faint new sound while other notes ring on is not judged, so the step is not called wrong', () => {
+  const pre = spectrum(chord([48, 64, 67]), RATE);
+  const now = spectrum(chord([48, 64, 67], { overtones: [0.15, 0.1, 0.11] }), RATE);
+
+  assert.equal(checkStep({ now, pre }, [62, 65, 69]), null);
+});
+
+test('a knock beside notes that only ring on does not make the step right', () => {
+  const ringing = spectrum(chord([60, 64, 67]), RATE);
+  const now = spectrum(chord([60, 64, 67, 65]), RATE);
+
+  assert.equal(checkStep({ now, pre: ringing, later: ringing }, [60, 64, 67]), null);
+});
+
+test('one note of the step struck again while the others ring on is right', () => {
+  const pre = spectrum(chord([60, 64]), RATE);
+  const now = spectrum(chord([60, 64, 67]), RATE);
+
+  assert.equal(checkStep({ now, pre }, [60, 64, 67]).verdict, 'right');
+});
+
 test('a loud sound that is gone a moment later is a knock and is not called wrong', () => {
   const now = spectrum(chord([60, 65]), RATE);
   const later = spectrum(chord([60]), RATE);

@@ -4,14 +4,7 @@ import assert from 'node:assert/strict';
 import { readWav, localRecording } from '../helpers/wav.js';
 import { spectrum, noiseProfile } from '../../js/listen/spectrum.js';
 import { hiddenNotes, checkStep } from '../../js/listen/check.js';
-
-export const REC1 = [
-  [1.70, [60, 64, 67]], [5.32, [67, 71, 74]], [9.39, [71, 74, 78]], [14.27, [53, 59, 62, 65]], [17.62, [55, 59, 64]],
-];
-export const REC3_HELD = [
-  [5.27, [60, 64, 67]], [9.51, [60, 64, 67, 72]], [16.38, [55, 59, 64]], [20.44, [55, 59, 64, 67]],
-  [30.19, [53, 59, 62]], [34.13, [53, 59, 62, 65]], [55.05, [48, 60, 64, 67]], [59.80, [48, 64, 67]],
-];
+import { REC1, REC3_HELD } from '../helpers/recordings.js';
 
 const SLICE_S = 0.139;
 

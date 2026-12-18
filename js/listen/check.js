@@ -30,7 +30,8 @@ export function hiddenNotes(expected, sounding = []) {
  *   pre    spectrum just before the strike (optional): sound already there is not new
  *   later  spectrum a moment after `now` (optional): a wrong note must still be there
  *   noise  room-noise profile on the same bins as `now` (optional)
- * Returns null when no new pitched sound stands clear of the room, else
+ * Returns null when nothing was played: no new pitched sound that stands clear of the room,
+ * or only a faint one beside notes that ring on from before. Otherwise
  * { verdict: 'right' | 'wrong', missing, wrong, unchecked } with MIDI numbers.
  */
 export function checkStep({ now, pre = null, later = null, noise = null }, expected, { tuneCents = 0, sounding = [] } = {}) {
@@ -43,14 +44,16 @@ export function checkStep({ now, pre = null, later = null, noise = null }, expec
     if (top < noiseTop * CLEAR_OF_NOISE) return null;
   }
   const isNew = (p) => !pre || p.a >= levelAt(pre, p.f) * ROSE;
-  if (pre && !peaks.some(isNew)) return null;
-
   const freqOf = (midi) => 440 * 2 ** ((midi - 69) / 12 + tuneCents / 1200);
   const midiOf = (f) => Math.round(69 + 12 * Math.log2(f / 440) - tuneCents / 100);
 
   const hidden = hiddenNotes(expected, sounding);
-  const missing = expected.filter((note) => !hidden.has(note)
-    && !peaks.some((p) => p.a >= top * PRESENT && Math.abs(cents(p.f, freqOf(note))) <= 30));
+  const checked = expected.filter((note) => !hidden.has(note));
+  const heardAs = (note) => peaks.filter((p) => p.a >= top * PRESENT && Math.abs(cents(p.f, freqOf(note))) <= 30);
+  const missing = checked.filter((note) => heardAs(note).length === 0);
+  const struck = checked.some((note) => heardAs(note).some(isNew));
+  // A strike worth judging plays something: a note of this step, or a sound loud enough to be a wrong note.
+  if (pre && !struck && !peaks.some((p) => p.a >= top * LOUD && isNew(p))) return null;
 
   const known = [...expected, ...sounding].map(freqOf);
   const explained = (f) => known.some((f0) => {
@@ -67,6 +70,9 @@ export function checkStep({ now, pre = null, later = null, noise = null }, expec
   }
   // Report the key that was pressed, not its overtones.
   const wrong = [...heard].filter((note) => !OVERTONE_INTERVALS.some((i) => heard.has(note - i))).sort((a, b) => a - b);
+
+  // Notes that only ring on from before are not this step being played.
+  if (pre && checked.length > 0 && !struck && missing.length === 0 && wrong.length === 0) return null;
 
   return {
     verdict: missing.length === 0 && wrong.length === 0 ? 'right' : 'wrong',

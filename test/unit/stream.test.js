@@ -1,0 +1,190 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { StepListener } from '../../js/listen/stream.js';
+
+const RATE = 48000;
+const BLOCK = 1024;
+const freq = (midi) => 440 * 2 ** ((midi - 69) / 12);
+
+function noiseSource(seed) {
+  let s = seed >>> 0;
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 - 0.5; };
+}
+
+/** Synthetic room: faint noise, optional hum, decaying piano-like notes and noise clicks. */
+function room(seconds, { notes = [], clicks = [], hum = 0, noise = 0.001 } = {}) {
+  const out = new Float32Array(Math.round(seconds * RATE));
+  const rand = noiseSource(7);
+  for (let i = 0; i < out.length; i++) out[i] = noise * rand() + hum * Math.sin(2 * Math.PI * 100 * i / RATE);
+  for (const { midi, at, amp = 0.2, decay = 3 } of notes) {
+    const start = Math.round(at * RATE);
+    [1, 0.15, 0.1, 0.05].forEach((gain, h) => {
+      const f = freq(midi) * (h + 1);
+      for (let i = start; i < out.length; i++) {
+        const t = (i - start) / RATE;
+        out[i] += amp * gain * Math.min(1, t / 0.004) * Math.exp(-decay * t) * Math.sin(2 * Math.PI * f * t);
+      }
+    });
+  }
+  for (const { at, dur = 0.03, amp = 0.3 } of clicks) {
+    const start = Math.round(at * RATE), end = start + Math.round(dur * RATE);
+    for (let i = start; i < end && i < out.length; i++) out[i] += amp * 2 * rand();
+  }
+  return out;
+}
+
+/** Push the samples in blocks. `steps` plays the session's part: move to the next step on each 'right'. */
+function listen(samples, steps) {
+  const listener = new StepListener({ sampleRate: RATE });
+  listener.calibrate(1.0);
+  let index = 0;
+  listener.expect(steps[0] ?? null);
+  const strikes = [], verdicts = [];
+  for (let pos = 0; pos + BLOCK <= samples.length; pos += BLOCK) {
+    for (const event of listener.push(samples.subarray(pos, pos + BLOCK))) {
+      if (event.type === 'strike') strikes.push(event);
+      if (event.type === 'verdict') {
+        verdicts.push(event);
+        if (event.verdict === 'right') { index++; listener.expect(steps[index] ?? null); }
+      }
+    }
+  }
+  return { strikes, verdicts };
+}
+const step = (notes, sounding = []) => ({ notes, sounding });
+const chordAt = (midis, at) => midis.map((midi) => ({ midi, at }));
+
+test('silence produces no events', () => {
+  const { strikes, verdicts } = listen(room(3, { noise: 0 }), [step([60])]);
+
+  assert.equal(strikes.length, 0);
+  assert.equal(verdicts.length, 0);
+});
+
+test('a chord struck at 2.0 s is found within 30 ms and judged right within about a quarter of a second', () => {
+  const { strikes, verdicts } = listen(room(3.5, { notes: chordAt([60, 64, 67], 2.0) }), [step([60, 64, 67])]);
+
+  assert.equal(strikes.length, 1);
+  assert.ok(Math.abs(strikes[0].t - 2.0) < 0.03, `strike at ${strikes[0].t}`);
+  assert.equal(verdicts.length, 1);
+  assert.equal(verdicts[0].verdict, 'right');
+  assert.ok(verdicts[0].t < 2.26, `verdict at ${verdicts[0].t}`);
+});
+
+test('a rolled chord, its notes arriving over 150 ms, gets one verdict and it is right', () => {
+  const notes = [{ midi: 60, at: 2.0 }, { midi: 64, at: 2.07 }, { midi: 67, at: 2.15 }];
+
+  const { verdicts } = listen(room(3.5, { notes }), [step([60, 64, 67]), step([62])]);
+
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right']);
+});
+
+test('the late note of a rolled chord does not also play the next step', () => {
+  // G4 lands 130 ms after C4 and E4, and the next step is the same chord again.
+  const notes = [...chordAt([60, 64], 2.0), { midi: 67, at: 2.13 }];
+
+  const { strikes, verdicts } = listen(room(3.5, { notes }), [step([60, 64, 67]), step([60, 64, 67])]);
+
+  assert.equal(strikes.length, 2);
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right']);
+});
+
+test('a right hand that lands 180 ms after the left does not also play the next step', () => {
+  const notes = [{ midi: 48, at: 2.0 }, ...chordAt([64, 67], 2.18)];
+
+  const { strikes, verdicts } = listen(room(3.5, { notes }), [step([48, 64, 67]), step([64, 67])]);
+
+  assert.equal(strikes.length, 2);
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right']);
+});
+
+test('a note held from the previous step is not called wrong when the next note is struck', () => {
+  const notes = [{ midi: 60, at: 2.0, decay: 0.5 }, { midi: 64, at: 2.6 }];
+
+  const { verdicts } = listen(room(3.8, { notes }), [step([60]), step([64])]);
+
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right', 'right']);
+  assert.deepEqual(verdicts[1].wrong, []);
+});
+
+test('a note the score says is still held is not called wrong either', () => {
+  const notes = [{ midi: 60, at: 2.0, decay: 0.5 }, { midi: 64, at: 2.6 }];
+
+  const { verdicts } = listen(room(3.8, { notes }), [step([60]), step([64], [60])]);
+
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right', 'right']);
+  assert.deepEqual(verdicts[1].wrong, []);
+});
+
+test('the same note struck again after it has died away is a new strike', () => {
+  const notes = [{ midi: 60, at: 2.0 }, { midi: 60, at: 2.8 }];
+
+  const { verdicts } = listen(room(4, { notes }), [step([60]), step([60])]);
+
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right', 'right']);
+});
+
+test('two notes played 200 ms apart are both judged', () => {
+  const notes = [{ midi: 60, at: 2.0 }, { midi: 62, at: 2.2 }];
+
+  const { verdicts } = listen(room(3.5, { notes }), [step([60]), step([62])]);
+
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right', 'right']);
+});
+
+test('a chord that rings on with a faint swell is not taken for the next step', () => {
+  // 130 ms after the strike three faint high overtones swell in: a second burst of new sound, but no new note.
+  const swell = [96, 100, 103].map((midi) => ({ midi, at: 2.13, amp: 0.02 }));
+  const notes = [...chordAt([60, 64, 67], 2.0), ...swell];
+
+  const { strikes, verdicts } = listen(room(3.5, { notes }), [step([60, 64, 67]), step([60, 64, 67])]);
+
+  assert.equal(strikes.length, 2);
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right']);
+});
+
+test('a knock while a chord rings on does not play the same chord again', () => {
+  const knock = { midi: 65, at: 2.6, amp: 0.6, decay: 15 };
+  const notes = [...chordAt([60, 64, 67], 2.0).map((n) => ({ ...n, decay: 0.5 })), knock];
+
+  const { strikes, verdicts } = listen(room(3.8, { notes }), [step([60, 64, 67]), step([60, 64, 67])]);
+
+  assert.equal(strikes.length, 2);
+  assert.deepEqual(verdicts.map((v) => v.verdict), ['right']);
+});
+
+test('a wrong note is reported with the note that was heard, within about a third of a second', () => {
+  const { verdicts } = listen(room(3.5, { notes: chordAt([62], 2.0) }), [step([60])]);
+
+  assert.equal(verdicts.length, 1);
+  assert.equal(verdicts[0].verdict, 'wrong');
+  assert.deepEqual(verdicts[0].missing, [60]);
+  assert.deepEqual(verdicts[0].wrong, [62]);
+  assert.ok(verdicts[0].t < 2.40, `verdict at ${verdicts[0].t}`);
+});
+
+test('a click of noise gets no verdict', () => {
+  const { verdicts } = listen(room(3.5, { clicks: [{ at: 2.0 }] }), [step([60])]);
+
+  assert.equal(verdicts.length, 0);
+});
+
+test('steady hum gets no strike and no verdict', () => {
+  const { strikes, verdicts } = listen(room(3.5, { hum: 0.05 }), [step([60])]);
+
+  assert.equal(strikes.length, 0);
+  assert.equal(verdicts.length, 0);
+});
+
+test('nothing is judged while no step is expected', () => {
+  const { verdicts } = listen(room(3.5, { notes: chordAt([60, 64, 67], 2.0) }), []);
+
+  assert.equal(verdicts.length, 0);
+});
+
+test('a hidden note is reported as unchecked in the verdict', () => {
+  const { verdicts } = listen(room(3.5, { notes: chordAt([48, 64], 2.0) }), [step([48, 60, 64])]);
+
+  assert.equal(verdicts[0].verdict, 'right');
+  assert.deepEqual(verdicts[0].unchecked, [60]);
+});
