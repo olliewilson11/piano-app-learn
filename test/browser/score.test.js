@@ -56,6 +56,14 @@ test('a tied-on note, a rest and a grace note are not steps', async () => {
   });
 });
 
+test('a grace note is not asked for, and may sound with the note it leads to without being called wrong', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'tie-and-rest.musicxml');     // its second bar: a grace D before an E
+
+    assert.deepEqual(steps.map((s) => [s.notes.map((n) => n.midi), s.sounding]), [[[60], []], [[64], [62]]]);
+  });
+});
+
 test('notes that are in the file but not printed are never asked for', async () => {
   await withPage(async (page, baseUrl) => {
     const steps = await open(page, baseUrl, 'hidden-notes.musicxml');

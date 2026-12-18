@@ -69,7 +69,8 @@ export function mountLibrary(host, { onOpen, onBack }) {
 
   async function addFile(file) {
     message.textContent = 'Reading the file';
-    const title = file.name.replace(/\.[^.]+$/, '');
+    // Downloaded files often come with underscores for spaces.
+    const title = file.name.replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim() || file.name;
     try {
       await new ScoreView(proof).load(file);
       await savePiece({ id: crypto.randomUUID?.() ?? `piece-${Date.now()}`, title, source: file });

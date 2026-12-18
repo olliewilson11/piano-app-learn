@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { withPage, ROOT } from '../helpers/browser.js';
 import { toneWav } from '../helpers/tone.js';
@@ -302,6 +303,18 @@ test('a notation file from the device joins the list, opens, survives a reload a
     await page.getByRole('button', { name: 'Remove two-hands' }).first().click();
     await page.waitForFunction(() => document.querySelectorAll('.piece-open').length === 2);
     assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'two-hands']);
+  });
+});
+
+test('a piece is named after its file, with the underscores of a downloaded file turned into spaces', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openLibrary(page, baseUrl);
+    const bytes = fs.readFileSync(fixture('two-hands.musicxml'));
+
+    await page.locator('input[type="file"]').setInputFiles({ name: 'Minuet_in_G_Major__Bach.musicxml', mimeType: '', buffer: bytes });
+    await page.getByText('Added Minuet in G Major Bach').waitFor();
+
+    assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'Minuet in G Major Bach']);
   });
 });
 
