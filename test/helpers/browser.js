@@ -29,7 +29,8 @@ function serve() {
 }
 
 /**
- * Run fn(page, baseUrl) against the app served from the repository root.
+ * Run fn(page, baseUrl, errors, { stopServer }) against the app served from the repository root.
+ * errors collects uncaught page errors. stopServer() takes the site away, as if the connection dropped.
  * fakeMicWav: path of a WAV file that Chrome plays as the microphone.
  */
 export async function withPage(fn, { fakeMicWav = null } = {}) {
@@ -45,9 +46,10 @@ export async function withPage(fn, { fakeMicWav = null } = {}) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    await fn(page, baseUrl, errors);
+    const stopServer = () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); });
+    await fn(page, baseUrl, errors, { stopServer });
   } finally {
     await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    if (server.listening) await new Promise((resolve) => server.close(resolve));
   }
 }

@@ -1,0 +1,73 @@
+// Keeps the app working with no connection, once it has been opened with one.
+// With a connection it always takes the newest files, so a new version shows up on the next load.
+
+const VERSION = 'v1';
+const CACHE = `piano-practice-${VERSION}`;
+const WAIT_MS = 4000;          // how long to wait for the network before falling back to the kept copy
+
+// Every file the app is made of. A test checks this list against the folders.
+const FILES = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'css/app.css',
+  'icons/icon-180.png',
+  'icons/icon-512.png',
+  'js/app.js',
+  'js/audio/playback.js',
+  'js/listen/check.js',
+  'js/listen/fft.js',
+  'js/listen/mic-worklet.js',
+  'js/listen/mic.js',
+  'js/listen/spectrum.js',
+  'js/listen/stream.js',
+  'js/listen/wav.js',
+  'js/practice/session.js',
+  'js/score/model.js',
+  'js/score/view.js',
+  'js/store/db.js',
+  'js/ui/diagnostics.js',
+  'js/ui/dom.js',
+  'js/ui/home.js',
+  'js/ui/library.js',
+  'js/ui/note-names.js',
+  'js/ui/player.js',
+  'pieces/starter.musicxml',
+  'vendor/opensheetmusicdisplay.min.js',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((names) => Promise.all(names.filter((name) => name.startsWith('piano-practice-') && name !== CACHE).map((name) => caches.delete(name))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+/** The newest copy from the network, kept for later. Fails when there is no connection or it is too slow. */
+async function fresh(request) {
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), WAIT_MS);
+  try {
+    const response = await fetch(request, { cache: 'no-cache', signal: giveUp.signal });
+    if (response.ok && !new URL(request.url).search) {
+      const cache = await caches.open(CACHE);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  event.respondWith(
+    fresh(request).catch(async () => (await caches.match(request, { ignoreSearch: true })) ?? Response.error()),
+  );
+});

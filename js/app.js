@@ -29,3 +29,8 @@ function show(name, detail) {
 }
 
 show('home');
+
+// Keep the app's files on the device, so it opens from the home screen with no connection.
+if (!testing && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => {});
+}

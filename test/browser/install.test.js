@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { withPage } from '../helpers/browser.js';
+import { toneWav } from '../helpers/tone.js';
+
+test('the manifest names the app, opens it without browser chrome and has icons of the stated sizes', { timeout: 60000 }, async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + '/index.html?test=1');
+
+    const result = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel="manifest"]');
+      const manifest = await (await fetch(link.href)).json();
+      const icons = [];
+      for (const icon of manifest.icons) {
+        const bitmap = await createImageBitmap(await (await fetch(new URL(icon.src, link.href))).blob());
+        icons.push({ sizes: icon.sizes, type: icon.type, drawn: `${bitmap.width}x${bitmap.height}` });
+      }
+      const touch = document.querySelector('link[rel="apple-touch-icon"]');
+      const touchIcon = await createImageBitmap(await (await fetch(touch.href)).blob());
+      return {
+        name: manifest.name, display: manifest.display, start: manifest.start_url, icons,
+        capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]').content,
+        touchIcon: `${touchIcon.width}x${touchIcon.height}`,
+      };
+    });
+
+    assert.deepEqual(result, {
+      name: 'Piano practice', display: 'standalone', start: './',
+      icons: [{ sizes: '180x180', type: 'image/png', drawn: '180x180' }, { sizes: '512x512', type: 'image/png', drawn: '512x512' }],
+      capable: 'yes', touchIcon: '180x180',
+    });
+  });
+});
+
+test('after one visit with a connection, the app opens and plays a piece with no connection at all', { timeout: 90000 }, async () => {
+  await withPage(async (page, baseUrl, errors, { stopServer }) => {
+    await page.goto(baseUrl + '/index.html');
+    await page.getByRole('button', { name: 'Play music' }).waitFor();
+    await page.evaluate(() => Promise.race([
+      (async () => {
+        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) {
+          await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+        }
+      })(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('no service worker took charge of the page within 10 s')), 10000)),
+    ]));
+
+    await stopServer();
+    await page.reload();
+
+    await page.getByRole('button', { name: 'Play music' }).waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Play music' }).click();
+    await page.getByRole('button', { name: /Ode to Joy/ }).click();
+    await page.waitForFunction(() => document.querySelector('.score svg')
+      && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
+    await page.getByRole('button', { name: 'Allow microphone' }).click();
+    await page.getByText('Stay quiet for a moment').waitFor({ timeout: 5000 });
+    assert.deepEqual(errors, []);
+  }, { fakeMicWav: toneWav() });
+});
