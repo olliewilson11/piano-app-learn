@@ -18,6 +18,7 @@ async function openLibrary(page, baseUrl) {
   await openApp(page, baseUrl);
   await page.getByRole('button', { name: 'Play music' }).click();
   await page.getByRole('heading', { name: 'Pieces' }).waitFor();
+  await page.locator('.piece-open').first().waitFor();          // the list is drawn once the store has answered
 }
 async function waitForPlayer(page) {
   await page.waitForFunction(() => window.__test && document.querySelector('.score svg')
@@ -44,6 +45,17 @@ const markerOn = (page, key) => page.evaluate((k) => {
 }, key);
 const text = (page, selector) => page.locator(selector).textContent();
 const pieceNames = (page) => page.locator('.piece-open').allTextContents();
+/** Make the store on the device answer late on every later load of the page, as a busy phone can. */
+const slowStore = (page, ms) => page.addInitScript((delay) => {
+  const realOpen = IDBFactory.prototype.open;
+  IDBFactory.prototype.open = function (...args) {
+    const request = realOpen.apply(this, args);
+    let handler = null;
+    Object.defineProperty(request, 'onsuccess', { get: () => handler, set: (fn) => { handler = fn; } });
+    request.addEventListener('success', (event) => setTimeout(() => handler?.(event), delay));
+    return request;
+  };
+}, ms);
 const watchMic = (page) => page.evaluate(() => {
   const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   window.realGetUserMedia = real;
@@ -289,6 +301,19 @@ test('a notation file from the device joins the list, opens, survives a reload a
     page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Remove two-hands' }).first().click();
     await page.waitForFunction(() => document.querySelectorAll('.piece-open').length === 2);
+    assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'two-hands']);
+  });
+});
+
+test('the list of pieces is complete when the store on the device answers late', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openLibrary(page, baseUrl);
+    await page.locator('input[type="file"]').setInputFiles(fixture('two-hands.musicxml'));
+    await page.getByRole('button', { name: 'two-hands', exact: true }).waitFor();
+
+    await slowStore(page, 400);
+    await openLibrary(page, baseUrl);
+
     assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'two-hands']);
   });
 });
