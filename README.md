@@ -20,7 +20,7 @@ Home has a small "Microphone check" link. It shows what the phone hears and reco
 | `js/score/` | Steps from the notation file, and drawing and colouring the music |
 | `js/audio/`, `js/store/`, `js/ui/` | Playback, storage on the device, the screens |
 | `pieces/` | The built-in piece: the "Ode to Joy" melody in an arrangement written for this app |
-| `docs/` | The design, the build plan and the acceptance checks |
+| `docs/` | The design, the build plan, the calls made during the build and the acceptance checks |
 
 ## Tests
 

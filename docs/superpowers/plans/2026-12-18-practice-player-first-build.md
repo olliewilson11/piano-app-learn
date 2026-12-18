@@ -356,10 +356,10 @@ Starter piece: the "Ode to Joy" melody (Beethoven, public domain), 8 bars in C m
 **Files:**
 - Create: `docs/acceptance.md` (the four checks and their results)
 
-- [ ] **Step 1 (owner):** Create an empty GitHub repository named `piano-practice` under `olliewilson11`. Public, unless the account has a paid plan that allows Pages on private repositories.
+- [ ] **Step 1 (owner):** Create an empty GitHub repository under `olliewilson11`. (Done: it is `piano-app-learn`.) Public, unless the account has a paid plan that allows Pages on private repositories.
 - [ ] **Step 2:** Attach the repository to the session with push access, add it as `origin`, push `main`.
 - [ ] **Step 3 (owner):** In the repository's Settings, Pages: deploy from branch `main`, folder `/`.
-- [ ] **Step 4:** Confirm `https://olliewilson11.github.io/piano-practice/` serves the home screen, by opening it in the cloud browser or asking the owner.
+- [ ] **Step 4:** Confirm `https://olliewilson11.github.io/piano-app-learn/` serves the home screen, by opening it in the cloud browser or asking the owner.
 - [ ] **Step 5 (owner):** Open the address in Safari on the iPhone or iPad, Share, Add to Home Screen. Open it from the home screen.
 - [ ] **Step 6 (owner):** Run the four checks from the spec on the piano. On Diagnostics, record the 10 s clip while playing a C major chord and a C major scale, and send `mic-test.wav` back in chat.
 - [ ] **Step 7:** Analyse the clip with the tools in `test/` and record the results in `docs/acceptance.md`. Any failed check becomes a new task before the next layer starts.

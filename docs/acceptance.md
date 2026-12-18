@@ -5,7 +5,7 @@ Results are filled in here once the owner has run them.
 
 ## Before the checks
 
-1. Open the app's address in Safari on the iPhone or iPad.
+1. Open `https://olliewilson11.github.io/piano-app-learn/` in Safari on the iPhone or iPad. The address works once GitHub Pages is switched on for the repository.
 2. Share, then Add to Home Screen. Open the app from the home screen.
 3. Home, Microphone check. The level should move when a note is played and "Notes heard" should name it.
 
