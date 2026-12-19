@@ -76,7 +76,25 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .piece-detail { color: var(--ink-soft); font-size: 15px; }
 .piece-remove { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #a4262c; cursor: pointer; }
 .library-hint { margin: 10px 0 0; color: var(--ink-soft); font-size: 15px; }
-.library-message { min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
+/* The message stays in view at the foot of the screen, however far down the list the tap was. */
+.library-message { position: sticky; bottom: 0; margin: 10px 0 0; padding: 10px 0; background: var(--stand); font-weight: 600; }
+.library-message:empty { padding: 0; }
+
+/* The shelves of the library */
+.shelf { margin-top: 30px; }
+.shelf-title { margin: 0 0 4px; font: 400 26px/1.1 var(--display); }
+.shelf-note { max-width: 44em; margin: 0 0 12px; color: var(--ink-soft); font-size: 15px; }
+.shelf .pieces { margin-bottom: 0; }
+.shelf-piece { flex-wrap: wrap; gap: 2px 16px; padding: 6px 0; }
+.shelf-name { flex: 1 1 13em; font-size: 19px; font-weight: 600; }
+button.shelf-name { min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.shelf-steps { display: flex; gap: 8px; }
+.shelf-step {
+  min-height: 44px; padding: 0 14px;
+  border: 1.5px solid var(--teal); border-radius: 6px;
+  background: transparent; color: var(--teal-deep); font-weight: 600; cursor: pointer;
+}
+.shelf-step:active { background: var(--teal); color: #fff; }
 .library-proof { position: absolute; top: 0; left: -10000px; width: 800px; height: 300px; overflow: hidden; visibility: hidden; }
 
 .diag-status { margin: 0 0 4px; font-size: 20px; font-weight: 600; }

@@ -105,6 +105,21 @@ Not changed, and known:
 - A file with two piano parts, or a part with more than two staves, puts everything below the first staff in the left hand.
 - The app has not heard a real piano play a repeat, a grace note or one of these pieces. These changes were checked with verdicts fed in by the tests.
 
+## The library
+
+Asked for on 19 December 2026: a library inside the app, Christmas themed to begin with, and easy versions of a piece to build up from.
+
+- The Pieces screen now ends with two shelves: Christmas, then Classics. A tap opens a piece. Nothing has to be added first.
+- Every carol comes in three steps: the tune alone, the tune with the bass, then all four voice parts as a hymn is played on the piano. Each step holds every note of the step before it. This is the "easy version first" idea in its simplest form, done by hand for the carols. Doing the same for any piece the player adds is not built yet.
+- The carols are set from *A Collection of Christmas Carols*, edited by Benjamin Bloomfield, who gives it to the public domain. `tools/carols/` reads the four voice parts from its LilyPond sources and writes the three steps. `pieces/library/README.md` lists every change made to a source.
+- Silent Night is given in the plain form sung today. The 1910 hymnal it is taken from turns "all is calm, all is bright" with a passing note.
+- The Classics shelf holds only pieces as their composers wrote them. The easy arrangements in MuseTrainer's library are left out, because who arranged them is not recorded and an arrangement can be in copyright when the music is not.
+- The Classics shelf has three pieces, the three files of MuseTrainer's library that say in their own rights line that they are in the public domain. Twenty-two more were built in and tested, then taken out before anything was published, Für Elise, the Moonlight Sonata and Clair de Lune among them. Their music is out of copyright, but their files have no rights line, the one MuseScore page looked up for them showed no licence, and MuseTrainer's word alone was not thought enough for a public site. Cost: the Classics shelf is short. Those pieces can still be added by the player from a file.
+- Jingle Bells and We Wish You a Merry Christmas are not on the shelf. The carol book has Jingle Bells in its first printed form of 1857, which is not the tune sung today, and gives no source for its setting of We Wish You a Merry Christmas.
+- A library piece is fetched when it is first opened and kept by the browser from then on. The lists of what the shelves hold are kept from the first visit. Cost: a piece never opened needs a connection the first time, and the screen says so. Keeping all 57 files from the first visit would have made that first visit download about a megabyte and a half more.
+- Progress in a library piece is kept under the piece's file name, one record for each step of a carol.
+- Coming back from a library piece, the list is where it was left.
+
 ## Found in the final review and fixed
 
 The review was done by the builder, with no second reviewer.

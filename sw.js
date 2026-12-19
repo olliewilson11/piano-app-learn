@@ -6,6 +6,7 @@ const CACHE = `piano-practice-${VERSION}`;
 const WAIT_MS = 4000;          // how long to wait for the network before falling back to the kept copy
 
 // Every file the app is made of. A test checks this list against the folders.
+// The pieces of the library are not listed: each is kept the first time it is opened.
 const FILES = [
   './',
   'index.html',
@@ -32,6 +33,8 @@ const FILES = [
   'js/ui/library.js',
   'js/ui/note-names.js',
   'js/ui/player.js',
+  'pieces/library/christmas.json',
+  'pieces/library/classics.json',
   'pieces/starter.musicxml',
   'vendor/opensheetmusicdisplay.min.js',
 ];

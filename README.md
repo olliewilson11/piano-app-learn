@@ -20,6 +20,8 @@ Home has a small "Microphone check" link. It shows what the phone hears and reco
 | `js/score/` | Steps from the notation file, and drawing and colouring the music |
 | `js/audio/`, `js/store/`, `js/ui/` | Playback, storage on the device, the screens |
 | `pieces/` | The built-in piece: the "Ode to Joy" melody in an arrangement written for this app |
+| `pieces/library/` | The library: Christmas carols in three steps each, and classics. `pieces/library/README.md` says where every file comes from |
+| `tools/carols/` | Builds the carols from their sources: `node tools/carols/build.mjs` |
 | `docs/` | The design, the build plan, the calls made during the build and the acceptance checks |
 
 ## Tests
@@ -31,6 +33,11 @@ npm run test:browser   # drawing, storage, microphone and screens, in the instal
 ```
 
 Tests that replay recordings of a real piano look for them in `test/local/`, which is not committed. They are skipped when the recordings are absent.
+
+## Third-party music
+
+- The carols are set from [A Collection of Christmas Carols](https://github.com/bbloomf/christmas-carols), edited by Benjamin Bloomfield, who gives it to the public domain. The sources used are in `tools/carols/sources/`.
+- The three classics are files from [MuseTrainer's library](https://github.com/musetrainer/library). Each says in its own rights line that it is in the public domain.
 
 ## Third-party code
 

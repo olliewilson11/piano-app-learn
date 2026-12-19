@@ -90,3 +90,37 @@ test('served from a folder of a site, as GitHub Pages does, the app still loads 
     assert.deepEqual(errors, []);
   }, { fakeMicWav: toneWav(), prefix: '/piano-app-learn' });
 });
+
+test('with no connection the shelves of the library still show, a piece opened before opens again, and one never opened says why not', { timeout: 90000 }, async () => {
+  await withPage(async (page, baseUrl, errors, { stopServer }) => {
+    const ready = () => page.waitForFunction(() => document.querySelector('.score svg')
+      && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
+    await page.goto(baseUrl + '/');
+    await page.getByRole('button', { name: 'Play music' }).waitFor();
+    await page.evaluate(() => Promise.race([
+      (async () => {
+        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) {
+          await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+        }
+      })(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('no service worker took charge of the page within 10 s')), 10000)),
+    ]));
+    await page.getByRole('button', { name: 'Play music' }).click();
+    await page.getByRole('button', { name: 'Silent Night: Tune' }).click();           // opened once, with a connection
+    await ready();
+
+    await stopServer();
+    await page.reload();
+
+    await page.getByRole('button', { name: 'Play music' }).click();
+    await page.locator('.shelf').nth(1).waitFor({ timeout: 10000 });
+    assert.deepEqual(await page.locator('.shelf-title').allTextContents(), ['Christmas', 'Classics']);
+    await page.getByRole('button', { name: 'Silent Night: With bass' }).click();      // never opened
+    await page.getByText('This piece needs a connection the first time it is opened.').waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Silent Night: Tune' }).click();
+    await ready();
+    assert.equal(await page.locator('.bar-title').textContent(), 'Silent Night: Tune');
+    assert.deepEqual(errors, []);
+  }, { prefix: '/piano-app-learn' });
+});
