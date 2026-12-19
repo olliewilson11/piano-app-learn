@@ -45,5 +45,6 @@ the listener only counts a note as played again when it gets clearly louder, and
 | The held chords of both recordings with one note moved by a semitone or a tone | 170 of 172 not accepted |
 | A "right" verdict | About 0.2 s after the strike. 0.35 s when the notes of a chord land unevenly |
 | The 69 piano pieces of MuseTrainer's public-domain library, each added as a file and played right from first note to last on a phone-sized screen (59,901 steps) | All 69 open and reach the end. Every step is free of marks when the marker arrives and marked once played, repeats included. No notehead is cut off, except in two virtuoso pieces too tall for a phone even at the smallest size, where the box scrolls |
+| The 57 files of the library: each read on a phone-sized screen, and each of the 54 carol files also added as a file and played right from first note to last | All 57 are read and have notes to play. All 54 carol files open and reach the end, with every step marked once played |
 
 All of this is Chrome on a computer hearing recordings, or fed verdicts by a test. Safari on the iPhone hearing the piano live is what the four checks are for.
