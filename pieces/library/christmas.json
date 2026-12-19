@@ -1,0 +1,330 @@
+{
+  "title": "Christmas",
+  "note": "Each carol comes in three steps: the tune alone, the tune with the bass, then all four parts as a hymn is played. Set from A Collection of Christmas Carols, edited by Benjamin Bloomfield, which is in the public domain.",
+  "pieces": [
+    {
+      "title": "Silent Night",
+      "by": "Franz Gruber",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/silent-night-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/silent-night-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/silent-night-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Away in a Manger",
+      "by": "William Kirkpatrick",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/away-in-a-manger-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/away-in-a-manger-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/away-in-a-manger-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Good King Wenceslas",
+      "by": "Traditional, set by John Stainer",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/good-king-wenceslas-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/good-king-wenceslas-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/good-king-wenceslas-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Joy to the World",
+      "by": "Lowell Mason",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/joy-to-the-world-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/joy-to-the-world-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/joy-to-the-world-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Once in Royal David’s City",
+      "by": "Henry Gauntlett",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/once-in-royal-davids-city-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/once-in-royal-davids-city-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/once-in-royal-davids-city-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "The First Nowell",
+      "by": "Traditional, set by John Stainer",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/the-first-nowell-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/the-first-nowell-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/the-first-nowell-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "O Come, All Ye Faithful",
+      "by": "John Francis Wade",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/o-come-all-ye-faithful-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/o-come-all-ye-faithful-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/o-come-all-ye-faithful-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Hark! The Herald Angels Sing",
+      "by": "Felix Mendelssohn",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/hark-the-herald-angels-sing-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/hark-the-herald-angels-sing-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/hark-the-herald-angels-sing-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "While Shepherds Watched",
+      "by": "Winchester Old",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/while-shepherds-watched-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/while-shepherds-watched-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/while-shepherds-watched-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Deck the Halls",
+      "by": "Welsh traditional",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/deck-the-halls-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/deck-the-halls-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/deck-the-halls-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "God Rest You Merry, Gentlemen",
+      "by": "Traditional, set by John Stainer",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/god-rest-you-merry-gentlemen-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/god-rest-you-merry-gentlemen-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/god-rest-you-merry-gentlemen-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "I Saw Three Ships",
+      "by": "Traditional, set by John Stainer",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/i-saw-three-ships-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/i-saw-three-ships-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/i-saw-three-ships-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Ding Dong Merrily on High",
+      "by": "French traditional, set by Charles Wood",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/ding-dong-merrily-on-high-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/ding-dong-merrily-on-high-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/ding-dong-merrily-on-high-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "We Three Kings",
+      "by": "John Henry Hopkins",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/we-three-kings-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/we-three-kings-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/we-three-kings-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "In the Bleak Midwinter",
+      "by": "Gustav Holst",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/in-the-bleak-midwinter-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/in-the-bleak-midwinter-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/in-the-bleak-midwinter-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "What Child Is This",
+      "by": "Greensleeves, set by John Stainer",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/what-child-is-this-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/what-child-is-this-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/what-child-is-this-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Angels We Have Heard on High",
+      "by": "French traditional",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/angels-we-have-heard-on-high-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/angels-we-have-heard-on-high-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/angels-we-have-heard-on-high-3-full.musicxml"
+        }
+      ]
+    },
+    {
+      "title": "Auld Lang Syne",
+      "by": "Scottish traditional",
+      "versions": [
+        {
+          "label": "Tune",
+          "file": "library/christmas/auld-lang-syne-1-tune.musicxml"
+        },
+        {
+          "label": "With bass",
+          "file": "library/christmas/auld-lang-syne-2-bass.musicxml"
+        },
+        {
+          "label": "Full",
+          "file": "library/christmas/auld-lang-syne-3-full.musicxml"
+        }
+      ]
+    }
+  ]
+}

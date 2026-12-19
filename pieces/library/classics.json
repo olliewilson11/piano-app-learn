@@ -1,0 +1,24 @@
+{
+  "title": "Classics",
+  "note": "Piano pieces as their composers wrote them, all long out of copyright.",
+  "pieces": [
+    {
+      "title": "Minuet in G",
+      "by": "Christian Petzold, long thought to be Bach",
+      "level": "Easier",
+      "file": "library/classics/minuet-in-g.mxl"
+    },
+    {
+      "title": "Prelude in E minor, Op. 28 No. 4",
+      "by": "Frédéric Chopin",
+      "level": "Easier",
+      "file": "library/classics/chopin-prelude-e-minor.mxl"
+    },
+    {
+      "title": "The Entertainer",
+      "by": "Scott Joplin",
+      "level": "Intermediate",
+      "file": "library/classics/joplin-the-entertainer.mxl"
+    }
+  ]
+}
