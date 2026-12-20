@@ -29,7 +29,7 @@ Where the files differ from the sources:
 - **We Three Kings.** The four bars of introduction are left out.
 - **In the Bleak Midwinter.** The small notes that only some verses need are left out.
 - **Away in a Manger** is the tune by Kirkpatrick, the one sung in Britain. The source file has Murray's tune first, the one sung in America.
-- A repeat that only stands for the verses is not written out. Ding Dong Merrily on High has its first line twice, as written.
+- A repeat that only stands for the verses is not written out. Ding Dong Merrily on High has its first line twice, as written, and its refrain twice, as its repeat sign asks.
 
 ## Classics
 

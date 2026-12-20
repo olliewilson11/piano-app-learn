@@ -23,7 +23,7 @@ export const CAROLS = [
   { id: 'deck-the-halls', title: 'Deck the Halls', by: 'Welsh traditional', file: '112-' },
   { id: 'god-rest-you-merry-gentlemen', title: 'God Rest You Merry, Gentlemen', by: 'Traditional, set by John Stainer', file: '052-' },
   { id: 'i-saw-three-ships', title: 'I Saw Three Ships', by: 'Traditional, set by John Stainer', file: '065-' },
-  { id: 'ding-dong-merrily-on-high', title: 'Ding Dong Merrily on High', by: 'French traditional, set by Charles Wood', file: '032-' },
+  { id: 'ding-dong-merrily-on-high', title: 'Ding Dong Merrily on High', by: 'French traditional, set by Charles Wood', file: '032-', unfold: true },   // its repeat sign is the refrain sung twice
   { id: 'we-three-kings', title: 'We Three Kings', by: 'John Henry Hopkins', file: '106-', from: 288 },      // without its four bars of introduction
   { id: 'in-the-bleak-midwinter', title: 'In the Bleak Midwinter', by: 'Gustav Holst', file: '182-', cues: false },
   { id: 'what-child-is-this', title: 'What Child Is This', by: 'Greensleeves, set by John Stainer', file: '041-' },

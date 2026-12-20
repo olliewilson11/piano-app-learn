@@ -55,3 +55,13 @@ test('where a source file holds two tunes, the shelf has the one its list names'
   assert.deepEqual(opening('away-in-a-manger'), [60, 65, 65, 67, 69]);          // Kirkpatrick, sung in Britain: C F F G A, rising
   assert.deepEqual(opening('while-shepherds-watched'), [67, 71, 71, 69, 67]);   // Winchester Old: G B B A G
 });
+
+test('Ding Dong Merrily on High has its refrain twice, as the repeat sign in its source asks', () => {
+  const { carol } = load(CAROLS.find((entry) => entry.id === 'ding-dong-merrily-on-high'));
+  assert.equal((carol.length - carol.partial) / carol.bar, 24);          // eight bars of verse, then eight of refrain twice
+  const tune = (from, to) => carol.voices.S
+    .filter((event) => event.kind === 'note' && event.at >= from * carol.bar && event.at < to * carol.bar)
+    .map((event) => [event.at % (8 * carol.bar), event.dur, event.pitches[0].midi]);
+  assert.deepEqual(tune(16, 24), tune(8, 16));
+  assert.equal(tune(8, 16).length > 30, true);
+});
