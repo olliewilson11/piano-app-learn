@@ -12,7 +12,7 @@ const read = (name) => JSON.parse(fs.readFileSync(path.join(LIBRARY, `${name}.js
 const filesOf = (shelfData) => shelfData.pieces.flatMap((piece) => (piece.versions ?? [piece]).map((version) => version.file));
 
 test('every shelf names files that exist, and every file in the library is on a shelf', () => {
-  for (const name of ['christmas', 'classics']) {
+  for (const name of ['christmas', 'classics', 'melodies']) {
     const data = read(name);
     assert.ok(data.title && data.note, `${name} has a title and a note`);
     const named = filesOf(data).map((file) => file.replace(`library/${name}/`, '')).sort();

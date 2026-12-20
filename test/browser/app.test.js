@@ -13,12 +13,12 @@ const withTone = (fn) => withPage(fn, { fakeMicWav: toneWav() });
 async function openApp(page, baseUrl) {
   await page.emulateMedia({ reducedMotion: 'reduce' });       // the marker jumps, so its place can be read at once
   await page.goto(baseUrl + '/index.html?test=1');
-  await page.getByRole('button', { name: 'Play music' }).waitFor();
+  await page.getByRole('button', { name: 'Library', exact:true }).waitFor();
 }
 async function openLibrary(page, baseUrl) {
   await openApp(page, baseUrl);
-  await page.getByRole('button', { name: 'Play music' }).click();
-  await page.getByRole('heading', { name: 'Pieces' }).waitFor();
+  await page.getByRole('button', { name: 'Library', exact:true }).click();
+  await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
   await page.locator('.piece-open').first().waitFor();          // the list is drawn once the store has answered
 }
 async function waitForPlayer(page) {
@@ -27,7 +27,7 @@ async function waitForPlayer(page) {
 }
 async function openStarter(page, baseUrl) {
   await openLibrary(page, baseUrl);
-  await page.getByRole('button', { name: /Ode to Joy/ }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
   await waitForPlayer(page);
 }
 const verdict = (page, v) => page.evaluate((x) => window.__test.verdict(x), v);
@@ -69,15 +69,13 @@ const watchMic = (page) => page.evaluate(() => {
 });
 const trackStates = (page) => page.evaluate(() => window.streams.map((s) => s.getTracks()[0].readyState));
 
-test('home offers Play music, marks Theory as coming later and links to the microphone check', async () => {
+test('home opens the library and links to practice and microphone check', async () => {
   await withPage(async (page, baseUrl, errors) => {
     await openApp(page, baseUrl);
 
     assert.equal(await page.getByRole('heading', { name: 'Piano practice' }).isVisible(), true);
-    assert.equal(await page.getByRole('button', { name: 'Play music' }).isEnabled(), true);
-    const theory = page.getByRole('button', { name: /Theory/ });
-    assert.equal(await theory.isDisabled(), true);
-    assert.match(await theory.textContent(), /Coming later/);
+    assert.equal(await page.getByRole('button', { name: 'Library', exact:true }).isEnabled(), true);
+    assert.equal(await page.getByRole('button',{name:'Start practice'}).isEnabled(),true);
     assert.equal(await page.getByRole('button', { name: 'Microphone check' }).isVisible(), true);
     assert.deepEqual(errors, []);
   });
@@ -93,7 +91,7 @@ test('the microphone check opens from home and lets go of the microphone on the 
     await page.waitForFunction(() => document.querySelector('[data-fact="notes"]')?.textContent === 'A4', null, { timeout: 5000 });
     await page.getByRole('button', { name: 'Home' }).click();
 
-    await page.getByRole('button', { name: 'Play music' }).waitFor();
+    await page.getByRole('button', { name: 'Library', exact:true }).waitFor();
     assert.deepEqual(await trackStates(page), ['ended']);
   });
 });
@@ -276,7 +274,7 @@ test('a file that is not sheet music is refused and the list stays as it was', a
     await page.locator('input[type="file"]').setInputFiles(fixture('broken.musicxml'));
     await page.getByText('This file could not be read as sheet music').waitFor();
 
-    assert.deepEqual(await pieceNames(page), ['Ode to Joy']);
+    assert.deepEqual(await pieceNames(page), []);
     assert.equal(await page.locator('input[type="file"]').getAttribute('accept'), '.musicxml,.xml,.mxl');
   });
 });
@@ -288,8 +286,8 @@ test('a notation file from the device joins the list, opens, survives a reload a
     await page.locator('input[type="file"]').setInputFiles(fixture('two-hands.musicxml'));
     await page.getByRole('button', { name: 'two-hands', exact: true }).waitFor();
     await page.locator('input[type="file"]').setInputFiles(fixture('two-hands.mxl'));
-    await page.waitForFunction(() => document.querySelectorAll('.piece-open').length === 3);
-    assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'two-hands', 'two-hands']);
+    await page.waitForFunction(() => document.querySelectorAll('.piece-open').length === 2);
+    assert.deepEqual(await pieceNames(page), ['two-hands', 'two-hands']);
 
     await page.getByRole('button', { name: 'two-hands', exact: true }).last().click();       // the compressed one
     await waitForPlayer(page);
@@ -297,12 +295,14 @@ test('a notation file from the device joins the list, opens, survives a reload a
     assert.equal(await page.locator('[data-key="17:0"]').count(), 1);
 
     await openLibrary(page, baseUrl);                                             // a fresh load of the page
-    assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'two-hands', 'two-hands']);
+    await page.getByRole('button',{name:'My music'}).click();
+    await page.locator('.piece-open').nth(1).waitFor();
+    assert.deepEqual(await pieceNames(page), ['two-hands', 'two-hands']);
 
     page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Remove two-hands' }).first().click();
-    await page.waitForFunction(() => document.querySelectorAll('.piece-open').length === 2);
-    assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'two-hands']);
+    await page.waitForFunction(() => document.querySelectorAll('.piece-open').length === 1);
+    assert.deepEqual(await pieceNames(page), ['two-hands']);
   });
 });
 
@@ -314,7 +314,7 @@ test('a piece is named after its file, with the underscores of a downloaded file
     await page.locator('input[type="file"]').setInputFiles({ name: 'Minuet_in_G_Major__Bach.musicxml', mimeType: '', buffer: bytes });
     await page.getByText('Added Minuet in G Major Bach').waitFor();
 
-    assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'Minuet in G Major Bach']);
+    assert.deepEqual(await pieceNames(page), ['Minuet in G Major Bach']);
   });
 });
 
@@ -326,8 +326,9 @@ test('the list of pieces is complete when the store on the device answers late',
 
     await slowStore(page, 400);
     await openLibrary(page, baseUrl);
-
-    assert.deepEqual(await pieceNames(page), ['Ode to Joy', 'two-hands']);
+    await page.getByRole('button',{name:'My music'}).click();
+    await page.getByText('two-hands',{exact:true}).waitFor();
+    assert.deepEqual(await pieceNames(page), ['two-hands']);
   });
 });
 
@@ -436,8 +437,10 @@ async function until(check, ms = 5000) {
 }
 const countStarts = (page) => page.evaluate(() => {
   window.started = 0;
-  const start = OscillatorNode.prototype.start;
-  OscillatorNode.prototype.start = function (...args) { window.started++; return start.apply(this, args); };
+  for (const source of [OscillatorNode, AudioBufferSourceNode]) {
+    const start = source.prototype.start;
+    source.prototype.start = function (...args) { window.started++; return start.apply(this, args); };
+  }
 });
 
 test('Listen plays on from the bar the marker is in with the microphone closed, the marker follows the music, and Stop puts it back', async () => {
@@ -468,7 +471,7 @@ test('Listen plays on from the bar the marker is in with the microphone closed, 
     assert.equal(await page.getByRole('button', { name: 'Allow microphone' }).isVisible(), false);
 
     await page.getByRole('button', { name: 'Pieces' }).click();
-    await page.getByRole('heading', { name: 'Pieces' }).waitFor();
+    await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
     assert.deepEqual(await trackStates(page), ['ended', 'ended']);
   });
 });
@@ -525,7 +528,7 @@ test('the screen is kept awake while the player is open', async () => {
     assert.deepEqual(await page.evaluate(() => window.wake), { asked: ['screen'], released: 0 });
 
     await page.getByRole('button', { name: 'Pieces' }).click();
-    await page.getByRole('heading', { name: 'Pieces' }).waitFor();
+    await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
     assert.equal(await page.evaluate(() => window.wake.released), 1);
   });
 });
@@ -538,14 +541,14 @@ test('on a phone held sideways the player fits the screen and the music is drawn
       const inView = (el) => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth && b.width > 0; };
       return {
         pageScrolls: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth,
-        controls: [...document.querySelectorAll('.player button')].filter((b) => !b.hidden).map((b) => [b.textContent, inView(b), Math.round(b.getBoundingClientRect().height)]),
+        controls: [...document.querySelectorAll('.player button')].filter((b) => b.getClientRects().length).map((b) => [b.textContent, inView(b), Math.round(b.getBoundingClientRect().height)]),
         musicHeight: document.querySelector('.score svg').getBoundingClientRect().height,
         boxHeight: document.querySelector('.score').clientHeight,
       };
     });
 
     assert.equal(layout.pageScrolls, false);
-    assert.deepEqual(layout.controls.map(([label]) => label), ['Pieces', 'Right', 'Left', 'Both', 'Listen', 'Re-measure room', 'Allow microphone']);
+    assert.deepEqual(layout.controls.map(([label]) => label), ['Pieces', 'Right', 'Left', 'Both', 'Listen', 'Coach', 'Hear note', 'Allow microphone']);
     assert.ok(layout.controls.every(([, visible, height]) => visible && height >= 40), JSON.stringify(layout.controls));
     assert.ok(layout.boxHeight >= 250, `score box ${layout.boxHeight}`);
     assert.ok(layout.musicHeight >= 200 && layout.musicHeight <= layout.boxHeight, `music ${layout.musicHeight} in ${layout.boxHeight}`);
@@ -559,7 +562,7 @@ test('held upright, the phone still shows every control without the page scrolli
 
     const layout = await page.evaluate(() => ({
       sideways: document.documentElement.scrollWidth > innerWidth,
-      hidden: [...document.querySelectorAll('.player button')].filter((b) => !b.hidden)
+      hidden: [...document.querySelectorAll('.player button')].filter((b) => b.getClientRects().length)
         .filter((b) => { const box = b.getBoundingClientRect(); return box.right > innerWidth || box.left < 0 || box.bottom > innerHeight; })
         .map((b) => b.textContent),
     }));
@@ -595,6 +598,7 @@ test('a file the chooser greys out can be picked from all files instead', async 
     await openLibrary(page, baseUrl);
 
     const unfiltered = page.waitForEvent('filechooser');
+    await page.getByRole('button',{name:'My music'}).click();
     await page.getByRole('button', { name: /all files/ }).click();
     const chooser = await unfiltered;
     assert.equal(await chooser.element().getAttribute('accept'), null);
@@ -614,7 +618,7 @@ test('the microphone cannot be asked for until the music is on the screen', asyn
       await route.continue();
     });
     await openLibrary(page, baseUrl);
-    await page.getByRole('button', { name: /Ode to Joy/ }).click();
+    await page.getByRole('button', { name: 'Start practice' }).click();
 
     const allow = page.getByRole('button', { name: 'Allow microphone' });
     await allow.waitFor();

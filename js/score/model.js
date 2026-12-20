@@ -54,8 +54,9 @@ export function buildSteps(osmd) {
         const midi = note.halfTone + 12;
         keyOf.set(note, key);
         handles.set(key, handle ? [handle] : []);
-        held.push({ midi, until: t + (note.NoteTie ? note.NoteTie.Duration : note.Length).RealValue });
-        return { midi, staff: Math.min(note.ParentStaff.idInMusicSheet, 1), key };
+        const duration = (note.NoteTie ? note.NoteTie.Duration : note.Length).RealValue;
+        held.push({ midi, until: t + duration });
+        return { midi, duration, staff: Math.min(note.ParentStaff.idInMusicSheet, 1), key };
       });
       steps.push({ index, bar: iterator.CurrentMeasureIndex, t, at: iterator.CurrentEnrolledTimestamp.RealValue, notes, sounding });
     }

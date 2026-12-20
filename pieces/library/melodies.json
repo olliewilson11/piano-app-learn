@@ -1,0 +1,160 @@
+{
+  "title": "Melodies",
+  "note": "Short arrangements for two hands. Start with the right hand for melody only.",
+  "pieces": [
+    {
+      "title": "Twinkle, Twinkle, Little Star",
+      "by": "Traditional French",
+      "cover": 0,
+      "level": "Beginner",
+      "file": "library/melodies/twinkle-twinkle-little-star.musicxml"
+    },
+    {
+      "title": "Sakura Sakura",
+      "by": "Traditional Japanese",
+      "cover": 1,
+      "level": "Easy",
+      "file": "library/melodies/sakura-sakura.musicxml"
+    },
+    {
+      "title": "Frère Jacques",
+      "by": "Traditional French",
+      "cover": 2,
+      "level": "Beginner",
+      "file": "library/melodies/frere-jacques.musicxml"
+    },
+    {
+      "title": "Drunken Sailor",
+      "by": "Traditional sea shanty",
+      "cover": 3,
+      "level": "Easy",
+      "file": "library/melodies/drunken-sailor.musicxml"
+    },
+    {
+      "title": "Mary Had a Little Lamb",
+      "by": "Traditional American",
+      "cover": 4,
+      "level": "Beginner",
+      "file": "library/melodies/mary-had-a-little-lamb.musicxml"
+    },
+    {
+      "title": "London Bridge",
+      "by": "Traditional English",
+      "cover": 5,
+      "level": "Beginner",
+      "file": "library/melodies/london-bridge.musicxml"
+    },
+    {
+      "title": "Lightly Row",
+      "by": "Traditional German",
+      "cover": 7,
+      "level": "Beginner",
+      "file": "library/melodies/lightly-row.musicxml"
+    },
+    {
+      "title": "Hot Cross Buns",
+      "by": "Traditional English",
+      "cover": 2,
+      "level": "Beginner",
+      "file": "library/melodies/hot-cross-buns.musicxml"
+    },
+    {
+      "title": "Jingle Bells",
+      "by": "James Lord Pierpont",
+      "cover": 6,
+      "level": "Beginner",
+      "file": "library/melodies/jingle-bells.musicxml"
+    },
+    {
+      "title": "Old MacDonald",
+      "by": "Traditional American",
+      "cover": 7,
+      "level": "Beginner",
+      "file": "library/melodies/old-macdonald.musicxml"
+    },
+    {
+      "title": "Yankee Doodle",
+      "by": "Traditional American",
+      "cover": 3,
+      "level": "Beginner",
+      "file": "library/melodies/yankee-doodle.musicxml"
+    },
+    {
+      "title": "Au clair de la lune",
+      "by": "Traditional French",
+      "cover": 0,
+      "level": "Beginner",
+      "file": "library/melodies/au-clair-de-la-lune.musicxml"
+    },
+    {
+      "title": "Brahms’ Lullaby",
+      "by": "Johannes Brahms",
+      "cover": 4,
+      "level": "Easy",
+      "file": "library/melodies/brahms-lullaby.musicxml"
+    },
+    {
+      "title": "Autumn Waltz",
+      "by": "Original study",
+      "cover": 5,
+      "level": "Beginner",
+      "file": "library/melodies/autumn-waltz.musicxml"
+    },
+    {
+      "title": "Long, Long Ago",
+      "by": "Thomas Haynes Bayly",
+      "cover": 2,
+      "level": "Easy",
+      "file": "library/melodies/long-long-ago.musicxml"
+    },
+    {
+      "title": "Skip to My Lou",
+      "by": "Traditional American",
+      "cover": 5,
+      "level": "Beginner",
+      "file": "library/melodies/skip-to-my-lou.musicxml"
+    },
+    {
+      "title": "Three Blind Mice",
+      "by": "Traditional English",
+      "cover": 7,
+      "level": "Easy",
+      "file": "library/melodies/three-blind-mice.musicxml"
+    },
+    {
+      "title": "When the Saints Go Marching In",
+      "by": "Traditional American",
+      "cover": 3,
+      "level": "Beginner",
+      "file": "library/melodies/when-the-saints-go-marching-in.musicxml"
+    },
+    {
+      "title": "Für Elise · Theme",
+      "by": "Ludwig van Beethoven",
+      "cover": 0,
+      "level": "Intermediate",
+      "file": "library/melodies/fur-elise-theme.musicxml"
+    },
+    {
+      "title": "Largo · New World Symphony",
+      "by": "Antonín Dvořák",
+      "cover": 3,
+      "level": "Easy",
+      "file": "library/melodies/largo-new-world-symphony.musicxml"
+    },
+    {
+      "title": "Canon in C · Theme",
+      "by": "Johann Pachelbel",
+      "cover": 4,
+      "level": "Easy",
+      "file": "library/melodies/canon-in-c-theme.musicxml"
+    },
+    {
+      "title": "Can-Can · Theme",
+      "by": "Jacques Offenbach",
+      "cover": 5,
+      "level": "Easy",
+      "file": "library/melodies/can-can-theme.musicxml"
+    }
+  ]
+}

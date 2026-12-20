@@ -35,7 +35,7 @@ test('the manifest names the app, opens it without browser chrome and has icons 
 test('after one visit with a connection, the app opens and plays a piece with no connection at all', { timeout: 90000 }, async () => {
   await withPage(async (page, baseUrl, errors, { stopServer }) => {
     await page.goto(baseUrl + '/index.html');
-    await page.getByRole('button', { name: 'Play music' }).waitFor();
+    await page.getByRole('button', { name: 'Library', exact:true }).waitFor();
     await page.evaluate(() => Promise.race([
       (async () => {
         await navigator.serviceWorker.ready;
@@ -49,9 +49,9 @@ test('after one visit with a connection, the app opens and plays a piece with no
     await stopServer();
     await page.reload();
 
-    await page.getByRole('button', { name: 'Play music' }).waitFor({ timeout: 10000 });
-    await page.getByRole('button', { name: 'Play music' }).click();
-    await page.getByRole('button', { name: /Ode to Joy/ }).click();
+    await page.getByRole('button', { name: 'Library', exact:true }).waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Library', exact:true }).click();
+    await page.getByRole('button', { name: 'Start practice' }).click();
     await page.waitForFunction(() => document.querySelector('.score svg')
       && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
     await page.getByRole('button', { name: 'Allow microphone' }).click();
@@ -65,7 +65,7 @@ test('served from a folder of a site, as GitHub Pages does, the app still loads 
     const failed = [];
     page.on('response', (response) => { if (response.status() >= 400) failed.push(response.url()); });
     await page.goto(baseUrl + '/');
-    await page.getByRole('button', { name: 'Play music' }).waitFor();
+    await page.getByRole('button', { name: 'Library', exact:true }).waitFor();
     const scope = await page.evaluate(() => Promise.race([
       navigator.serviceWorker.ready.then(async (registration) => {
         if (!navigator.serviceWorker.controller) {
@@ -80,8 +80,8 @@ test('served from a folder of a site, as GitHub Pages does, the app still loads 
     await stopServer();
     await page.reload();
 
-    await page.getByRole('button', { name: 'Play music' }).click();
-    await page.getByRole('button', { name: /Ode to Joy/ }).click();
+    await page.getByRole('button', { name: 'Library', exact:true }).click();
+    await page.getByRole('button', { name: 'Start practice' }).click();
     await page.waitForFunction(() => document.querySelector('.score svg')
       && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
     await page.getByRole('button', { name: 'Allow microphone' }).click();
@@ -96,7 +96,7 @@ test('with no connection the shelves of the library still show, a piece opened b
     const ready = () => page.waitForFunction(() => document.querySelector('.score svg')
       && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
     await page.goto(baseUrl + '/');
-    await page.getByRole('button', { name: 'Play music' }).waitFor();
+    await page.getByRole('button', { name: 'Library', exact:true }).waitFor();
     await page.evaluate(() => Promise.race([
       (async () => {
         await navigator.serviceWorker.ready;
@@ -106,16 +106,16 @@ test('with no connection the shelves of the library still show, a piece opened b
       })(),
       new Promise((_, reject) => setTimeout(() => reject(new Error('no service worker took charge of the page within 10 s')), 10000)),
     ]));
-    await page.getByRole('button', { name: 'Play music' }).click();
+    await page.getByRole('button', { name: 'Library', exact:true }).click();
     await page.getByRole('button', { name: 'Silent Night: Tune' }).click();           // opened once, with a connection
     await ready();
 
     await stopServer();
     await page.reload();
 
-    await page.getByRole('button', { name: 'Play music' }).click();
-    await page.locator('.shelf').nth(1).waitFor({ timeout: 10000 });
-    assert.deepEqual(await page.locator('.shelf-title').allTextContents(), ['Christmas', 'Classics']);
+    await page.getByRole('button', { name: 'Library', exact:true }).click();
+    await page.locator('.shelf-piece').nth(30).waitFor({ timeout: 10000 });
+    assert.equal(await page.locator('.shelf-piece').count(),44);
     await page.getByRole('button', { name: 'Silent Night: With bass' }).click();      // never opened
     await page.getByText('This piece needs a connection the first time it is opened.').waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: 'Silent Night: Tune' }).click();

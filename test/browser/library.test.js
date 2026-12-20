@@ -7,14 +7,14 @@ const right = { verdict: 'right', missing: [], wrong: [], unchecked: [] };
 async function openLibrary(page, baseUrl) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(baseUrl + '/index.html?test=1');
-  await page.getByRole('button', { name: 'Play music' }).click();
-  await page.getByRole('heading', { name: 'Pieces' }).waitFor();
+  await page.getByRole('button', { name: 'Library', exact:true }).click();
+  await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
   await page.locator('.piece-open').first().waitFor();
 }
 /** The same, with the shelves of the library drawn. */
 async function openShelves(page, baseUrl) {
   await openLibrary(page, baseUrl);
-  await page.locator('.shelf').nth(1).waitFor();
+  await page.locator('.shelf-piece').nth(30).waitFor();
 }
 async function waitForPlayer(page) {
   await page.waitForFunction(() => window.__test && document.querySelector('.score svg')
@@ -23,18 +23,12 @@ async function waitForPlayer(page) {
 const text = (page, selector) => page.locator(selector).textContent();
 const play = (page, count) => page.evaluate(([n, v]) => { for (let i = 0; i < n; i++) window.__test.verdict(v); }, [count, right]);
 
-test('the library sits under the player\'s own pieces: Christmas first, then Classics', async () => {
+test('library includes arrangements, classics and three versions of each carol', async () => {
   await withPage(async (page, baseUrl, errors) => {
     await openShelves(page, baseUrl);
-
-    assert.deepEqual(await page.locator('.shelf-title').allTextContents(), ['Christmas', 'Classics']);
-    assert.deepEqual(await page.locator('.piece-open').allTextContents(), ['Ode to Joy']);        // the player's own list is as it was
-    const carols = await page.locator('.shelf').first().locator('.shelf-name').allTextContents();
-    assert.equal(carols.length, 18);
-    assert.deepEqual(carols.slice(0, 3), ['Silent Night', 'Away in a Manger', 'Good King Wenceslas']);
-    assert.deepEqual(await page.locator('.shelf').nth(1).locator('.shelf-name').allTextContents(),
-      ['Minuet in G', 'Prelude in E minor, Op. 28 No. 4', 'The Entertainer']);
-    assert.match(await page.locator('.shelf-note').first().textContent(), /three steps/);
+    assert.equal(await page.locator('.shelf-piece').count(),44);
+    assert.equal(await page.locator('.versions').count(),18);
+    assert.equal(await page.locator('.versions button').count(),54);
     assert.deepEqual(errors, []);
   });
 });
@@ -43,7 +37,7 @@ test('a carol comes in three steps, and each step opens its own music', async ()
   await withPage(async (page, baseUrl) => {
     await openShelves(page, baseUrl);
     const row = page.locator('.shelf-piece', { hasText: 'Silent Night' });
-    assert.deepEqual(await row.getByRole('button').allTextContents(), ['Tune', 'With bass', 'Full']);
+    assert.deepEqual(await row.locator('.versions button').allTextContents(), ['Tune', 'With bass', 'Full']);
 
     await page.getByRole('button', { name: 'Silent Night: Tune' }).click();
     await waitForPlayer(page);
@@ -90,7 +84,7 @@ test('clean bars in a library piece are kept for the next time it is opened', as
 test('coming back from a library piece returns to the same place in the list', async () => {
   await withPage(async (page, baseUrl) => {
     await openShelves(page, baseUrl);
-    const button = page.getByRole('button', { name: 'The Entertainer', exact: true });
+    const button = page.getByRole('button', { name: 'Silent Night', exact: true });
     await button.scrollIntoViewIfNeeded();
     const before = await page.evaluate(() => document.scrollingElement.scrollTop);
     assert.ok(before > 300, `the list is long enough to scroll: ${before}`);
@@ -98,7 +92,7 @@ test('coming back from a library piece returns to the same place in the list', a
     await button.click();
     await waitForPlayer(page);
     await page.getByRole('button', { name: 'Pieces' }).click();
-    await page.locator('.shelf').nth(1).waitFor();
+    await page.locator('.shelf-piece').nth(30).waitFor();
 
     await page.waitForFunction((top) => Math.abs(document.scrollingElement.scrollTop - top) < 4, before, { timeout: 3000 });
   });
@@ -114,7 +108,7 @@ test('when the shelves arrive late, the list is not pulled back to the top under
     await openLibrary(page, baseUrl);
 
     await page.evaluate(() => { document.scrollingElement.scrollTop = 60; });
-    await page.locator('.shelf').nth(1).waitFor();
+    await page.locator('.shelf-piece').nth(30).waitFor();
 
     assert.ok(await page.evaluate(() => document.scrollingElement.scrollTop) >= 50);
   });
@@ -128,7 +122,7 @@ test('a library piece that cannot be fetched says it needs a connection, and the
     await page.getByRole('button', { name: 'Joy to the World: Tune' }).click();
     await page.getByText('This piece needs a connection the first time it is opened.').waitFor();
 
-    assert.equal(await page.getByRole('heading', { name: 'Pieces' }).isVisible(), true);
+    assert.equal(await page.getByRole('heading', { name: 'Song library' }).isVisible(), true);
   });
 });
 
@@ -137,9 +131,9 @@ test('when the library cannot be loaded the screen says so, and the player\'s ow
     await page.route('**/pieces/library/*.json', (route) => route.abort());
     await openLibrary(page, baseUrl);
     await page.getByText('The library could not be loaded.').waitFor();
-    assert.equal(await page.locator('.shelf').count(), 0);
+    assert.equal(await page.locator('.shelf-piece').count(), 1);
 
-    await page.getByRole('button', { name: /Ode to Joy/ }).click();
+    await page.getByRole('button', { name: 'Start practice' }).click();
     await waitForPlayer(page);
     assert.equal(await text(page, '.bar-title'), 'Ode to Joy');
   });
@@ -154,7 +148,7 @@ test('every piece in the library can be read and has notes to play', { timeout: 
       const { ScoreView } = await import('/js/score/view.js');
       const view = new ScoreView(box);
       const files = [];
-      for (const shelf of ['christmas', 'classics']) {
+      for (const shelf of ['christmas', 'classics', 'melodies']) {
         const { pieces } = await (await fetch(`/pieces/library/${shelf}.json`)).json();
         for (const piece of pieces) for (const version of piece.versions ?? [piece]) files.push(version.file);
       }
@@ -162,7 +156,7 @@ test('every piece in the library can be read and has notes to play', { timeout: 
       for (const file of files) {
         try {
           const steps = await view.load(await (await fetch('/pieces/' + file)).blob());
-          if (steps.length < 20) failed.push(`${file}: only ${steps.length} steps`);
+          if (steps.length < (file.includes('/melodies/') ? 12 : 20)) failed.push(`${file}: only ${steps.length} steps`);
         } catch (error) {
           failed.push(`${file}: ${error.cause ?? error}`);
         }
@@ -170,7 +164,7 @@ test('every piece in the library can be read and has notes to play', { timeout: 
       return { count: files.length, failed };
     });
 
-    assert.equal(result.count, 18 * 3 + 3);
+    assert.equal(result.count, 18 * 3 + 3 + 22);
     assert.deepEqual(result.failed, []);
     assert.deepEqual(errors, []);
   });

@@ -42,7 +42,7 @@ export async function withPage(fn, { fakeMicWav = null, prefix = '' } = {}) {
   const args = ['--no-sandbox', '--autoplay-policy=no-user-gesture-required',
                 '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
   if (fakeMicWav) args.push(`--use-file-for-fake-audio-capture=${fakeMicWav}`);
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args });
+  const browser = await chromium.launch({ ...(fs.existsSync('/usr/bin/chromium') ? { executablePath: '/usr/bin/chromium' } : { channel: 'chrome' }), headless: true, args });
   try {
     const context = await browser.newContext({ viewport: { width: 844, height: 390 } });
     await context.grantPermissions(['microphone'], { origin: new URL(baseUrl).origin });

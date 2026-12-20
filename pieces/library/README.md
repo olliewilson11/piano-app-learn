@@ -1,7 +1,10 @@
 # The library
 
-Every piece here is out of copyright in its music, and every file is free to share. This page says on what grounds.
-Nothing on these shelves is a modern arrangement.
+## Melodies
+
+The 22 short piano studies in `melodies/` are new teaching arrangements. They use traditional or public-domain melodies and one original study, Autumn Waltz. The catalogue identifies each tune and composer or tradition. The theme studies, including Für Elise, are simplified excerpts. Canon in C transposes Pachelbel’s familiar progression to C major.
+
+Run `node tools/melodies.mjs` to regenerate the MusicXML files and catalogue. The source contains the melody and bass for each arrangement and checks the length of every bar. Choose Right in the player to hear or practise only the tune.
 
 ## Christmas
 
