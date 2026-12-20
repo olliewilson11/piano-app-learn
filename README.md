@@ -2,7 +2,7 @@
 
 A practice app for the piano. It shows real sheet music, listens through the microphone and marks each note right or wrong as it is played.
 
-The library has 44 pieces and 80 playable scores, counting the three versions of each of the 18 carols. Combine difficulty and genre filters with a title or composer search. Use the heart to save a favourite, or add a MusicXML file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
+The library has 130 songs and 24 technique exercises across 190 playable scores, counting the three versions of each of the 18 carols. Combine difficulty and genre filters with a title or composer search. More filters lets you narrow this down by opening key signature, technique and written length in bars. Use the heart to save a favourite, or add a MusicXML file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
 
 ## Practising a song
 
@@ -11,7 +11,27 @@ The library has 44 pieces and 80 playable scores, counting the three versions of
 3. **Coach** can show the next notes or reveal them after a mistake. **Explain mistakes** suggests a direction when there is exactly one wrong note and one missing note. **Repeat tricky bars** starts a loop after two mistakes on the same step. Tap a bar to start a loop manually. Play three clean passes or choose **Stop loop** to move on.
 4. If the piano uses a different concert pitch, set **Piano tuning** in **Coach**. It changes the microphone reference and the playback pitch together.
 
-Practice waits for pitches. It does not assess timing or fingering. Low notes below C3 and notes masked by overtones may be marked grey and accepted without verification. On a noisy day use **Re-measure room** while the mic is active.
+## Practice modes
+
+Choose a mode in the blue strip below the music.
+
+| Mode | How to play |
+| --- | --- |
+| Learn | Work note by note. Open Results after the last note. |
+| Echo | Listen to a bar, then play it back. The microphone pauses during each demonstration. |
+| Memory | Play with the notation hidden. Listen reveals the score during playback. |
+| Smart | Start a three-pass loop on a difficult bar from a previous session for the selected hand. |
+| Follow along | Choose a tempo and Start run. Play after the four-beat count-in. The marker moves continuously. Enable falling notes in Coach for a preview. |
+| Performance | Play a timed run without note hints. Review the results, then select a bar to practise it. |
+
+**Home** suggests what to play next and resumes a recent unfinished lesson from its current bar. **Practice** offers a warm-up and targets from past mistakes. **Progress** shows seven days of activity and the most recent 50 sessions. The browser keeps up to 300 local summaries. Leaving a lesson saves attempted steps. Ending a timed run early discards it. No raw audio or MIDI data goes into the history.
+
+## Inputs and scoring
+
+- Connect a keyboard to the operating system by USB or Bluetooth and choose **Connect MIDI** in a Web MIDI browser. Note-on messages provide pitches and timestamps. Controller 64 shows sustain pedal state. A synthesizer on the instrument itself provides its sound.
+- The microphone measures room noise at startup. Re-measure if the room changes. Coach can estimate tuning from a sustained A4 between 430 and 446 Hz and adjust strike sensitivity. The metronome is visual when the microphone is open to prevent the speakers triggering it. Low notes below C3 and pitches masked by harmonics may be accepted without verification and shown in grey. Fast attacks, pedal resonance and background noise can reduce reliability.
+- Free-tempo lessons measure correct attempts. Timed runs compare played pitches with each expected attack and count extra pitches against accuracy. A chord has one onset. On-beat percentage counts strikes within a quarter beat of the written onset, capped at 150 ms. Steadiness uses the mean absolute relative error of consecutive inter-onset intervals and requires at least two intervals. Tempo is in quarter notes per minute. The first playable attack follows the count-in.
+- The player does not grade finger choice, note release or dynamics. Finger numbers are guidance for Ode to Joy and the C major scale. Chord names cover common triads and seventh chords. The other Coach controls include score size, dark display, hand colours, note labels, fading hints and a tempo increase after clearing a loop.
 
 ## Running it
 
@@ -30,6 +50,7 @@ On a phone, add it to the home screen. After one visit with a connection it also
 | `js/audio/`, `js/store/`, `js/ui/` | Playback, storage on the device, the screens |
 | `pieces/` | The built-in piece: the "Ode to Joy" melody in an arrangement written for this app |
 | `pieces/library/` | The library: Christmas carols in three steps each, classics and short teaching arrangements. `pieces/library/README.md` says where every file comes from |
+| `tools/repertoire.mjs` | Builds traditional airs and technique exercises. After rebuilding any collection, run `python3 tools/score-facts.py` for the filters. |
 | `tools/melodies.mjs` | Rebuilds the 22 short scores and their catalogue with `node tools/melodies.mjs` |
 | `tools/carols/` | Builds the carols from their sources: `node tools/carols/build.mjs` |
 | `docs/` | The design, the build plan, the calls made during the build and the acceptance checks |
@@ -46,6 +67,7 @@ Tests that replay recordings of a real piano look for them in `test/local/`, whi
 
 ## Third-party music
 
+- The new folk arrangements use historical melodies from Aird and O’Neill. See `pieces/library/README.md` for sources.
 - The carols are set from [A Collection of Christmas Carols](https://github.com/bbloomf/christmas-carols), edited by Benjamin Bloomfield, who gives it to the public domain. The sources used are in `tools/carols/sources/`.
 - The three classics are files from [MuseTrainer's library](https://github.com/musetrainer/library). Each says in its own rights line that it is in the public domain.
 

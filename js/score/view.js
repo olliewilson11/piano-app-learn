@@ -77,7 +77,9 @@ export class ScoreView {
     this.marker = document.createElement('div');
     this.marker.className = 'score-marker';
     this.marker.style.cssText = `${band}border-radius: 4px; background: var(--marker, rgba(255, 170, 0, 0.3));`;
-    this.sheet.append(this.music, this.loop, this.marker);
+    this.caption=document.createElement('span');
+    this.caption.className='note-caption';
+    this.sheet.append(this.music, this.loop, this.marker,this.caption);
     container.replaceChildren(this.sheet);
     this.hand = 'both';
     this._forget();
@@ -173,10 +175,10 @@ export class ScoreView {
     const height = this.container.clientHeight, width = this.container.clientWidth;
     this.sheet.style.display = '';
     const widest = Math.max(width / ONE.minVisible, ONE.from);
-    const scale = height < 50 ? 1 : clamp(Math.min((height - 6) / this.lineHeight, widest), ONE.smallest, ONE.to);
+    const scale = height < 50 ? 1 : clamp(Math.min((height - 6) / this.lineHeight, widest), ONE.smallest, ONE.to) * (this.magnify || 1);
 
     if (height >= MANY.linesNeeded * this.lineHeight * scale) {
-      const zoom = clamp(width / MANY.widthAtFullSize, MANY.from, MANY.to);
+      const zoom = clamp(width / MANY.widthAtFullSize, MANY.from, MANY.to) * (this.magnify || 1);
       if (this.lines !== 'many' || this.zoom !== zoom || this.drawnFor !== width) {
         this._draw('many', zoom);
         // A scroll bar that takes room of its own narrows the box once the music is in it: draw once more to fit.
@@ -275,7 +277,7 @@ export class ScoreView {
   _placeMarker() {
     const step = this.steps[this.shown];
     const heads = step ? step.notes.flatMap((n) => this.notes.get(n.key).heads.slice(0, 1)) : [];
-    if (heads.length === 0) { this.marker.style.display = 'none'; return null; }
+    if (heads.length === 0) { this.caption.hidden=true; this.marker.style.display = 'none'; return null; }
     const svg = this._svg();
     const origin = this.sheet.getBoundingClientRect().left;
     const boxes = heads.map(({ head }) => head.getBoundingClientRect());
@@ -283,6 +285,11 @@ export class ScoreView {
     const width = Math.max(...boxes.map((b) => b.right)) - origin + MARKER_PAD - left;
     const { top, height } = this._band(step.bar, svg, this._unit(svg));
     Object.assign(this.marker.style, { left: `${left}px`, width: `${width}px`, top: `${top}px`, height: `${height}px`, display: 'block' });
+    this.caption.hidden=!this.labels;
+    if(this.labels){
+      this.caption.textContent=this.labels(step.notes.filter(n=>this.hand==='both'||n.staff===STAFF[this.hand]).map(n=>n.midi));
+      Object.assign(this.caption.style,{left:Math.max(0,left-8)+'px',top:Math.max(0,Math.min(top+height-12,svg.getBoundingClientRect().height-22))+'px'});
+    }
     return { left, width, top, height };
   }
 
@@ -326,9 +333,15 @@ export class ScoreView {
     }
   }
 
+  colourHands(enabled) {
+    this.colours = enabled;
+    for (const group of this.groups.keys()) this._paint(group);
+  }
+
   _colourOf(key) {
     const state = this.states.get(key);
-    if (state) return COLOURS[state];
+    if (state) return this.colours && state==='right' ? '#098357' : COLOURS[state];
+    if (this.colours && this.hand==='both') return this.notes.get(key).staff===1?'#7737aa':'#2653bb';
     return this.hand !== 'both' && this.notes.get(key).staff !== STAFF[this.hand] ? OTHER_HAND : null;
   }
 

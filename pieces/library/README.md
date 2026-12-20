@@ -1,5 +1,13 @@
 # The library
 
+## Traditional repertoire and technique
+
+The repertoire shelf includes 37 melodies from Francis O’Neill’s *Music of Ireland* (1903) and 49 from James Aird’s *A Selection of Scotch, English, Irish and Foreign Airs* (six volumes, late eighteenth and early nineteenth centuries). These are new practice settings of historical tunes. The melody data was prepared using the [music21 corpus](https://github.com/cuthbertLab/music21/tree/master/music21/corpus) from music21 10.5.2. See the ABC transcriptions in `oneills1850` (various contributors) and `airdsAirs` (Jack Campin).
+
+Each entry in `tools/airs.json` identifies the collection, source file stem, tune number, key and meter. The notes are diatonic positions from C4 and lengths in sixteenths. The settings use the written melody once through, omit ornaments and repeat instructions, and add a simple left hand based on the melody in each measure. These are study versions. The bass and difficulty labels are generated.
+
+The same shelf includes one scale and one arpeggio exercise in each of the twelve major keys. Run `node tools/repertoire.mjs` to reproduce the scores and shelf, then `python3 tools/score-facts.py` to rebuild the opening key signatures, written measure counts and technique tags used by the filters. The technique tag uses the number of staves, voices and printed chords.
+
 ## Melodies
 
 The 22 short piano studies in `melodies/` are new teaching arrangements. They use traditional or public-domain melodies and one original study, Autumn Waltz. The catalogue identifies each tune and composer or tradition. The theme studies, including Für Elise, are simplified excerpts. Canon in C transposes Pachelbel’s familiar progression to C major.

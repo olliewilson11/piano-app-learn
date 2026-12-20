@@ -1,4 +1,10 @@
+import { estimateA4 } from '../listen/tuning.js';
+import { chordName, fingers } from './hints.js';
 // The player screen: the music, the microphone and the practice session, wired together.
+import { historyLog, record, weakBars } from '../store/history.js';
+import { timeline, nearest, strike, assess, percent } from '../practice/performance.js';
+import { tick } from '../audio/playback.js';
+import { showResults } from './results.js';
 import { el } from './dom.js';
 import { noteNames } from './note-names.js';
 import { ScoreView } from '../score/view.js';
@@ -58,14 +64,49 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     hidden: true,
   });
   const cleanText = el('span', { className: 'status-clean' });
+  let cancelMeasurement;
+  async function measurePitch() {
+    const stream = mic || (await openMic());
+    if (closed || !coach.panel.open) {
+      if (stream !== mic) await stream.close();
+      return null;
+    }
+    const samples = new Float32Array(stream.sampleRate * 3);
+    let offset = 0;
+    const hz = await new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timeout);
+        unsubscribe();
+        resolve(estimateA4(samples.subarray(0, offset), stream.sampleRate));
+      };
+      const timeout = setTimeout(finish, 3500);
+      const unsubscribe = stream.onBlock((block) => {
+        const chunk = block.subarray(0, samples.length - offset);
+        samples.set(chunk, offset);
+        offset += chunk.length;
+        if (offset === samples.length) finish();
+      });
+      cancelMeasurement = finish;
+    });
+    cancelMeasurement = null;
+    if (stream !== mic) await stream.close();
+    return hz;
+  }
   const coach = makeCoach(() => {
     pressed.clear();
     if (message.textContent === intro && coach.options.keys) say('');
     if (!coach.options.feedback) feedback.textContent = '';
-    if (listener) listener.tuneCents = tuningOffset();
+    if (listener) {
+      listener.tuneCents = tuningOffset();
+      listener.sensitivity = coach.options.sensitivity;
+    }
+    view.magnify = coach.options.scale;
+    view.colourHands(coach.options.colours);
+    host.classList.toggle('night', !!coach.options.dark);
     refresh();
     view.fit();
-  });
+  }, measurePitch);
+  coach.panel.addEventListener('close', () => cancelMeasurement?.());
   const tuningOffset = () => 1200 * Math.log2(coach.options.tuning / 440);
   const settings = el('button', {
     className: 'bar-button coach-button',
@@ -100,7 +141,31 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
       refresh();
     },
   });
-  const guide = el('div', { className: 'guide' }, [cue, feedback, hint]);
+  const mode = el(
+    'select',
+    { disabled: true, attrs: { 'aria-label': 'Practice mode' }, onchange: selectMode },
+    ['Learn', 'Follow along', 'Performance', 'Echo', 'Memory', 'Smart'].map((textContent) =>
+      el('option', { textContent }),
+    ),
+  );
+  const go = el('button', {
+    className: 'bar-button primary',
+    hidden: true,
+    textContent: 'Start run',
+    onclick: startRun,
+  });
+  const results = el('button', { className: 'bar-button', hidden: true, textContent: 'Results', onclick: report });
+  const summary = el('dialog', { className: 'coach summary', attrs: { 'aria-label': 'Practice results' } });
+  const connect = el('button', { className: 'bar-button', textContent: 'Connect MIDI', onclick: toggleMidi });
+  const pedal = el('span', { className: 'pedal', hidden: true, textContent: 'Sustain' });
+  function flash(notes) {
+    if (keys.hidden) return;
+    for (const n of notes) {
+      const key = keys.querySelector('[data-midi="' + n + '"]');
+      key?.animate([{ background: '#09a580', color: 'white' }, { opacity: 1 }], { duration: 280 });
+    }
+  }
+  const guide = el('div', { className: 'guide' }, [mode, go, cue, pedal, feedback, results, hint]);
   host.replaceChildren(
     el('div', { className: 'player' }, [
       el('header', { className: 'bar' }, [
@@ -119,7 +184,17 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
       guide,
       keys,
       coach.panel,
-      el('footer', { className: 'status' }, [micButton, mute, remeasure, message, loopText, stopLoop, cleanText]),
+      summary,
+      el('footer', { className: 'status' }, [
+        micButton,
+        mute,
+        remeasure,
+        connect,
+        message,
+        loopText,
+        stopLoop,
+        cleanText,
+      ]),
     ]),
   );
 
@@ -157,24 +232,361 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     listener.expect(current);
   }
 
-  function tapKey(midi) {
-    if (mic || playing || opening || !session.current) return;
-    primePlayback();
-    playSteps([{ t: 0, notes: [{ midi, duration: 0.12 }] }], { tuning: coach.options.tuning });
+  let run = null,
+    midi = null,
+    lastReport = null;
+  const timed = () => ['Follow along', 'Performance'].includes(mode.value);
+  let attempts, correct, uncertain, trouble, passed, completed;
+  function resetStats() {
+    attempts = correct = uncertain = 0;
+    trouble = {};
+    passed = new Set();
+    completed = new Set();
+  }
+  resetStats();
+  function track(v, bar, finished, expectedCount, endedBar) {
+    uncertain += v.unchecked.length;
+    if (v.verdict !== 'right' || v.unchecked.length < expectedCount) {
+      attempts++;
+      if (v.verdict === 'right') correct++;
+    }
+    passed.add(bar);
+    if (endedBar) completed.add(bar);
+    if (v.verdict !== 'right') trouble[bar] = (trouble[bar] || 0) + 1;
+    if (finished) saveRound();
+  }
+  function saveRound() {
+    if (!attempts) {
+      resetStats();
+      return;
+    }
+    lastReport = record(piece, session.hand, mode.value, Number(tempo.value), {
+      accuracy: percent(correct, attempts),
+      errors: trouble,
+      uncertain,
+      resumeBar: barOf(session.current),
+      clean: [...completed].filter((bar) => !trouble[bar]).length,
+      bars: passed.size,
+    });
+    results.hidden = false;
+    resetStats();
+  }
+  function practise(bar) {
+    if (!session) return;
+    saveRound();
+    mode.value = mode.dataset.previous = 'Learn';
+    session.setLoop(null);
+    session.setLoop(bar);
+    if (!session.loop) {
+      say(NOTHING);
+      return;
+    }
+    resetHints();
+    view.clearBar(bar);
+    loopJustCleared = false;
+    say('Repeat bar ' + (bar + 1) + ' three times without a mistake.');
+    refresh();
+  }
+  function report() {
+    if (!lastReport || playing || run) return;
+    saveRound();
+    showResults(summary, lastReport, practise, () => {
+      session = new Session(steps, { hand: session.hand, cleanBars: session.cleanBars });
+      resetHints();
+      view.clearAll();
+      refresh();
+      if (timed()) startRun();
+      else if (mode.value === 'Echo') playFromHere(false, true);
+      else say('');
+    });
+  }
+  function selectMode() {
+    if (!session || run || playing) return;
+    const next = mode.value;
+    mode.value = mode.dataset.previous || 'Learn';
+    saveRound();
+    mode.value = next;
+    mode.dataset.previous = next;
+    resetHints();
+    session.setLoop(null);
+    if (next === 'Smart') {
+      const previous = historyLog().find(
+        (e) => e.id === piece.id && e.hand === session.hand && weakBars(e.errors).length,
+      );
+      const bar = previous ? weakBars(previous.errors)[0] : barOf(session.current);
+      if (bar != null) practise(bar);
+      if (!previous) say('No previous mistakes. Start with this bar.');
+      mode.dataset.previous = 'Learn';
+      return;
+    }
+    refresh();
+    if (next === 'Echo') playFromHere(false, true);
+    else
+      say(
+        {
+          Learn: 'Take your time. Play the highlighted notes.',
+          Memory: 'The music is hidden. Use Hear note for a clue or Listen to reveal the score.',
+          Performance: 'Four beats in, then play without hints. Results appear at the end.',
+          'Follow along': 'Watch the beat and follow the marker. It keeps moving even if you miss a note.',
+        }[next],
+      );
+  }
+
+  function noteInput(notes, ms) {
+    if (closed || !session || playing || coach.panel.open || summary.open || !session.current) return;
+    if (run) {
+      const relative = ms - run.start;
+      if (relative < -250) return;
+      const e = nearest(run.events, relative);
+      if (e) strike(e, notes, relative);
+      else run.extras += notes.length;
+      return;
+    }
+    if (timed()) return;
     const wanted = session.current.notes;
-    if (!wanted.includes(midi)) {
+    const wrong = notes.filter((n) => !wanted.includes(n) && !session.current.sounding.includes(n));
+    if (wrong.length) {
       onVerdict({
         verdict: 'wrong',
-        missing: wanted.filter((n) => !pressed.has(n)),
-        wrong: [midi],
+        missing: wanted.filter((n) => !pressed.has(n) && !notes.includes(n)),
+        wrong,
         unchecked: [],
       });
-    } else {
-      pressed.add(midi);
-      if (wanted.every((n) => pressed.has(n)))
-        onVerdict({ verdict: 'right', missing: [], wrong: [], unchecked: [] });
-      else refresh();
+      return;
     }
+    for (const n of notes) if (wanted.includes(n)) pressed.add(n);
+    if (wanted.every((n) => pressed.has(n)))
+      onVerdict({ verdict: 'right', missing: [], wrong: [], unchecked: [] });
+    else refresh();
+  }
+
+  function disconnectMidi() {
+    if (!midi) return;
+    midi.onstatechange = null;
+    for (const input of midi.inputs.values()) input.onmidimessage = null;
+    midi = null;
+    pedal.hidden = true;
+    connect.textContent = 'Connect MIDI';
+    micButton.hidden = false;
+  }
+  async function toggleMidi() {
+    if (midi) {
+      disconnectMidi();
+      pressed.clear();
+      say('MIDI disconnected');
+      refresh();
+      return;
+    }
+    if (!navigator.requestMIDIAccess) {
+      say('Web MIDI needs a supported browser such as Chrome or Edge.');
+      return;
+    }
+    if (opening || calibrating || playing || run) return;
+    connect.disabled = true;
+    try {
+      const access = await navigator.requestMIDIAccess({ sysex: false });
+      if (closed || mic || opening || playing || run) return;
+      if (!access.inputs.size) {
+        say('Connect a MIDI keyboard and try again.');
+        return;
+      }
+      pressed.clear();
+      midi = access;
+      micButton.hidden = true;
+      connect.textContent = 'Disconnect MIDI';
+      function bind() {
+        if (!midi) return;
+        const inputs = [...midi.inputs.values()];
+        if (!inputs.length) {
+          if (run) endRun(false);
+          disconnectMidi();
+          say('MIDI disconnected');
+          refresh();
+          return;
+        }
+        for (const input of inputs)
+          input.onmidimessage = (event) => {
+            const [status, n, velocity] = event.data;
+            if ((status & 240) === 176 && n === 64) pedal.hidden = velocity < 64;
+            if ((status & 240) === 144 && velocity > 0) {
+              noteInput([n], event.timeStamp);
+              flash([n]);
+            }
+          };
+        say('MIDI · ' + inputs.map((i) => i.name).join(', '));
+      }
+      access.onstatechange = bind;
+      bind();
+      refresh();
+    } catch {
+      say('MIDI access unavailable. Check your browser permissions.');
+    } finally {
+      connect.disabled = false;
+    }
+  }
+
+  function startRun() {
+    if (run) {
+      endRun(false);
+      return;
+    }
+    if (!session || !session.current || opening || calibrating || playing) return;
+    const bpm = Number(tempo.value),
+      beat = 60000 / bpm;
+    const events = timeline(steps, session.hand, bpm, !!mic);
+    if (!events.length) return;
+    primePlayback();
+    pressed.clear();
+    view.clearAll();
+    view.showLoop(null);
+    const last = events.at(-1);
+    const duration = last.time + Math.max(800, ...last.targets.map((n) => 4 * beat * n.duration));
+    const start = performance.now() + 4 * beat;
+    run = { start, events, extras: 0 };
+    if (mic) {
+      listener.expect(null);
+      expecting = null;
+      const offset = listener.count / listener.rate + (4 * beat) / 1000;
+      run.offset = offset;
+      // Hold on to the target for the original strike through both spectral checks.
+      listener.targetAt = (t) => nearest(events, (t - offset) * 1000) || { notes: [], sounding: [] };
+    }
+    host.dataset.timed = 'true';
+    for (const control of [mode, tempo, settings, ...handButtons]) control.disabled = true;
+    go.textContent = 'End run';
+    const falling = mode.value === 'Follow along' && coach.options.falling;
+    keys.hidden = !!(mic || midi) && !coach.options.keys && !falling;
+    keys.classList.toggle('with-roll', falling);
+    let next = 0,
+      pulse = -5;
+    const frame = () => {
+      if (!run) return;
+      const elapsed = performance.now() - start;
+      if (elapsed >= duration) {
+        endRun(true);
+        return;
+      }
+      const currentBeat = Math.floor(elapsed / beat);
+      if (pulse !== currentBeat) {
+        pulse = currentBeat;
+        if (coach.options.metronome && !mic) tick();
+        feedback.textContent = pulse < 0 ? 'Count in · ' + -pulse : 'Beat ' + (pulse + 1);
+        feedback.animate(
+          [
+            { opacity: 1, transform: 'scale(1.1)' },
+            { opacity: 0.65, transform: 'scale(1)' },
+          ],
+          { duration: beat },
+        );
+      }
+      if (!next || (events[next] && events[next].time <= elapsed)) {
+        while (events[next + 1] && events[next + 1].time <= elapsed) next++;
+        const event = events[next++];
+        view.showStep(event.step.index);
+        const guideNotes = mode.value === 'Follow along';
+        cue.textContent = 'Bar ' + (event.step.bar + 1) + (guideNotes ? ' · ' + noteNames(event.notes) : '');
+        if (!keys.hidden)
+          drawKeys(
+            keys,
+            event.notes,
+            guideNotes && (!falling || elapsed >= 0),
+            pressed,
+            mic || midi ? null : tapKey,
+          );
+        if (falling) {
+          for (let i = next - 1; i < events.length && events[i].time <= event.time + beat * 4; i++) {
+            for (const n of events[i].targets) {
+              const key = keys.querySelector('[data-midi="' + n.midi + '"]');
+              if (!key) continue;
+              const block = el('i', { className: 'fall', attrs: { 'aria-hidden': 'true' } });
+              block.style.background = n.staff ? '#925ade' : '#315de9';
+              key.append(block);
+              block.animate(
+                [
+                  { top: '-96px', opacity: 1 },
+                  { top: '-13px', opacity: 1 },
+                ],
+                { duration: 2 * beat, delay: events[i].time - elapsed - 2 * beat },
+              );
+            }
+          }
+        }
+      }
+      run.frame = requestAnimationFrame(frame);
+    };
+    say(
+      mic
+        ? 'Follow the visual beat. Low and masked pitches are excluded.'
+        : midi
+          ? 'Play your MIDI keyboard.'
+          : 'Tap the on-screen keys in time.',
+    );
+    frame();
+  }
+
+  function endRun(completed) {
+    if (!run) return;
+    const { events, frame, extras } = run;
+    cancelAnimationFrame(frame);
+    keys.classList.remove('with-roll');
+    run = null;
+    if (listener) {
+      listener.targetAt = null;
+      listener.expect(null);
+      expecting = null;
+    }
+    delete host.dataset.timed;
+    for (const control of [mode, tempo, settings, ...handButtons]) control.disabled = false;
+    resetHints();
+    refresh();
+    if (!completed) {
+      say('Run stopped. No score saved.');
+      return;
+    }
+    const bpm = Number(tempo.value);
+    const score = assess(events, bpm, extras);
+    for (const e of events)
+      for (const n of e.targets)
+        view.mark(
+          n.key,
+          e.hidden.has(n.midi)
+            ? 'unchecked'
+            : e.played.has(n.midi) && !e.extra && Math.abs(e.onset - e.time) <= score.tolerance
+              ? 'right'
+              : 'wrong',
+        );
+    lastReport = record(piece, session.hand, mode.value, bpm, score);
+    results.hidden = false;
+    say('Red marks show missed, extra or mistimed attacks.');
+    report();
+  }
+  function acoustic(v) {
+    if (!run) {
+      if (!timed()) {
+        const heard =
+          session.current?.notes.filter((n) => !v.missing.includes(n) && !v.unchecked.includes(n)) || [];
+        onVerdict(v);
+        flash([...heard, ...v.wrong]);
+      }
+      return;
+    }
+    const ms = (v.strike - run.offset) * 1000;
+    if (ms < -250) return;
+    const event = nearest(run.events, ms);
+    if (!event) {
+      run.extras += v.wrong.length;
+      return;
+    }
+    const heard = [...event.notes.filter((n) => !v.missing.includes(n) && !v.unchecked.includes(n)), ...v.wrong];
+    strike(event, heard, ms);
+    flash(heard);
+  }
+
+  function tapKey(note) {
+    if (mic || midi || playing || opening || !session.current) return;
+    primePlayback();
+    playSteps([{ t: 0, notes: [{ midi: note, duration: 0.12 }] }], { tuning: coach.options.tuning });
+    noteInput([note], performance.now());
   }
 
   function resetHints() {
@@ -184,16 +596,35 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   }
 
   function showCue(notes, bar) {
-    const show = playing || coach.options.names || (misses > 0 && coach.options.feedback);
+    const mastered = coach.options.fade && session.clean.has(bar);
+    const show =
+      playing ||
+      (mode.value !== 'Memory' && ((coach.options.names && !mastered) || (misses > 0 && coach.options.feedback)));
     cue.textContent = 'Bar ' + (bar + 1) + (show ? (playing ? ' · Playing ' : ' · Next ') + noteNames(notes) : '');
+    if (show && coach.options.chords && chordName(notes)) cue.textContent += ' · ' + chordName(notes);
+    if (show && coach.options.fingers && fingers(piece, notes, session.hand))
+      cue.textContent += ' · ' + fingers(piece, notes, session.hand);
     keys.hidden = !coach.options.keys;
-    if (!keys.hidden) drawKeys(keys, notes, show, pressed, playing || mic ? null : tapKey);
+    if (!keys.hidden) drawKeys(keys, notes, show, pressed, playing || mic || midi ? null : tapKey);
   }
 
   /** Bring the screen in line with the session. */
   function refresh() {
-    if (!session) return;
-
+    if (!session || run) return;
+    mode.disabled = playing || opening || calibrating;
+    go.hidden = !timed() || !session.current;
+    go.textContent = 'Start run';
+    go.disabled = playing || opening || calibrating;
+    hint.hidden = timed();
+    results.disabled = playing;
+    scoreBox.classList.toggle('concealed', mode.value === 'Memory' && !playing);
+    connect.hidden = !!mic || playing || opening;
+    view.labels =
+      coach.options.labels &&
+      mode.value !== 'Performance' &&
+      !(coach.options.fade && session.clean.has(barOf(session.current)) && !misses)
+        ? noteNames
+        : null;
     const current = session.current,
       loop = session.loop;
     guide.hidden = !current;
@@ -217,15 +648,28 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   }
 
   function onVerdict(verdict) {
-    if (!session || playing || coach.panel.open) return;
+    if (!session || playing || coach.panel.open || summary.open || timed()) return;
     const barBefore = barOf(session.current);
+    const expectedCount = session.current?.notes.length;
     const result = session.onVerdict(verdict);
     if (result.ignored) return;
+    track(
+      verdict,
+      barBefore,
+      result.finished,
+      expectedCount,
+      result.moved && (barOf(session.current) !== barBefore || result.finished || result.clearBars.length > 0),
+    );
+    if (result.loopCleared && coach.options.accelerate && tempo.selectedIndex < tempo.options.length - 1) {
+      tempo.selectedIndex++;
+    }
     if (result.moved) resetHints();
     else {
       pressed.clear();
       misses++;
       if (coach.options.feedback) feedback.textContent = correction(verdict);
+      if (coach.options.feedback && misses >= 2 && session.hand === 'both' && expectedCount > 1)
+        feedback.textContent += ' Try each hand separately.';
       if (coach.options.repeat && misses >= 2 && !session.loop) {
         session.setLoop(barBefore);
         view.clearBar(barBefore);
@@ -248,10 +692,19 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     refresh();
     if (result.moved && (barOf(session.current) !== barBefore || result.clearBars.length > 0 || result.finished))
       save(); // after every bar
+    if (result.loopCleared && coach.options.accelerate)
+      feedback.textContent = 'Next tempo · ' + tempo.value + ' BPM';
+    if (
+      result.moved &&
+      !result.finished &&
+      mode.value === 'Echo' &&
+      (barBefore !== barOf(session.current) || result.clearBars.length)
+    )
+      playFromHere(false, true);
   }
 
   async function startMic() {
-    if (mic || opening || playing || closed || !session) return;
+    if (mic || midi || run || opening || playing || closed || !session) return;
     stopPlayback();
     pressed.clear();
     opening = true;
@@ -277,10 +730,12 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     refresh();
     const firstTime = !listener || listener.rate !== mic.sampleRate;
     if (firstTime) listener = new StepListener({ sampleRate: mic.sampleRate, tuneCents: tuningOffset() });
+    listener.sensitivity = coach.options.sensitivity;
     mic.onBlock((block) => {
-      for (const event of listener.push(block)) if (event.type === 'verdict') onVerdict(event);
+      for (const event of listener.push(block)) if (event.type === 'verdict') acoustic(event);
     });
     mic.onEnded(() => {
+      if (run) endRun(false);
       stopMic();
       refresh();
       say('The microphone stopped');
@@ -324,8 +779,8 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
    * Play the music from the bar the marker is in to the end of the piece. With a bar looped, play that bar alone.
    * The marker follows the sound and comes back when it ends. The microphone is closed while the app makes sound.
    */
-  async function playFromHere(single = false) {
-    if (!session || opening || calibrating || !session.current) return;
+  async function playFromHere(single = false, oneBar = false) {
+    if (!session || run || opening || calibrating || !session.current) return;
     if (playing) {
       stopPlayback();
       return;
@@ -333,9 +788,16 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     primePlayback();
     // The bar as it stands this time through: in a repeat, the music carries on from there in the order of playing.
     const from = session.current ? session.barSteps[0].index : 0;
-    const toPlay = single ? [steps[session.current.index]] : session.loop ? session.barSteps : steps.slice(from);
+    const toPlay = single
+      ? [steps[session.current.index]]
+      : session.loop || oneBar
+        ? session.barSteps
+        : steps.slice(from);
     const wasListening = Boolean(mic);
     playing = true;
+    scoreBox.classList.remove('concealed');
+    connect.hidden = true;
+    mode.disabled = go.disabled = results.disabled = true;
     pressed.clear();
     feedback.textContent = '';
     tempo.disabled = settings.disabled = hint.disabled = stopLoop.disabled = true;
@@ -369,7 +831,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     });
     tempo.disabled = settings.disabled = hint.disabled = stopLoop.disabled = false;
     handButtons.forEach((b) => (b.disabled = false));
-    micButton.hidden = wasListening;
+    micButton.hidden = wasListening || !!midi;
     playing = false;
     listen.textContent = 'Listen';
     if (closed) return;
@@ -379,7 +841,10 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   }
 
   function chooseHand(hand) {
-    if (!session || playing || hand === session.hand) return;
+    if (!session || run || playing || hand === session.hand) return;
+    saveRound();
+    lastReport = null;
+    results.hidden = true;
     resetHints();
     session.setHand(hand);
     view.setHand(hand);
@@ -390,7 +855,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   }
 
   function tapBar(event) {
-    if (!session || playing) return;
+    if (!session || run || playing || timed()) return;
     const bar = view.barAt(event.clientX, event.clientY);
     if (bar === null) return;
     resetHints();
@@ -417,13 +882,14 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     }
   }
   const onVisible = () => {
+    if (document.hidden && run) endRun(false);
     if (document.visibilityState === 'visible' && !closed) keepAwake();
   };
   const onResize = () => {
     // the phone was turned: lay the music out again
     if (!session) return;
     view.fit();
-    if (!playing) view.showStep(session.current ? session.current.index : null);
+    if (!playing && !run) view.showStep(session.current ? session.current.index : null);
   };
 
   const resizeObserver = new ResizeObserver(onResize);
@@ -458,12 +924,23 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     }
     const saved = await getProgress(piece.id).catch(() => null);
     if (closed) return;
-    session = new Session(steps, { hand: saved?.hand ?? 'both', cleanBars: saved?.cleanBars ?? [] });
+    const hand = piece.hand || saved?.hand || 'both';
+    session = new Session(steps, { hand, cleanBars: hand === saved?.hand ? saved.cleanBars : [] });
     view.setHand(session.hand);
+    view.magnify = coach.options.scale;
+    view.colourHands(coach.options.colours);
+    host.classList.toggle('night', !!coach.options.dark);
     say(coach.options.keys ? '' : intro);
     micButton.disabled = false;
     refresh();
     view.fit();
+    if (piece.resumeBar != null) {
+      session.setLoop(piece.resumeBar);
+      session.setLoop(null);
+      refresh();
+    }
+    if (piece.bpm) tempo.value = String(piece.bpm);
+    if (piece.reviewBar != null) practise(piece.reviewBar);
     if (piece.autoplay) playFromHere();
     if (testing) window.__test = { verdict: onVerdict };
   })();
@@ -471,6 +948,13 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   return {
     close() {
       closed = true;
+      cancelMeasurement?.();
+      if (run) cancelAnimationFrame(run.frame);
+      run = null;
+      saveRound();
+      disconnectMidi();
+      delete host.dataset.timed;
+      host.classList.remove('night');
       stopPlayback();
       stopMic();
       wakeLock?.release().catch(() => {});

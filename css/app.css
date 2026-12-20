@@ -1153,3 +1153,335 @@ nav button[aria-pressed='true']:after {
     content: none;
   }
 }
+
+.collections,
+.collections button,
+.task,
+.review {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.collections button {
+  padding: 10px;
+  color: #52637e;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.collections button:hover,
+.collections button[aria-pressed='true'] {
+  background: #e9eeff;
+  color: var(--teal-deep);
+}
+.overview > h2 {
+  margin: 30px 0 16px;
+  font-size: 25px;
+  letter-spacing: -0.7px;
+}
+.overview > h2:first-child {
+  margin-top: 0;
+}
+.overview .hero h2 {
+  max-width: 55%;
+  font-size: clamp(24px, 3vw, 46px);
+  overflow-wrap: anywhere;
+}
+.task,
+.mode-tips > div,
+.metrics > div {
+  background: white;
+  border: 1px solid #e2e6ef;
+  border-radius: 15px;
+  padding: 16px;
+}
+.task {
+  margin: 10px 0;
+  gap: 16px;
+}
+.task div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task strong {
+  font-size: 16px;
+}
+.task small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.task img {
+  width: 86px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 9px;
+}
+.task button {
+  margin-left: auto;
+  color: var(--teal-deep);
+  flex: none;
+}
+.mode-tips,
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.mode-tips p {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metrics > div {
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: linear-gradient(130deg, #fff, #eff4ff);
+}
+.metrics strong {
+  display: block;
+  font-size: 26px;
+  color: var(--ink);
+  letter-spacing: -0.5px;
+}
+.summary .metrics {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 14px;
+  gap: 8px;
+}
+.summary .eyebrow {
+  color: var(--teal-deep);
+  margin-bottom: 10px;
+}
+.summary .primary {
+  margin: 16px 0 8px;
+}
+.summary .review {
+  flex-wrap: wrap;
+}
+.summary .review button {
+  width: auto;
+  background: #eff3ff;
+  color: var(--teal-deep);
+}
+.guide select {
+  color: var(--teal-deep);
+  font:
+    600 14px Inter,
+    sans-serif;
+  border: 1px solid #c6d4fa;
+  background: white;
+  border-radius: 10px;
+  height: 40px;
+  padding: 0 9px;
+  max-width: 150px;
+}
+.guide .primary {
+  background: var(--teal);
+  color: white;
+}
+.guide button {
+  margin-left: 0;
+}
+.guide .feedback {
+  margin-right: auto;
+}
+.player .status-message {
+  font-size: 13px;
+}
+#app[data-timed] .bar-button:not(.guide .primary),
+#app[data-timed] .status-mic {
+  display: none;
+}
+#app[data-timed] .feedback {
+  font-weight: 700;
+  min-width: 65px;
+  margin-left: auto;
+}
+.concealed .score-sheet {
+  visibility: hidden;
+}
+.score.concealed {
+  position: relative;
+  overflow: hidden !important;
+}
+.concealed:after {
+  content: 'Play from memory';
+  position: sticky;
+  left: 15%;
+  align-self: center;
+  display: block;
+  width: 70%;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 20px;
+  flex: none;
+}
+.night .player {
+  filter: invert(1) hue-rotate(180deg);
+}
+@media (max-width: 1100px) {
+  .tools {
+    flex-wrap: wrap;
+  }
+  .collections {
+    order: 5;
+    width: 100%;
+  }
+  .collections button {
+    padding: 5px;
+  }
+}
+@media (max-width: 960px) {
+  nav {
+    gap: 16px;
+  }
+  .mast .wrap {
+    flex-wrap: wrap;
+  }
+  .mast button {
+    font-size: 13px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .mast .icon {
+    width: 16px;
+  }
+}
+@media (max-width: 750px) {
+  .metrics,
+  .mode-tips {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .task {
+    padding: 10px;
+    gap: 10px;
+  }
+  .task img {
+    width: 46px;
+    height: 56px;
+  }
+  .task strong {
+    font-size: 14px;
+  }
+  .task small {
+    font-size: 12px;
+  }
+  .task button {
+    max-width: 88px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .overview .hero h2 {
+    max-width: 88%;
+  }
+  .guide select {
+    font-size: 12px;
+    max-width: 115px;
+  }
+  .mast button {
+    font-size: 12px;
+  }
+  nav {
+    gap: 4px;
+  }
+  .metrics > div,
+  .mode-tips > div {
+    padding: 12px;
+  }
+}
+@media (max-width: 500px) {
+  nav button {
+    flex-direction: column;
+    justify-content: center;
+    padding: 4px;
+  }
+  nav button .icon {
+    height: 16px;
+  }
+  .player .status-message {
+    flex: 1 1 100%;
+    font-size: 12px;
+  }
+  .status-clean {
+    margin-left: auto;
+  }
+  .guide {
+    justify-content: space-between;
+  }
+  .guide .feedback:empty {
+    display: none;
+  }
+}
+@media (max-height: 520px) {
+  .player .status-message {
+    flex: 1 1 130px;
+    font-size: 11px;
+  }
+  .status .bar-button,
+  .status-mic {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .guide select {
+    max-width: 122px;
+    font-size: 12px;
+  }
+}
+.note-caption {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+  color: #163aa1;
+  background: #eef3ff;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 5px;
+}
+.keyboard.with-roll {
+  margin-top: 98px;
+}
+.keyboard.with-roll:before {
+  content: '';
+  position: absolute;
+  inset: -96px 0 100%;
+  background: linear-gradient(#f6f9ff, #e3eaff);
+  border-bottom: 2px solid #5170c9;
+}
+.fall {
+  position: absolute;
+  display: block;
+  left: 12%;
+  width: 76%;
+  height: 12px;
+  pointer-events: none;
+  border-radius: 5px;
+  top: -14px;
+  opacity: 0;
+}
+.coach > button + label {
+  margin-top: 10px;
+}
+.advanced {
+  margin: -6px 0 20px;
+  background: #eef1f8;
+  border-radius: 12px;
+  padding: 12px;
+}
+.categories button {
+  text-align: left;
+}
+@media (max-width: 780px) {
+  .advanced label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .advanced label:first-child {
+    grid-column: 1/-1;
+  }
+}

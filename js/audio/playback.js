@@ -204,3 +204,15 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
     });
   });
 }
+
+export function tick() {
+  const ctx=audio();
+  const tone=ctx.createOscillator(), gain=ctx.createGain();
+  const t=ctx.currentTime;
+  tone.frequency.value=1000;
+  gain.gain.setValueAtTime(.075,t);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+.055);
+  tone.connect(gain).connect(ctx.destination);
+  tone.start(t);
+  tone.stop(t+.06);
+}

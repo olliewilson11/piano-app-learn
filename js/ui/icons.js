@@ -1,6 +1,8 @@
 import { el } from './dom.js';
 
 const paths = {
+  home: 'M3 10 12 2l9 8v11h-6v-7H9v7H3Z',
+  progress: 'M4 20V12M11 20V4M18 20V8',
   library: 'M3 4v16M8 4v16M13 4v16M17 5l4 14',
   heart: 'M12 21C9 18 2 14 2 8a5.4 5.4 0 0 1 10-2 5.4 5.4 0 0 1 10 2c0 6-7 10-10 13Z',
   folder: 'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z',

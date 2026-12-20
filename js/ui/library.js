@@ -1,3 +1,5 @@
+import { dashboard } from './dashboard.js';
+import { forget } from '../store/history.js';
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { listPieces, getPiece, savePiece, deletePiece } from '../store/db.js';
@@ -16,7 +18,17 @@ const STARTER = {
 const PIECES_URL = new URL('../../pieces/', import.meta.url);
 const ACCEPT = '.musicxml,.xml,.mxl';
 const UNREADABLE = 'This file could not be read as sheet music';
-const state = { page: 'Library', difficulty: '', genre: '', query: '', layout: 'grid', top: 0 };
+const state = {
+  page: 'Library',
+  difficulty: '',
+  genre: '',
+  signature: '',
+  skill: '',
+  length: '',
+  query: '',
+  layout: 'grid',
+  top: 0,
+};
 const arrangementLevels = { Tune: 'Beginner', 'With bass': 'Easy', Full: 'Intermediate' };
 const favourites = new Set();
 try {
@@ -36,7 +48,16 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     'nav',
     {},
     [
+      ['Home', 'home'],
       ['Library', 'library'],
+      ['Practice', 'play'],
+      ['Progress', 'progress'],
+    ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
+  );
+  const extra = el(
+    'div',
+    { className: 'collections' },
+    [
       ['Favourites', 'heart'],
       ['My music', 'folder'],
     ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
@@ -62,6 +83,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     ]),
   ]);
   const heading = el('h2');
+  const overview = el('section', { className: 'overview' });
   const count = el('span', { className: 'count' });
   const search = el('input', {
     type: 'search',
@@ -110,15 +132,43 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     'Christmas',
     'Ragtime',
     'Study',
+    'Scales',
+    'Arpeggios',
   ]);
-  const clear = el('button', {
-    textContent: 'Clear filters',
+  let facts = {};
+  const signature = filter('signature', 'Key signature', 'All signatures', [
+    'No sharps or flats',
+    '1 sharp',
+    '2 sharps',
+    '3 sharps',
+    '4 sharps',
+    '5 sharps',
+    '6 sharps',
+    '1 flat',
+    '2 flats',
+    '3 flats',
+    '4 flats',
+    '5 flats',
+  ]);
+  const skill = filter('skill', 'Technique', 'All techniques', ['Melody only', 'Two hands', 'Chords']);
+  const length = filter('length', 'Length', 'All lengths', ['1–8 bars', '9–16 bars', '17+ bars']);
+  const more = el('div', { className: 'categories advanced', hidden: true }, [signature, skill, length]);
+  const toggleMore = el('button', {
+    textContent: 'More filters',
+    attrs: { 'aria-expanded': 'false' },
     onclick: () => {
-      state.difficulty = state.genre = '';
+      state.more = !state.more;
       render();
     },
   });
-  const categories = el('div', { className: 'categories' }, [difficulty, genre, clear]);
+  const clear = el('button', {
+    textContent: 'Clear filters',
+    onclick: () => {
+      state.difficulty = state.genre = state.skill = state.length = state.signature = '';
+      render();
+    },
+  });
+  const categories = el('div', { className: 'categories' }, [difficulty, genre, toggleMore, clear]);
   const layouts = el(
     'div',
     { className: 'layouts' },
@@ -140,31 +190,53 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   host.replaceChildren(
     el('header', { className: 'mast' }, [el('div', { className: 'wrap' }, [brand, nav, check])]),
     el('div', { className: 'wrap library' }, [
-      hero,
-      el('div', { className: 'tools' }, [
-        heading,
-        count,
-        el('label', { className: 'search' }, [icon('search'), search]),
-        add,
-        input,
+      overview,
+      el('div', { className: 'catalogue' }, [
+        hero,
+        el('div', { className: 'tools' }, [
+          heading,
+          count,
+          extra,
+          el('label', { className: 'search' }, [icon('search'), search]),
+          add,
+          input,
+        ]),
+        hint,
+        el('div', { className: 'filters' }, [categories, layouts]),
+        more,
+        warning,
+        grid,
+        empty,
       ]),
-      hint,
-      el('div', { className: 'filters' }, [categories, layouts]),
-      warning,
-      grid,
-      empty,
       message,
       proof,
     ]),
   );
   function navigate(page) {
-    Object.assign(state, { page, query: '', difficulty: '', genre: '', top: 0 });
+    Object.assign(state, {
+      page,
+      query: '',
+      difficulty: '',
+      genre: '',
+      signature: '',
+      skill: '',
+      length: '',
+      top: 0,
+    });
     search.value = '';
     message.textContent = '';
     render();
     window.scrollTo(0, 0);
   }
-  async function open(piece, version = piece, autoplay = false) {
+  async function open(
+    piece,
+    version = piece,
+    autoplay = false,
+    reviewBar = null,
+    hand = null,
+    resumeBar = null,
+    bpm = null,
+  ) {
     const title = version.label ? piece.title + ': ' + version.label : piece.title;
     message.textContent = 'Opening ' + title;
     try {
@@ -176,17 +248,26 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       } else full = await getPiece(piece.id);
       if (closed) return;
       state.top = window.scrollY;
-      onOpen(full);
+      onOpen({ ...full, reviewBar, hand, resumeBar, bpm });
     } catch {
       message.textContent = 'This piece needs a connection the first time it is opened.';
     }
   }
   const idOf = (p) => p.id || p.file || p.versions[0].file;
+  function matches(version) {
+    const f = facts[version.file];
+    if (state.signature && f?.signature !== state.signature) return false;
+    if (state.skill && f?.skill !== state.skill) return false;
+    if (
+      state.length &&
+      (!f || state.length !== (f.bars <= 8 ? '1–8 bars' : f.bars <= 16 ? '9–16 bars' : '17+ bars'))
+    )
+      return false;
+    return !state.difficulty || (version.level || arrangementLevels[version.label]) === state.difficulty;
+  }
   function card(p) {
     // Keep favourites tied to the song even when just one arrangement matches.
-    const versions = p.versions?.filter(
-      (v) => !state.difficulty || arrangementLevels[v.label] === state.difficulty,
-    );
+    const versions = p.versions?.filter(matches);
     const id = idOf(p);
     const heart = button(
       '',
@@ -214,7 +295,8 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       name,
       el('span', { textContent: p.by?.split(', long thought')[0] || 'My music' }),
     ]);
-    const level = p.level || (versions && (state.difficulty || 'All levels'));
+    const level =
+      p.level || (versions && (versions.length === 1 ? arrangementLevels[versions[0].label] : 'All levels'));
     if (level)
       detail.append(
         el('div', { className: 'level', attrs: { 'data-level': level } }, [
@@ -246,6 +328,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
           onclick: async () => {
             if (!confirm('Remove ' + p.title + ' from this device?')) return;
             await deletePiece(id);
+            forget(id);
             message.textContent = 'Removed ' + p.title;
             refresh();
           },
@@ -257,22 +340,34 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     hero.hidden = state.page !== 'Library';
     hint.hidden = state.page !== 'My music';
     heading.textContent = state.page === 'Library' ? 'Song library' : state.page;
-    for (const b of nav.children) selected(b, b.textContent === state.page);
+    const inLibrary = ['Library', 'My music', 'Favourites'].includes(state.page);
+    for (const b of nav.children) selected(b, b.textContent === (inLibrary ? 'Library' : state.page));
+    for (const b of extra.children) selected(b, b.textContent === state.page);
+    overview.hidden = inLibrary;
+    overview.nextElementSibling.hidden = !inLibrary;
+    if (!inLibrary) {
+      overview.replaceChildren(...dashboard(state.page, [STARTER, ...songs, ...saved], open));
+      return;
+    }
+    overview.replaceChildren();
     difficulty.control.value = state.difficulty;
     genre.control.value = state.genre;
-    clear.hidden = !state.difficulty && !state.genre;
+    signature.control.value = state.signature;
+    skill.control.value = state.skill;
+    length.control.value = state.length;
+    const advanced = [state.skill, state.length, state.signature].filter(Boolean).length;
+    toggleMore.textContent =
+      (state.more ? 'Fewer filters' : 'More filters') + (advanced ? ' (' + advanced + ')' : '');
+    toggleMore.setAttribute('aria-expanded', String(!!state.more));
+    more.hidden = !state.more || !hint.hidden;
+    clear.hidden = !state.difficulty && !state.genre && !advanced;
     for (const b of layouts.children) selected(b, b.getAttribute('aria-label') === state.layout + ' view');
     categories.hidden = !hint.hidden;
     const results = [...saved, ...songs, STARTER].filter((p) => {
       if (state.page === 'Favourites' && !favourites.has(idOf(p))) return false;
       if (state.page === 'My music' && (!p.id || p.file)) return false;
       if (state.genre && state.genre !== p.genre) return false;
-      if (
-        state.difficulty &&
-        state.difficulty !== p.level &&
-        !p.versions?.some((v) => arrangementLevels[v.label] === state.difficulty)
-      )
-        return false;
+      if (!(p.versions || [p]).some(matches)) return false;
       return normalise(p.title + ' ' + (p.by || '')).includes(normalise(state.query.trim()));
     });
     count.textContent = results.length;
@@ -280,7 +375,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     grid.replaceChildren(...results.map(card));
     empty.hidden = results.length > 0 || !loaded;
     empty.textContent =
-      state.query || state.genre || state.difficulty
+      state.query || !clear.hidden
         ? 'No matches. Try another search or filter.'
         : state.page === 'Favourites'
           ? 'Tap the heart on a piece to save it here.'
@@ -292,14 +387,19 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   }
   async function load() {
     const shelves = await Promise.allSettled(
-      ['melodies', 'classics', 'christmas'].map(async (name) => {
+      ['melodies', 'classics', 'christmas', 'repertoire', 'facts'].map(async (name) => {
         const response = await fetch(new URL('library/' + name + '.json', PIECES_URL));
-        return (await response.json()).pieces;
+        const data = await response.json();
+        if (name === 'facts') {
+          facts = data;
+          return [];
+        }
+        return data.pieces;
       }),
     );
     if (closed) return;
     warning.hidden = shelves.every((s) => s.status === 'fulfilled');
-    const [melodies, classics, carols] = shelves.map((s) => s.value || []);
+    const [melodies, classics, carols, repertoire] = shelves.map((s) => s.value || []);
     classics.forEach((p, i) => {
       p.cover = [2, 4, 5][i];
     });
@@ -309,7 +409,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     });
     const picks = ['Für Elise · Theme', 'Sakura Sakura', 'Minuet in G', 'Drunken Sailor'];
     const rank = (p) => (picks.includes(p.title) ? picks.indexOf(p.title) : picks.length);
-    songs = [...melodies, ...classics, ...carols].sort((a, b) => rank(a) - rank(b));
+    songs = [...melodies, ...classics, ...carols, ...repertoire].sort((a, b) => rank(a) - rank(b));
   }
   async function addFile(file) {
     message.textContent = 'Reading the file';

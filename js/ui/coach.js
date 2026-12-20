@@ -18,8 +18,17 @@ export function correction({ wrong, missing }) {
   return 'Leave out ' + noteNames(wrong) + '.';
 }
 
-export function makeCoach(refresh) {
-  const options = { names: true, feedback: true, repeat: false, keys: false, tuning: 440 };
+export function makeCoach(refresh, measure) {
+  const options = {
+    names: true,
+    feedback: true,
+    repeat: false,
+    keys: false,
+    tuning: 440,
+    scale: 1,
+    sensitivity: 1,
+    metronome: true,
+  };
   try {
     Object.assign(options, JSON.parse(localStorage.getItem('coach')));
   } catch {}
@@ -37,6 +46,23 @@ export function makeCoach(refresh) {
     }),
   ]);
   for (const [id, label, help] of [
+    ['fade', 'Fade hints', 'Hide note names in clean bars until you miss a note.'],
+    ['labels', 'Names on the score', 'Show the next notes below the current bar.'],
+    ['chords', 'Chord names', 'Name common triads and seventh chords as you play.'],
+    ['fingers', 'Finger numbers', 'For Ode to Joy and C major scale. L and R indicate the hand. Thumb is 1.'],
+    ['falling', 'Falling notes', 'Preview upcoming keys in Follow along.'],
+    ['dark', 'Dark score', 'Use light notes on a dark background.'],
+    [
+      'metronome',
+      'Metronome',
+      'Click during timed runs with touch or MIDI. The microphone uses a visual beat to avoid feedback.',
+    ],
+    [
+      'accelerate',
+      'Build speed',
+      'After a clean loop, raise the tempo one step for the next demonstration or run.',
+    ],
+    ['colours', 'Colour by hand', 'Show left-hand notes in purple and right-hand notes in blue.'],
     ['names', 'Show next notes', 'See note names and octaves before you play.'],
     ['feedback', 'Explain mistakes', 'Get a correction when a note is missed or an extra key sounds.'],
     [
@@ -79,6 +105,53 @@ export function makeCoach(refresh) {
       tuning,
     ]),
   );
+  const detect = el('button', {
+    textContent: 'Measure A4 with microphone',
+    onclick: async () => {
+      detect.disabled = true;
+      detect.textContent = 'Play and hold A4 for two seconds…';
+      try {
+        const hz = await measure();
+        if (hz && panel.open) {
+          options.tuning = hz;
+          tuning.value = String(hz);
+          save();
+        }
+        detect.textContent = hz ? 'A4 set to ' + hz + ' Hz · Measure again' : 'No stable A4 · Try again';
+      } catch {
+        detect.textContent = 'Microphone unavailable · Try again';
+      } finally {
+        detect.disabled = false;
+      }
+    },
+  });
+  panel.append(detect);
+  const scale = el(
+    'select',
+    { attrs: { 'aria-label': 'Score size' } },
+    [0.8, 1, 1.25, 1.5].map((value) =>
+      el('option', { textContent: Math.round(value * 100) + '%', value, selected: options.scale === value }),
+    ),
+  );
+  scale.onchange = () => {
+    options.scale = Number(scale.value);
+    save();
+  };
+  panel.append(el('label', {}, ['Score size', scale]));
+  const sensitivity = el(
+    'select',
+    { attrs: { 'aria-label': 'Strike sensitivity' } },
+    [
+      ['Quiet keys', 1.35],
+      ['Normal', 1],
+      ['Noisy room', 0.75],
+    ].map(([textContent, value]) => el('option', { textContent, value, selected: options.sensitivity === value })),
+  );
+  sensitivity.onchange = () => {
+    options.sensitivity = Number(sensitivity.value);
+    save();
+  };
+  panel.append(el('label', {}, ['Strike sensitivity', sensitivity]));
   panel.append(el('button', { className: 'primary', textContent: 'Done', onclick: () => panel.close() }));
   return { panel, options };
 }
@@ -98,6 +171,7 @@ export function drawKeys(host, notes, highlight, pressed, play) {
       disabled: !play,
       onclick: () => play?.(midi),
     });
+    key.dataset.midi = String(midi);
     key.classList.toggle('target', highlight && notes.includes(midi));
     key.classList.toggle('pressed', pressed.has(midi));
     key.style.setProperty('--index', white);

@@ -548,7 +548,7 @@ test('on a phone held sideways the player fits the screen and the music is drawn
     });
 
     assert.equal(layout.pageScrolls, false);
-    assert.deepEqual(layout.controls.map(([label]) => label), ['Pieces', 'Right', 'Left', 'Both', 'Listen', 'Coach', 'Hear note', 'Allow microphone']);
+    assert.deepEqual(layout.controls.map(([label]) => label), ['Pieces', 'Right', 'Left', 'Both', 'Listen', 'Coach', 'Hear note', 'Allow microphone', 'Connect MIDI']);
     assert.ok(layout.controls.every(([, visible, height]) => visible && height >= 40), JSON.stringify(layout.controls));
     assert.ok(layout.boxHeight >= 250, `score box ${layout.boxHeight}`);
     assert.ok(layout.musicHeight >= 200 && layout.musicHeight <= layout.boxHeight, `music ${layout.musicHeight} in ${layout.boxHeight}`);

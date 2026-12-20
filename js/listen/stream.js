@@ -33,6 +33,8 @@ export class StepListener {
     this.settledUntil = -Infinity;                    // end of the sound the last verdict was based on
     this.pending = [];                                // strikes waiting for their looks
     this.expected = null;
+    this.targetAt = null; // Timed runs resolve the expected step at strike time.
+    this.sensitivity = 1;
     this.noise = null;
     this.fluxFloor = 0;
     this.calibration = null;
@@ -105,11 +107,11 @@ export class StepListener {
     const median = recent[recent.length >> 1];
     let highest = 0;
     for (const f of this.flux) if (f.v > highest) highest = f.v;
-    if (peak.v < Math.max(1.5 * median + 0.08 * highest, this.fluxFloor)) return;
+    if (peak.v < Math.max(1.5 * median + 0.08 * highest, this.fluxFloor) / this.sensitivity) return;
 
     this.lastStrike = peak.t;
     events.push({ type: 'strike', t: peak.t });
-    this.pending.push({ s: peak.t, stage: 1 });
+    this.pending.push({ s: peak.t, stage: 1, target: this.targetAt?.(peak.t) });
   }
 
   _calibrate() {
@@ -131,34 +133,35 @@ export class StepListener {
     const keep = [];
     for (const p of this.pending) {
       const strike = at(p.s);
-      const options = this.expected && { tuneCents: this.tuneCents, sounding: this.expected.sounding };
+      const expected = this.targetAt ? p.target : this.expected;
+      const options = expected && { tuneCents: this.tuneCents, sounding: expected.sounding };
 
       if (p.stage === 1) {
         if (this.count < strike + at(LOOK1_S) + this.sliceLen) { keep.push(p); continue; }
-        if (!this.expected) continue;
-        if (p.s < this.settledUntil) continue;                  // began inside sound already judged: a late note of that strike
+        if (!expected) continue;
+        if (!this.targetAt && p.s < this.settledUntil) continue;                  // began inside sound already judged: a late note of that strike
         const now = this._slice(strike + at(LOOK1_S), this.sliceLen);
         const before = this._slice(strike - at(PRE_GAP_S) - this.sliceLen, this.sliceLen);
         if (!now) continue;
         p.now = spectrum(now, this.rate);
         p.pre = before ? spectrum(before, this.rate) : null;
-        const first = checkStep({ now: p.now, pre: p.pre, noise: this.noise }, this.expected.notes, options);
+        const first = checkStep({ now: p.now, pre: p.pre, noise: this.noise }, expected.notes, options);
         if (!first) continue;                                   // nothing new and pitched: not a strike worth judging
         if (first.verdict === 'right') { this._emit(events, p, first); continue; }
-        if (p.s - this.lastRightStrike < QUICK_S) continue;      // too soon after an accepted strike to call it wrong
-        p.stage = 2; p.first = first; p.step = this.expected;
+        if (!this.targetAt && p.s - this.lastRightStrike < QUICK_S) continue;      // too soon after an accepted strike to call it wrong
+        p.stage = 2; p.first = first; p.step = expected;
         keep.push(p);
         continue;
       }
 
       if (this.count < strike + at(LOOK2_S) + this.sliceLen) { keep.push(p); continue; }
-      if (this.expected !== p.step) continue;                    // the session has moved on
+      if (expected !== p.step) continue;                    // the session has moved on
       const second = this._slice(strike + at(LOOK2_S), this.sliceLen);
       if (!second) continue;
       const later = spectrum(second, this.rate);
-      const persisting = checkStep({ now: p.now, pre: p.pre, later, noise: this.noise }, this.expected.notes, options);
+      const persisting = checkStep({ now: p.now, pre: p.pre, later, noise: this.noise }, expected.notes, options);
       if (!persisting) continue;                                 // a knock beside notes that only ring on
-      const lateLook = checkStep({ now: later, pre: p.pre, noise: this.noise }, this.expected.notes, options);
+      const lateLook = checkStep({ now: later, pre: p.pre, noise: this.noise }, expected.notes, options);
       const missing = p.first.missing.filter((note) => !lateLook || lateLook.missing.includes(note));
       const wrong = persisting.wrong;
       this._emit(events, p, { verdict: missing.length === 0 && wrong.length === 0 ? 'right' : 'wrong',

@@ -1,0 +1,996 @@
+{
+  "title": "Repertoire",
+  "note": "Traditional melodies and technique exercises",
+  "pieces": [
+    {
+      "title": "A Stranger in Cork",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/a-stranger-in-cork.musicxml"
+    },
+    {
+      "title": "On the Mountain Side",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/on-the-mountain-side.musicxml"
+    },
+    {
+      "title": "Once I Was Happy",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/once-i-was-happy.musicxml"
+    },
+    {
+      "title": "Johnny Doyle",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "Am",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/johnny-doyle.musicxml"
+    },
+    {
+      "title": "Sweet Molly Malone",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/sweet-molly-malone.musicxml"
+    },
+    {
+      "title": "O'Carolan's Concerto",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Intermediate",
+      "cover": 5,
+      "file": "library/repertoire/o-carolan-s-concerto.musicxml"
+    },
+    {
+      "title": "The Yellow Little Boy",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/the-yellow-little-boy.musicxml"
+    },
+    {
+      "title": "Friendly Jack",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/friendly-jack.musicxml"
+    },
+    {
+      "title": "Father Dollard's Favorite",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/father-dollard-s-favorite.musicxml"
+    },
+    {
+      "title": "Lame Crowley",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/lame-crowley.musicxml"
+    },
+    {
+      "title": "Sergt. Cahill's Favorite",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/sergt-cahill-s-favorite.musicxml"
+    },
+    {
+      "title": "The Humors of Limerick",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/the-humors-of-limerick.musicxml"
+    },
+    {
+      "title": "Jackson's Bottle of Brandy",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "Em",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/jackson-s-bottle-of-brandy.musicxml"
+    },
+    {
+      "title": "Jackson's Fancy",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/jackson-s-fancy.musicxml"
+    },
+    {
+      "title": "Joy Be With You",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/joy-be-with-you.musicxml"
+    },
+    {
+      "title": "Jackson's Rolling Jig",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/jackson-s-rolling-jig.musicxml"
+    },
+    {
+      "title": "Black Donald The Piper",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/black-donald-the-piper.musicxml"
+    },
+    {
+      "title": "The Humors Of Trim",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/the-humors-of-trim.musicxml"
+    },
+    {
+      "title": "Fishing for Eels",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/fishing-for-eels.musicxml"
+    },
+    {
+      "title": "The Flitch of Bacon",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/the-flitch-of-bacon.musicxml"
+    },
+    {
+      "title": "The Spinner's Lilt",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/the-spinner-s-lilt.musicxml"
+    },
+    {
+      "title": "The Man Who Died and Rose Again",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/the-man-who-died-and-rose-again.musicxml"
+    },
+    {
+      "title": "Maude Miller",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/maude-miller.musicxml"
+    },
+    {
+      "title": "The Day We Paid the Rent",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/the-day-we-paid-the-rent.musicxml"
+    },
+    {
+      "title": "The Green Fields of America",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/the-green-fields-of-america.musicxml"
+    },
+    {
+      "title": "The New Road",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/the-new-road.musicxml"
+    },
+    {
+      "title": "Butcher's Apron, The",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/butcher-s-apron-the.musicxml"
+    },
+    {
+      "title": "Roseland Hill",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Intermediate",
+      "cover": 3,
+      "file": "library/repertoire/roseland-hill.musicxml"
+    },
+    {
+      "title": "My Honey in the House",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/my-honey-in-the-house.musicxml"
+    },
+    {
+      "title": "Mollie McCarthy",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/mollie-mccarthy.musicxml"
+    },
+    {
+      "title": "My Sweetheart Jane",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/my-sweetheart-jane.musicxml"
+    },
+    {
+      "title": "Corney is Coming",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/corney-is-coming.musicxml"
+    },
+    {
+      "title": "The Belles Of Clonallan",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/the-belles-of-clonallan.musicxml"
+    },
+    {
+      "title": "The Mountains of Kerry",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/the-mountains-of-kerry.musicxml"
+    },
+    {
+      "title": "Paddy Carey",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/paddy-carey.musicxml"
+    },
+    {
+      "title": "The Devil In Dublin",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/the-devil-in-dublin.musicxml"
+    },
+    {
+      "title": "Around The World For Sport",
+      "by": "O’Neill’s Music of Ireland",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/around-the-world-for-sport.musicxml"
+    },
+    {
+      "title": "The Ranting Highlandman",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/the-ranting-highlandman.musicxml"
+    },
+    {
+      "title": "The Moon and Seven Stars",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/the-moon-and-seven-stars.musicxml"
+    },
+    {
+      "title": "The Grand Parade",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/the-grand-parade.musicxml"
+    },
+    {
+      "title": "White Jock",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/white-jock.musicxml"
+    },
+    {
+      "title": "Quick Step the Troopers",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/quick-step-the-troopers.musicxml"
+    },
+    {
+      "title": "The Cow behind the Haycock",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/the-cow-behind-the-haycock.musicxml"
+    },
+    {
+      "title": "Albina",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/albina.musicxml"
+    },
+    {
+      "title": "Quick Step.  La Prominade",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/quick-step-la-prominade.musicxml"
+    },
+    {
+      "title": "Charles Street Bank",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/charles-street-bank.musicxml"
+    },
+    {
+      "title": "Well done Jock",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/well-done-jock.musicxml"
+    },
+    {
+      "title": "Nancy Dawson",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/nancy-dawson.musicxml"
+    },
+    {
+      "title": "Marionets",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/marionets.musicxml"
+    },
+    {
+      "title": "Lather awa' wi' your Oak Stick",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/lather-awa-wi-your-oak-stick.musicxml"
+    },
+    {
+      "title": "Irish Trott",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/irish-trott.musicxml"
+    },
+    {
+      "title": "Pease upon a Trencher",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/pease-upon-a-trencher.musicxml"
+    },
+    {
+      "title": "Ranger's Frolick",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/ranger-s-frolick.musicxml"
+    },
+    {
+      "title": "Tristram Shandy",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/tristram-shandy.musicxml"
+    },
+    {
+      "title": "Miss Jamieson's Jig",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Intermediate",
+      "cover": 6,
+      "file": "library/repertoire/miss-jamieson-s-jig.musicxml"
+    },
+    {
+      "title": "La Polonese",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Intermediate",
+      "cover": 7,
+      "file": "library/repertoire/la-polonese.musicxml"
+    },
+    {
+      "title": "The Spa",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Intermediate",
+      "cover": 0,
+      "file": "library/repertoire/the-spa.musicxml"
+    },
+    {
+      "title": "Le Fette De Village",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Intermediate",
+      "cover": 1,
+      "file": "library/repertoire/le-fette-de-village.musicxml"
+    },
+    {
+      "title": "The Merry Meeting",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/the-merry-meeting.musicxml"
+    },
+    {
+      "title": "Notingham Castle",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Intermediate",
+      "cover": 3,
+      "file": "library/repertoire/notingham-castle.musicxml"
+    },
+    {
+      "title": "Kiss me fast my mothers coming",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/kiss-me-fast-my-mothers-coming.musicxml"
+    },
+    {
+      "title": "Siugue",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/siugue.musicxml"
+    },
+    {
+      "title": "The Bonton",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Intermediate",
+      "cover": 6,
+      "file": "library/repertoire/the-bonton.musicxml"
+    },
+    {
+      "title": "Sweetest Lassie",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Intermediate",
+      "cover": 7,
+      "file": "library/repertoire/sweetest-lassie.musicxml"
+    },
+    {
+      "title": "The Flight",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/the-flight.musicxml"
+    },
+    {
+      "title": "The Brothers",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/the-brothers.musicxml"
+    },
+    {
+      "title": "Oak Stick",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/oak-stick.musicxml"
+    },
+    {
+      "title": "New Years day",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "F",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/new-years-day.musicxml"
+    },
+    {
+      "title": "The Red Jock",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/the-red-jock.musicxml"
+    },
+    {
+      "title": "The Fox Hunter's Jig",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/the-fox-hunter-s-jig.musicxml"
+    },
+    {
+      "title": "Gibralter Balloons",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/gibralter-balloons.musicxml"
+    },
+    {
+      "title": "Blanchard's Hornpipe",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/blanchard-s-hornpipe.musicxml"
+    },
+    {
+      "title": "The New Highland Laddie",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/the-new-highland-laddie.musicxml"
+    },
+    {
+      "title": "The Russian Tippet",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/the-russian-tippet.musicxml"
+    },
+    {
+      "title": "Duke of York's Favourite",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Intermediate",
+      "cover": 2,
+      "file": "library/repertoire/duke-of-york-s-favourite.musicxml"
+    },
+    {
+      "title": "Prince Adolphus' Fancy",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/prince-adolphus-fancy.musicxml"
+    },
+    {
+      "title": "Tom Jones",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 4,
+      "file": "library/repertoire/tom-jones.musicxml"
+    },
+    {
+      "title": "Dr. MacKay",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 5,
+      "file": "library/repertoire/dr-mackay.musicxml"
+    },
+    {
+      "title": "Hamilton's Rant",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 6,
+      "file": "library/repertoire/hamilton-s-rant.musicxml"
+    },
+    {
+      "title": "Ligrum cus",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/ligrum-cus.musicxml"
+    },
+    {
+      "title": "A Trip to Forneth",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/a-trip-to-forneth.musicxml"
+    },
+    {
+      "title": "The Charity Boy",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "C",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/the-charity-boy.musicxml"
+    },
+    {
+      "title": "Bottle of Punch",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/bottle-of-punch.musicxml"
+    },
+    {
+      "title": "The Midnight Hour",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/the-midnight-hour.musicxml"
+    },
+    {
+      "title": "The Soldier's Wedding",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "D",
+      "level": "Intermediate",
+      "cover": 4,
+      "file": "library/repertoire/the-soldier-s-wedding.musicxml"
+    },
+    {
+      "title": "Quick Step",
+      "by": "Aird’s Airs",
+      "genre": "Traditional",
+      "key": "G",
+      "level": "Intermediate",
+      "cover": 5,
+      "file": "library/repertoire/quick-step.musicxml"
+    },
+    {
+      "title": "D♭ major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "D♭",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/d-flat-major-scale.musicxml"
+    },
+    {
+      "title": "D♭ major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "D♭",
+      "level": "Intermediate",
+      "cover": 0,
+      "file": "library/repertoire/d-flat-major-arpeggio.musicxml"
+    },
+    {
+      "title": "A♭ major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "A♭",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/a-flat-major-scale.musicxml"
+    },
+    {
+      "title": "A♭ major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "A♭",
+      "level": "Intermediate",
+      "cover": 1,
+      "file": "library/repertoire/a-flat-major-arpeggio.musicxml"
+    },
+    {
+      "title": "E♭ major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "E♭",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/e-flat-major-scale.musicxml"
+    },
+    {
+      "title": "E♭ major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "E♭",
+      "level": "Intermediate",
+      "cover": 2,
+      "file": "library/repertoire/e-flat-major-arpeggio.musicxml"
+    },
+    {
+      "title": "B♭ major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "B♭",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/b-flat-major-scale.musicxml"
+    },
+    {
+      "title": "B♭ major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "B♭",
+      "level": "Intermediate",
+      "cover": 3,
+      "file": "library/repertoire/b-flat-major-arpeggio.musicxml"
+    },
+    {
+      "title": "F major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "F",
+      "level": "Beginner",
+      "cover": 4,
+      "file": "library/repertoire/f-major-scale.musicxml"
+    },
+    {
+      "title": "F major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "F",
+      "level": "Intermediate",
+      "cover": 4,
+      "file": "library/repertoire/f-major-arpeggio.musicxml"
+    },
+    {
+      "title": "C major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "C",
+      "level": "Beginner",
+      "cover": 5,
+      "file": "library/repertoire/c-major-scale.musicxml"
+    },
+    {
+      "title": "C major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "C",
+      "level": "Intermediate",
+      "cover": 5,
+      "file": "library/repertoire/c-major-arpeggio.musicxml"
+    },
+    {
+      "title": "G major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "G",
+      "level": "Beginner",
+      "cover": 6,
+      "file": "library/repertoire/g-major-scale.musicxml"
+    },
+    {
+      "title": "G major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "G",
+      "level": "Intermediate",
+      "cover": 6,
+      "file": "library/repertoire/g-major-arpeggio.musicxml"
+    },
+    {
+      "title": "D major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "D",
+      "level": "Easy",
+      "cover": 7,
+      "file": "library/repertoire/d-major-scale.musicxml"
+    },
+    {
+      "title": "D major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "D",
+      "level": "Intermediate",
+      "cover": 7,
+      "file": "library/repertoire/d-major-arpeggio.musicxml"
+    },
+    {
+      "title": "A major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "A",
+      "level": "Easy",
+      "cover": 0,
+      "file": "library/repertoire/a-major-scale.musicxml"
+    },
+    {
+      "title": "A major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "A",
+      "level": "Intermediate",
+      "cover": 0,
+      "file": "library/repertoire/a-major-arpeggio.musicxml"
+    },
+    {
+      "title": "E major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "E",
+      "level": "Easy",
+      "cover": 1,
+      "file": "library/repertoire/e-major-scale.musicxml"
+    },
+    {
+      "title": "E major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "E",
+      "level": "Intermediate",
+      "cover": 1,
+      "file": "library/repertoire/e-major-arpeggio.musicxml"
+    },
+    {
+      "title": "B major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "B",
+      "level": "Easy",
+      "cover": 2,
+      "file": "library/repertoire/b-major-scale.musicxml"
+    },
+    {
+      "title": "B major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "B",
+      "level": "Intermediate",
+      "cover": 2,
+      "file": "library/repertoire/b-major-arpeggio.musicxml"
+    },
+    {
+      "title": "F♯ major scale",
+      "by": "Parallel hands",
+      "genre": "Scales",
+      "key": "F♯",
+      "level": "Easy",
+      "cover": 3,
+      "file": "library/repertoire/f-sharp-major-scale.musicxml"
+    },
+    {
+      "title": "F♯ major arpeggio",
+      "by": "Parallel hands",
+      "genre": "Arpeggios",
+      "key": "F♯",
+      "level": "Intermediate",
+      "cover": 3,
+      "file": "library/repertoire/f-sharp-major-arpeggio.musicxml"
+    }
+  ]
+}

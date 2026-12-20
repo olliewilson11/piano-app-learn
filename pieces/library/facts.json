@@ -1,0 +1,952 @@
+{
+  "library/christmas/angels-we-have-heard-on-high-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 21,
+    "skill": "Melody only"
+  },
+  "library/christmas/angels-we-have-heard-on-high-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 21,
+    "skill": "Two hands"
+  },
+  "library/christmas/angels-we-have-heard-on-high-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 21,
+    "skill": "Chords"
+  },
+  "library/christmas/auld-lang-syne-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Melody only"
+  },
+  "library/christmas/auld-lang-syne-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/christmas/auld-lang-syne-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Chords"
+  },
+  "library/christmas/away-in-a-manger-1-tune.musicxml": {
+    "signature": "1 flat",
+    "bars": 17,
+    "skill": "Melody only"
+  },
+  "library/christmas/away-in-a-manger-2-bass.musicxml": {
+    "signature": "1 flat",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/christmas/away-in-a-manger-3-full.musicxml": {
+    "signature": "1 flat",
+    "bars": 17,
+    "skill": "Chords"
+  },
+  "library/christmas/deck-the-halls-1-tune.musicxml": {
+    "signature": "1 flat",
+    "bars": 16,
+    "skill": "Melody only"
+  },
+  "library/christmas/deck-the-halls-2-bass.musicxml": {
+    "signature": "1 flat",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/christmas/deck-the-halls-3-full.musicxml": {
+    "signature": "1 flat",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/christmas/ding-dong-merrily-on-high-1-tune.musicxml": {
+    "signature": "2 flats",
+    "bars": 24,
+    "skill": "Melody only"
+  },
+  "library/christmas/ding-dong-merrily-on-high-2-bass.musicxml": {
+    "signature": "2 flats",
+    "bars": 24,
+    "skill": "Two hands"
+  },
+  "library/christmas/ding-dong-merrily-on-high-3-full.musicxml": {
+    "signature": "2 flats",
+    "bars": 24,
+    "skill": "Chords"
+  },
+  "library/christmas/god-rest-you-merry-gentlemen-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 20,
+    "skill": "Melody only"
+  },
+  "library/christmas/god-rest-you-merry-gentlemen-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 20,
+    "skill": "Two hands"
+  },
+  "library/christmas/god-rest-you-merry-gentlemen-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 20,
+    "skill": "Chords"
+  },
+  "library/christmas/good-king-wenceslas-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Melody only"
+  },
+  "library/christmas/good-king-wenceslas-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/christmas/good-king-wenceslas-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Chords"
+  },
+  "library/christmas/hark-the-herald-angels-sing-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 20,
+    "skill": "Melody only"
+  },
+  "library/christmas/hark-the-herald-angels-sing-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 20,
+    "skill": "Two hands"
+  },
+  "library/christmas/hark-the-herald-angels-sing-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 20,
+    "skill": "Chords"
+  },
+  "library/christmas/i-saw-three-ships-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 9,
+    "skill": "Melody only"
+  },
+  "library/christmas/i-saw-three-ships-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 9,
+    "skill": "Two hands"
+  },
+  "library/christmas/i-saw-three-ships-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 9,
+    "skill": "Chords"
+  },
+  "library/christmas/in-the-bleak-midwinter-1-tune.musicxml": {
+    "signature": "1 flat",
+    "bars": 16,
+    "skill": "Melody only"
+  },
+  "library/christmas/in-the-bleak-midwinter-2-bass.musicxml": {
+    "signature": "1 flat",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/christmas/in-the-bleak-midwinter-3-full.musicxml": {
+    "signature": "1 flat",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/christmas/joy-to-the-world-1-tune.musicxml": {
+    "signature": "2 sharps",
+    "bars": 19,
+    "skill": "Melody only"
+  },
+  "library/christmas/joy-to-the-world-2-bass.musicxml": {
+    "signature": "2 sharps",
+    "bars": 19,
+    "skill": "Two hands"
+  },
+  "library/christmas/joy-to-the-world-3-full.musicxml": {
+    "signature": "2 sharps",
+    "bars": 19,
+    "skill": "Chords"
+  },
+  "library/christmas/o-come-all-ye-faithful-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 21,
+    "skill": "Melody only"
+  },
+  "library/christmas/o-come-all-ye-faithful-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 21,
+    "skill": "Two hands"
+  },
+  "library/christmas/o-come-all-ye-faithful-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 21,
+    "skill": "Chords"
+  },
+  "library/christmas/once-in-royal-davids-city-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 13,
+    "skill": "Melody only"
+  },
+  "library/christmas/once-in-royal-davids-city-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 13,
+    "skill": "Two hands"
+  },
+  "library/christmas/once-in-royal-davids-city-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 13,
+    "skill": "Chords"
+  },
+  "library/christmas/silent-night-1-tune.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 12,
+    "skill": "Melody only"
+  },
+  "library/christmas/silent-night-2-bass.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 12,
+    "skill": "Two hands"
+  },
+  "library/christmas/silent-night-3-full.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 12,
+    "skill": "Chords"
+  },
+  "library/christmas/the-first-nowell-1-tune.musicxml": {
+    "signature": "2 sharps",
+    "bars": 25,
+    "skill": "Melody only"
+  },
+  "library/christmas/the-first-nowell-2-bass.musicxml": {
+    "signature": "2 sharps",
+    "bars": 25,
+    "skill": "Two hands"
+  },
+  "library/christmas/the-first-nowell-3-full.musicxml": {
+    "signature": "2 sharps",
+    "bars": 25,
+    "skill": "Chords"
+  },
+  "library/christmas/we-three-kings-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 32,
+    "skill": "Melody only"
+  },
+  "library/christmas/we-three-kings-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 32,
+    "skill": "Two hands"
+  },
+  "library/christmas/we-three-kings-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 32,
+    "skill": "Chords"
+  },
+  "library/christmas/what-child-is-this-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Melody only"
+  },
+  "library/christmas/what-child-is-this-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/christmas/what-child-is-this-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Chords"
+  },
+  "library/christmas/while-shepherds-watched-1-tune.musicxml": {
+    "signature": "1 sharp",
+    "bars": 9,
+    "skill": "Melody only"
+  },
+  "library/christmas/while-shepherds-watched-2-bass.musicxml": {
+    "signature": "1 sharp",
+    "bars": 9,
+    "skill": "Two hands"
+  },
+  "library/christmas/while-shepherds-watched-3-full.musicxml": {
+    "signature": "1 sharp",
+    "bars": 9,
+    "skill": "Chords"
+  },
+  "library/classics/chopin-prelude-e-minor.mxl": {
+    "signature": "1 sharp",
+    "bars": 26,
+    "skill": "Chords"
+  },
+  "library/classics/joplin-the-entertainer.mxl": {
+    "signature": "No sharps or flats",
+    "bars": 92,
+    "skill": "Chords"
+  },
+  "library/classics/minuet-in-g.mxl": {
+    "signature": "1 sharp",
+    "bars": 32,
+    "skill": "Chords"
+  },
+  "library/melodies/au-clair-de-la-lune.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/melodies/autumn-waltz.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/brahms-lullaby.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 11,
+    "skill": "Two hands"
+  },
+  "library/melodies/can-can-theme.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/canon-in-c-theme.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/melodies/drunken-sailor.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/frere-jacques.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/fur-elise-theme.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/melodies/hot-cross-buns.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/jingle-bells.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/melodies/largo-new-world-symphony.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/lightly-row.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/london-bridge.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/long-long-ago.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/mary-had-a-little-lamb.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/old-macdonald.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/sakura-sakura.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 14,
+    "skill": "Two hands"
+  },
+  "library/melodies/skip-to-my-lou.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/three-blind-mice.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/melodies/twinkle-twinkle-little-star.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 12,
+    "skill": "Two hands"
+  },
+  "library/melodies/when-the-saints-go-marching-in.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 12,
+    "skill": "Two hands"
+  },
+  "library/melodies/yankee-doodle.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/repertoire/a-flat-major-arpeggio.musicxml": {
+    "signature": "4 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/a-flat-major-scale.musicxml": {
+    "signature": "4 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/a-major-arpeggio.musicxml": {
+    "signature": "3 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/a-major-scale.musicxml": {
+    "signature": "3 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/a-stranger-in-cork.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/a-trip-to-forneth.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/albina.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/around-the-world-for-sport.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/b-flat-major-arpeggio.musicxml": {
+    "signature": "2 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/b-flat-major-scale.musicxml": {
+    "signature": "2 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/b-major-arpeggio.musicxml": {
+    "signature": "5 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/b-major-scale.musicxml": {
+    "signature": "5 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/black-donald-the-piper.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/blanchard-s-hornpipe.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/bottle-of-punch.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/butcher-s-apron-the.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/c-major-arpeggio.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/c-major-scale.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/charles-street-bank.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/corney-is-coming.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/d-flat-major-arpeggio.musicxml": {
+    "signature": "5 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/d-flat-major-scale.musicxml": {
+    "signature": "5 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/d-major-arpeggio.musicxml": {
+    "signature": "2 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/d-major-scale.musicxml": {
+    "signature": "2 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/dr-mackay.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/duke-of-york-s-favourite.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/e-flat-major-arpeggio.musicxml": {
+    "signature": "3 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/e-flat-major-scale.musicxml": {
+    "signature": "3 flats",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/e-major-arpeggio.musicxml": {
+    "signature": "4 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/e-major-scale.musicxml": {
+    "signature": "4 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/f-major-arpeggio.musicxml": {
+    "signature": "1 flat",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/f-major-scale.musicxml": {
+    "signature": "1 flat",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/f-sharp-major-arpeggio.musicxml": {
+    "signature": "6 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/f-sharp-major-scale.musicxml": {
+    "signature": "6 sharps",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/father-dollard-s-favorite.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/fishing-for-eels.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/friendly-jack.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/g-major-arpeggio.musicxml": {
+    "signature": "1 sharp",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/g-major-scale.musicxml": {
+    "signature": "1 sharp",
+    "bars": 4,
+    "skill": "Two hands"
+  },
+  "library/repertoire/gibralter-balloons.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/hamilton-s-rant.musicxml": {
+    "signature": "1 sharp",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/repertoire/irish-trott.musicxml": {
+    "signature": "2 sharps",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/repertoire/jackson-s-bottle-of-brandy.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/jackson-s-fancy.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/jackson-s-rolling-jig.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/johnny-doyle.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/joy-be-with-you.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/kiss-me-fast-my-mothers-coming.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/la-polonese.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/lame-crowley.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/lather-awa-wi-your-oak-stick.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/le-fette-de-village.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/ligrum-cus.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/marionets.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/maude-miller.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/miss-jamieson-s-jig.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/mollie-mccarthy.musicxml": {
+    "signature": "2 sharps",
+    "bars": 12,
+    "skill": "Two hands"
+  },
+  "library/repertoire/my-honey-in-the-house.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/my-sweetheart-jane.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/nancy-dawson.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/new-years-day.musicxml": {
+    "signature": "1 flat",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/notingham-castle.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/o-carolan-s-concerto.musicxml": {
+    "signature": "2 sharps",
+    "bars": 33,
+    "skill": "Two hands"
+  },
+  "library/repertoire/oak-stick.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/on-the-mountain-side.musicxml": {
+    "signature": "2 sharps",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/once-i-was-happy.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/paddy-carey.musicxml": {
+    "signature": "2 sharps",
+    "bars": 24,
+    "skill": "Two hands"
+  },
+  "library/repertoire/pease-upon-a-trencher.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/prince-adolphus-fancy.musicxml": {
+    "signature": "2 sharps",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/repertoire/quick-step-la-prominade.musicxml": {
+    "signature": "2 sharps",
+    "bars": 24,
+    "skill": "Two hands"
+  },
+  "library/repertoire/quick-step-the-troopers.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/quick-step.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/ranger-s-frolick.musicxml": {
+    "signature": "1 sharp",
+    "bars": 24,
+    "skill": "Two hands"
+  },
+  "library/repertoire/roseland-hill.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/sergt-cahill-s-favorite.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/siugue.musicxml": {
+    "signature": "1 sharp",
+    "bars": 32,
+    "skill": "Two hands"
+  },
+  "library/repertoire/sweet-molly-malone.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/sweetest-lassie.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-belles-of-clonallan.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-bonton.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-brothers.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-charity-boy.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-cow-behind-the-haycock.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-day-we-paid-the-rent.musicxml": {
+    "signature": "1 sharp",
+    "bars": 14,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-devil-in-dublin.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-flight.musicxml": {
+    "signature": "2 sharps",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-flitch-of-bacon.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-fox-hunter-s-jig.musicxml": {
+    "signature": "2 sharps",
+    "bars": 25,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-grand-parade.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-green-fields-of-america.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-humors-of-limerick.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-humors-of-trim.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-man-who-died-and-rose-again.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-merry-meeting.musicxml": {
+    "signature": "1 sharp",
+    "bars": 32,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-midnight-hour.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-moon-and-seven-stars.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-mountains-of-kerry.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-new-highland-laddie.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-new-road.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-ranting-highlandman.musicxml": {
+    "signature": "1 sharp",
+    "bars": 17,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-red-jock.musicxml": {
+    "signature": "1 sharp",
+    "bars": 25,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-russian-tippet.musicxml": {
+    "signature": "1 sharp",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-soldier-s-wedding.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-spa.musicxml": {
+    "signature": "2 sharps",
+    "bars": 32,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-spinner-s-lilt.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/the-yellow-little-boy.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/tom-jones.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/tristram-shandy.musicxml": {
+    "signature": "2 sharps",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/repertoire/well-done-jock.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/repertoire/white-jock.musicxml": {
+    "signature": "2 sharps",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "starter.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  }
+}

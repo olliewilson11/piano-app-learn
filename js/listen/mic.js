@@ -6,7 +6,7 @@ const RESUME_WAIT_MS = 3000;
 /**
  * Open the microphone. Call it from a tap: a phone only lets sound start from one.
  * Resolves with { sampleRate, settings, onBlock(cb), onEnded(cb), close() }.
- *   onBlock  cb(Float32Array of 1024 samples) for every block heard
+ *   onBlock  cb(Float32Array of 1024 samples) for every block heard. Returns an unsubscribe function.
  *   onEnded  cb() once if the microphone stops by itself: a call comes in, or the phone takes it away
  * Rejects with Error('mic-denied') when access is refused and Error('mic-unavailable') for anything else.
  */
@@ -62,7 +62,7 @@ export async function openMic() {
   return {
     sampleRate: context.sampleRate,
     settings: track.getSettings(),
-    onBlock(cb) { blockListeners.add(cb); },
+    onBlock(cb) { blockListeners.add(cb); return () => blockListeners.delete(cb); },
     onEnded(cb) { endListeners.add(cb); },
     async close() {
       if (closed) return;

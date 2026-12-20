@@ -204,3 +204,16 @@ test('a hidden note is reported as unchecked in the verdict', () => {
   assert.equal(verdicts[0].verdict, 'right');
   assert.deepEqual(verdicts[0].unchecked, [60]);
 });
+
+test('timed listening judges the target at the strike even when the marker has moved',()=>{
+  const listener=new StepListener({sampleRate:RATE});
+  const samples=room(2,{notes:chordAt([64],1.2)});
+  listener.calibrate(1);
+  listener.targetAt=t=>t<1.3?step([64]):step([72]);
+  const heard=[];
+  for(let i=0;i<samples.length;i+=BLOCK){
+    heard.push(...listener.push(samples.subarray(i,i+BLOCK)).filter(e=>e.type==='verdict'));
+  }
+  assert.equal(heard[0].verdict,'right');
+  assert.ok(heard[0].t>1.3);
+});

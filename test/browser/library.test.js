@@ -26,7 +26,7 @@ const play = (page, count) => page.evaluate(([n, v]) => { for (let i = 0; i < n;
 test('library includes arrangements, classics and three versions of each carol', async () => {
   await withPage(async (page, baseUrl, errors) => {
     await openShelves(page, baseUrl);
-    assert.equal(await page.locator('.shelf-piece').count(),44);
+    assert.equal(await page.locator('.shelf-piece').count(),154);
     assert.equal(await page.locator('.versions').count(),18);
     assert.equal(await page.locator('.versions button').count(),54);
     assert.deepEqual(errors, []);
@@ -148,7 +148,7 @@ test('every piece in the library can be read and has notes to play', { timeout: 
       const { ScoreView } = await import('/js/score/view.js');
       const view = new ScoreView(box);
       const files = [];
-      for (const shelf of ['christmas', 'classics', 'melodies']) {
+      for (const shelf of ['christmas', 'classics', 'melodies', 'repertoire']) {
         const { pieces } = await (await fetch(`/pieces/library/${shelf}.json`)).json();
         for (const piece of pieces) for (const version of piece.versions ?? [piece]) files.push(version.file);
       }
@@ -156,7 +156,7 @@ test('every piece in the library can be read and has notes to play', { timeout: 
       for (const file of files) {
         try {
           const steps = await view.load(await (await fetch('/pieces/' + file)).blob());
-          if (steps.length < (file.includes('/melodies/') ? 12 : 20)) failed.push(`${file}: only ${steps.length} steps`);
+          if (steps.length < (file.includes('/repertoire/') ? 16 : file.includes('/melodies/') ? 12 : 20)) failed.push(`${file}: only ${steps.length} steps`);
         } catch (error) {
           failed.push(`${file}: ${error.cause ?? error}`);
         }
@@ -164,7 +164,7 @@ test('every piece in the library can be read and has notes to play', { timeout: 
       return { count: files.length, failed };
     });
 
-    assert.equal(result.count, 18 * 3 + 3 + 22);
+    assert.equal(result.count, 18 * 3 + 3 + 22 + 110);
     assert.deepEqual(result.failed, []);
     assert.deepEqual(errors, []);
   });
@@ -202,7 +202,7 @@ test('difficulty and genre combine with search and select the matching arrangeme
     assert.equal(await page.getByRole('searchbox').inputValue(), 'silent');
     assert.equal(await page.locator('.versions button').count(), 3);
     await page.getByRole('searchbox').fill('');
-    assert.equal(await page.locator('article').count(), 44);
+    assert.equal(await page.locator('article').count(), 154);
     assert.deepEqual(errors, []);
   });
 });
@@ -220,7 +220,7 @@ test('both filters fit on a narrow phone and every displayed tag can be selected
     const tags = await page.locator('.level').evaluateAll(nodes =>
       nodes.map(node => [node.dataset.level, node.querySelector('.genre').textContent]));
     const options = await page.locator('.categories option').allTextContents();
-    assert.equal(tags.length, 44);
+    assert.equal(tags.length, 154);
     assert.ok(tags.flat().every(tag => options.includes(tag)));
   });
 });
