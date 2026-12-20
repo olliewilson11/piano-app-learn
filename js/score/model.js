@@ -6,8 +6,10 @@ const EPS = 1e-6;
 /**
  * Walk the rendered score once with OSMD's cursor.
  * Returns { steps, handles }.
- *   steps    Step[]: { index, bar, t, notes: [{ midi, staff, key }], sounding: number[] }
+ *   steps    Step[]: { index, bar, t, at, notes: [{ midi, staff, key }], sounding: number[] }
  *            In playing order: a repeated passage appears once for each time it is played.
+ *            t is the place in the written music and at the time in the order of playing, both in whole notes.
+ *            A repeat takes t back; at keeps counting.
  *            sounding lists what may be heard besides the notes: notes still held, and grace notes.
  *   handles  Map from a note's key to the graphical notes that draw it: the struck note first,
  *            then any notes tied on from it.
@@ -55,7 +57,7 @@ export function buildSteps(osmd) {
         held.push({ midi, until: t + (note.NoteTie ? note.NoteTie.Duration : note.Length).RealValue });
         return { midi, staff: Math.min(note.ParentStaff.idInMusicSheet, 1), key };
       });
-      steps.push({ index, bar: iterator.CurrentMeasureIndex, t, notes, sounding });
+      steps.push({ index, bar: iterator.CurrentMeasureIndex, t, at: iterator.CurrentEnrolledTimestamp.RealValue, notes, sounding });
     }
     cursor.next();
   }

@@ -84,6 +84,27 @@ test('a repeat is walked the way it is played: back to its start, then on past t
   });
 });
 
+test('every step has its time in the order of playing, which keeps counting through a repeat', async () => {
+  await withPage(async (page, baseUrl) => {
+    const steps = await open(page, baseUrl, 'repeat.musicxml');
+    // Bar 1, bar 2, bar 1 again, then the second ending and the last bar: five bars of four quarters.
+    assert.deepEqual(steps.map((step) => step.at), [0, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.25, 2.5, 2.75, 3, 4]);
+  });
+});
+
+test('a short first bar takes only its own length in the order of playing', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + '/test/fixtures/page.html');
+    const steps = await page.evaluate(async () => {
+      const { ScoreView } = await import('/js/score/view.js');
+      const view = new ScoreView(document.getElementById('score'));
+      return view.load(await (await fetch('/pieces/library/christmas/away-in-a-manger-1-tune.musicxml')).text());
+    });
+    // An upbeat of one quarter, then a bar of two quarters and two eighths, then the next bar.
+    assert.deepEqual(steps.slice(0, 6).map((step) => step.at), [0, 0.25, 0.5, 0.75, 0.875, 1]);
+  });
+});
+
 test('notes held before a repeat do not count as sounding once the music has gone back', async () => {
   await withPage(async (page, baseUrl) => {
     const steps = await open(page, baseUrl, 'repeat.musicxml');

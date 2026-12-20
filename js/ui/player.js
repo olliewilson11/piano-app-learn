@@ -153,23 +153,28 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     expectCurrent();
   }
 
-  /** Play the bar the marker is in. The microphone is closed while the app makes sound. */
-  async function listenToBar() {
+  /**
+   * Play the music from the bar the marker is in to the end of the piece. With a bar looped, play that bar alone.
+   * The marker follows the sound and comes back when it ends. The microphone is closed while the app makes sound.
+   */
+  async function playFromHere() {
     if (!session || opening) return;
     if (playing) { stopPlayback(); return; }
     primePlayback();
-    // In a repeat the bar is played once, as it stands this time through.
-    const barSteps = session.current ? session.barSteps : steps.filter((step) => step.bar === steps[steps.length - 1].bar);
+    // The bar as it stands this time through: in a repeat, the music carries on from there in the order of playing.
+    const from = session.current ? session.barSteps[0].index : 0;
+    const toPlay = session.loop ? session.barSteps : steps.slice(from);
     const wasListening = Boolean(mic);
     playing = true;
     listen.textContent = 'Stop';
     await stopMic();
-    say('Playing the bar');
-    await playSteps(barSteps, { hand: session.hand });
+    say(session.loop ? 'Playing the bar' : from === 0 ? 'Playing the piece' : 'Playing from this bar');
+    await playSteps(toPlay, { hand: session.hand, onStep: (step) => view.showStep(step.index) });
     playing = false;
     listen.textContent = 'Listen';
     if (closed) return;
     say(session.current ? '' : NOTHING);
+    refresh();                                     // the marker goes back to the note the player is on
     if (wasListening) await startMic();
   }
 
@@ -214,7 +219,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
 
   back.addEventListener('click', onBack);
   for (const button of handButtons) button.addEventListener('click', () => chooseHand(button.dataset.hand));
-  listen.addEventListener('click', listenToBar);
+  listen.addEventListener('click', playFromHere);
   remeasure.addEventListener('click', () => { if (mic) measureRoom(); else startMic(); });
   micButton.addEventListener('click', startMic);
   stopLoop.addEventListener('click', () => { session.setLoop(null); loopJustCleared = false; refresh(); });

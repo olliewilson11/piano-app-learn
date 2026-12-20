@@ -426,34 +426,87 @@ test('with microphone access off, the player says so and offers to try again', a
   });
 });
 
-test('Listen plays the bar the marker is in with the microphone closed, then opens it again', async () => {
+/** Ask again and again until the answer is yes, or give up after `ms`. */
+async function until(check, ms = 5000) {
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    if (await check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
+const countStarts = (page) => page.evaluate(() => {
+  window.started = 0;
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (...args) { window.started++; return start.apply(this, args); };
+});
+
+test('Listen plays on from the bar the marker is in with the microphone closed, the marker follows the music, and Stop puts it back', async () => {
   await withTone(async (page, baseUrl) => {
     await openStarter(page, baseUrl);
     await watchMic(page);
-    await page.evaluate(() => {
-      window.started = 0;
-      const start = OscillatorNode.prototype.start;
-      OscillatorNode.prototype.start = function (...args) { window.started++; return start.apply(this, args); };
-    });
+    await countStarts(page);
     await page.getByRole('button', { name: 'Allow microphone' }).click();
     await page.getByText('Stay quiet for a moment').waitFor({ timeout: 3000 });
     await page.waitForFunction(() => document.querySelector('.status-message').textContent === '', null, { timeout: 4000 });
     await play(page, 5);                                                          // into the second bar
+    const [barTwo, waiting, barThree] = [await keyAt(page, 4, 0), await keyAt(page, 5, 0), await keyAt(page, 8, 0)];
+    assert.equal(await markerOn(page, waiting), true);
 
     await page.getByRole('button', { name: 'Listen' }).click();
-    await page.getByText('Playing the bar').waitFor({ timeout: 3000 });
+    await page.getByText('Playing from this bar').waitFor({ timeout: 3000 });
     assert.deepEqual(await trackStates(page), ['ended']);
-    await page.waitForFunction(() => window.started === 6, null, { timeout: 3000 });   // G F E D over D and G
+    assert.equal(await until(() => markerOn(page, barTwo), 2000), true, 'the marker goes to the start of the bar');
+    assert.equal(await until(() => markerOn(page, barThree), 8000), true, 'the marker follows the music into the next bar');
+    assert.ok(await page.evaluate(() => window.started) > 6, 'more than the six notes of the second bar are played');
 
+    await page.getByRole('button', { name: 'Stop' }).click();
     await page.waitForFunction(() => window.streams.length === 2 && document.querySelector('.status-message').textContent === '',
       null, { timeout: 10000 });
     assert.deepEqual(await trackStates(page), ['ended', 'live']);
+    assert.equal(await markerOn(page, waiting), true);
     assert.equal(await page.getByRole('button', { name: 'Listen' }).isVisible(), true);
     assert.equal(await page.getByRole('button', { name: 'Allow microphone' }).isVisible(), false);
 
     await page.getByRole('button', { name: 'Pieces' }).click();
     await page.getByRole('heading', { name: 'Pieces' }).waitFor();
     assert.deepEqual(await trackStates(page), ['ended', 'ended']);
+  });
+});
+
+test('with a bar looped, Listen plays that bar alone', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openStarter(page, baseUrl);
+    await countStarts(page);
+    const first = await keyAt(page, 4, 0);                                         // the second bar starts at step 4
+    const centre = await page.evaluate((k) => {
+      const box = document.querySelector(`[data-key="${k}"]`).getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2];
+    }, first);
+    await page.mouse.click(...centre);
+    assert.equal(await text(page, '.status-loop'), 'Loop: 0 of 3');
+
+    await page.getByRole('button', { name: 'Listen' }).click();
+    await page.getByText('Playing the bar').waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: 'Listen' }).waitFor({ timeout: 10000 });    // the bar ends and the button is Listen again
+
+    assert.equal(await page.evaluate(() => window.started), 6);                    // G F E D over D and G
+    assert.equal(await markerOn(page, first), true);
+    assert.equal(await text(page, '.status-loop'), 'Loop: 0 of 3');
+  });
+});
+
+test('from the first bar Listen plays the piece and says so', async () => {
+  await withPage(async (page, baseUrl) => {
+    await openStarter(page, baseUrl);
+    const first = await keyAt(page, 0, 0);
+
+    await page.getByRole('button', { name: 'Listen' }).click();
+    await page.getByText('Playing the piece').waitFor({ timeout: 3000 });
+    assert.equal(await until(async () => !(await markerOn(page, first)), 4000), true, 'the marker moves off the first note');
+
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await page.getByRole('button', { name: 'Listen' }).waitFor({ timeout: 3000 });
+    assert.equal(await markerOn(page, first), true);
   });
 });
 

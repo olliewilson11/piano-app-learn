@@ -148,3 +148,107 @@ test('playback can be made ready inside a tap, so sound may start after a wait',
     assert.deepEqual(result, { afterPriming: 1, afterPlaying: 1, started: 4 });
   });
 });
+
+// A passage played twice: the written place (t) goes back, the time in the order of playing (at) carries on.
+const single = (index, t, at, midi) => ({ index, bar: 0, t, at, notes: [note(midi, 0)], sounding: [] });
+const REPEATED = [single(0, 0, 0, 60), single(1, 0.25, 0.25, 62), single(2, 0, 0.5, 60), single(3, 0.5, 0.75, 64)];
+// A minute of music at 240 quarter notes a minute: 240 steps a quarter note apart.
+const LONG = Array.from({ length: 240 }, (_, i) => single(i, i / 4, i / 4, 60 + (i % 12)));
+
+/** Note every oscillator start: its pitch, when it was asked to start, and how far ahead of the clock that was. */
+const watchStarts = (page) => page.evaluate(() => {
+  window.starts = [];
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (when = 0) {
+    window.starts.push({ freq: Math.round(this.frequency.value * 10) / 10, when, lead: when - this.context.currentTime });
+    return start.call(this, when);
+  };
+});
+
+test('a passage played twice is heard twice, in the order of playing', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + PAGE);
+    await watchStarts(page);
+
+    const starts = await page.evaluate(async (steps) => {
+      const { playSteps } = await import('/js/audio/playback.js');
+      await playSteps(steps, { bpm: 240 });                   // a quarter note lasts a quarter of a second
+      return window.starts;
+    }, REPEATED);
+
+    assert.deepEqual(starts.map((s) => s.freq), [60, 62, 60, 64].map(freq));
+    assert.deepEqual(starts.map((s) => Math.round((s.when - starts[0].when) * 100) / 100), [0, 0.25, 0.5, 0.75]);
+  });
+});
+
+test('the caller is told of each step as it sounds', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + PAGE);
+
+    const told = await page.evaluate(async (steps) => {
+      const { playSteps } = await import('/js/audio/playback.js');
+      const heard = [];
+      const began = performance.now();
+      await playSteps(steps, { bpm: 240, onStep: (step) => heard.push([step.index, performance.now() - began]) });
+      return heard;
+    }, REPEATED);
+
+    assert.deepEqual(told.map(([index]) => index), [0, 1, 2, 3]);
+    for (let i = 1; i < told.length; i++) {
+      const gap = told[i][1] - told[i - 1][1];
+      assert.ok(gap > 170 && gap < 330, `step ${i} came ${gap} ms after the one before`);
+    }
+  });
+});
+
+test('a long piece is handed to the speaker a little at a time, and stopping ends the telling', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + PAGE);
+    await watchStarts(page);
+
+    const result = await page.evaluate(async (steps) => {
+      const { playSteps, stopPlayback } = await import('/js/audio/playback.js');
+      const told = [];
+      const playing = playSteps(steps, { bpm: 240, onStep: (step) => told.push(step.index) });
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const startedEarly = window.starts.length;
+      stopPlayback();
+      await playing;
+      const toldAtStop = told.length;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return { startedEarly, toldAtStop, toldLater: told.length, startedLater: window.starts.length };
+    }, LONG);
+
+    assert.ok(result.startedEarly >= 3 && result.startedEarly <= 12, `${result.startedEarly} notes handed over in the first 0.6 s`);
+    assert.ok(result.toldAtStop >= 2 && result.toldAtStop <= 4, `told of ${result.toldAtStop} steps in 0.6 s`);
+    assert.equal(result.toldLater, result.toldAtStop);
+    assert.equal(result.startedLater, result.startedEarly);
+  });
+});
+
+test('notes whose time passed while the phone was busy are left out, not sounded all at once', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + PAGE);
+    await watchStarts(page);
+
+    const result = await page.evaluate(async (steps) => {
+      const { playSteps, stopPlayback } = await import('/js/audio/playback.js');
+      const told = [];
+      const playing = playSteps(steps, { bpm: 240, onStep: (step) => told.push(step.index) });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const until = performance.now() + 2500;
+      while (performance.now() < until) { /* the page is stuck for two and a half seconds */ }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      stopPlayback();
+      await playing;
+      return { starts: window.starts, told };
+    }, LONG);
+
+    const late = result.starts.filter((s) => s.lead < -0.15);
+    assert.deepEqual(late, []);
+    assert.ok(result.starts.length < 12, `${result.starts.length} notes started`);       // about twelve were due: some were skipped
+    assert.ok(result.starts.some((s) => s.when - result.starts[0].when > 2.4), 'the music carries on after the stall');
+    assert.deepEqual(result.told, result.told.map((_, i) => i));                     // the marker is still told of every step, in order
+    assert.ok(result.told.length >= 11, `told of ${result.told.length} steps`);
+  });
+});

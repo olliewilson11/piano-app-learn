@@ -120,6 +120,17 @@ Asked for on 19 December 2026: a library inside the app, Christmas themed to beg
 - Progress in a library piece is kept under the piece's file name, one record for each step of a carol.
 - Coming back from a library piece, the list is where it was left.
 
+## Changed after the library was tried on the piano
+
+Asked on 19 December 2026: why Listen plays one bar and not the whole thing, and why the songs are short.
+
+- Listen now plays from the bar the marker is in to the end of the piece. At the first bar that is the whole piece. With a bar looped it plays that bar alone, as before. A second tap stops it.
+- The marker follows the sound, so the music scrolls with it, and goes back to the player's note when the sound ends.
+- Every step now has a time in the order of playing as well as its place in the written music, so a repeated passage is heard again in its turn.
+- Notes are handed to the speaker a second ahead and no further, because a piece can have thousands of notes. A note that comes due more than a tenth of a second late is left out, so a phone that stalled does not sound a pile of notes at once.
+- The pace is still 72 quarter notes a minute for every piece. Cost: a quick carol is heard slower than it is sung.
+- The carols are not cut. Each is one verse, which is all the music a carol has, and the app starts again at the end as a singer does for the next verse. One was short: Ding Dong Merrily on High has a repeat sign round its refrain, which was read as a repeat for the verses and left out. The refrain is now written out twice.
+
 ## Found in the final review and fixed
 
 The review was done by the builder, with no second reviewer.
@@ -131,7 +142,8 @@ The review was done by the builder, with no second reviewer.
 
 ## Left for later
 
-- Listen plays the bar the marker is in. The design also says "or line".
+- Listen cannot play one line alone. The design also says "or line".
+- Listen plays every piece at one pace. A file's own tempo mark is not read.
 - A tap on the phone is filtered only as a short knock. A music stand that rattles for longer could be judged as a note.
 - A still-ringing note struck again quickly may get no response, because it has to get clearly louder. No recording so far has a repeated note in it.
 - Bars that were clean before a reload are counted and not drawn any differently.
