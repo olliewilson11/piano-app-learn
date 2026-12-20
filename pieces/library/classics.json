@@ -5,20 +5,23 @@
     {
       "title": "Minuet in G",
       "by": "Christian Petzold, long thought to be Bach",
-      "level": "Easier",
-      "file": "library/classics/minuet-in-g.mxl"
+      "level": "Easy",
+      "file": "library/classics/minuet-in-g.mxl",
+      "genre": "Classical"
     },
     {
       "title": "Prelude in E minor, Op. 28 No. 4",
       "by": "Frédéric Chopin",
-      "level": "Easier",
-      "file": "library/classics/chopin-prelude-e-minor.mxl"
+      "level": "Easy",
+      "file": "library/classics/chopin-prelude-e-minor.mxl",
+      "genre": "Classical"
     },
     {
       "title": "The Entertainer",
       "by": "Scott Joplin",
       "level": "Intermediate",
-      "file": "library/classics/joplin-the-entertainer.mxl"
+      "file": "library/classics/joplin-the-entertainer.mxl",
+      "genre": "Ragtime"
     }
   ]
 }

@@ -533,22 +533,75 @@ nav button[aria-pressed='true']:after {
   gap: 14px;
 }
 .categories {
-  gap: 9px;
-  overflow: auto;
-  scrollbar-width: none;
+  gap: 16px;
+  flex-wrap: wrap;
 }
-.categories button {
-  border: 1px solid #e0e4ec;
-  background: white;
-  border-radius: 30px;
-  padding: 9px 17px;
-  font-size: 13.5px;
+.categories label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
   color: #505b70;
 }
-.categories button[aria-pressed='true'] {
-  background: var(--ink);
-  color: white;
-  border-color: var(--ink);
+.categories select {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #dfe3ec;
+  border-radius: 10px;
+  color: var(--ink);
+  background: white;
+  padding: 0 10px;
+  height: 40px;
+}
+.categories select:has(option:checked:not([value=''])) {
+  color: var(--teal-deep);
+  background: #eff3ff;
+  border-color: #afc2ff;
+}
+.categories button {
+  color: var(--teal-deep);
+  font-size: 13px;
+  min-height: 36px;
+}
+.genre {
+  color: #687286;
+  font-weight: 500;
+}
+.genre::before {
+  content: '·';
+  margin-right: 8px;
+}
+.level {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.level[data-level='All levels'] {
+  color: #53617a;
+}
+.level[data-level='All levels'] i {
+  display: none;
+}
+@media (max-width: 780px) {
+  .categories {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 10px;
+  }
+  .categories label {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  .categories select {
+    width: 100%;
+    min-width: 0;
+  }
+  .categories button {
+    justify-self: start;
+    min-height: 26px;
+  }
 }
 .layouts {
   border: 1px solid #e0e4ec;
@@ -835,13 +888,6 @@ nav button[aria-pressed='true']:after {
     padding: 0 10px;
     height: 38px;
   }
-  .categories {
-    gap: 6px;
-  }
-  .categories button {
-    font-size: 12px;
-    padding: 9px 12px;
-  }
   .layouts {
     display: none;
   }
@@ -1097,4 +1143,13 @@ nav button[aria-pressed='true']:after {
   border-radius: 8px;
   font: inherit;
   background: white;
+}
+
+@media (max-width: 480px) {
+  .grid .genre {
+    flex-basis: 100%;
+  }
+  .grid .genre::before {
+    content: none;
+  }
 }

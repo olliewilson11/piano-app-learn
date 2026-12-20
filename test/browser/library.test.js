@@ -169,3 +169,58 @@ test('every piece in the library can be read and has notes to play', { timeout: 
     assert.deepEqual(errors, []);
   });
 });
+
+test('difficulty and genre combine with search and select the matching arrangement', async () => {
+  await withPage(async (page, baseUrl, errors) => {
+    await openShelves(page, baseUrl);
+    const level = page.getByRole('combobox', { name: 'Difficulty' });
+    const genre = page.getByRole('combobox', { name: 'Genre / type' });
+    const titles = page.locator('.shelf-name');
+    await level.selectOption('Intermediate');
+    assert.ok((await titles.allTextContents()).includes('Für Elise · Theme'));
+    await genre.selectOption('Ragtime');
+    assert.deepEqual(await titles.allTextContents(), ['The Entertainer']);
+    await level.selectOption('Easy');
+    assert.equal(await page.locator('article').count(), 0);
+    await genre.selectOption('Classical');
+    assert.ok((await titles.allTextContents()).includes('Minuet in G'));
+    await genre.selectOption('Traditional');
+    assert.ok((await titles.allTextContents()).includes('Sakura Sakura'));
+    await genre.selectOption('Christmas');
+    await page.getByRole('searchbox').fill('silent');
+    assert.deepEqual(await page.locator('.versions button').allTextContents(), ['With bass']);
+    await page.getByRole('button', { name: 'Silent Night', exact: true }).click();
+    await waitForPlayer(page);
+    assert.equal(await text(page, '.bar-title'), 'Silent Night: With bass');
+    await page.getByRole('button', { name: 'Pieces' }).click();
+    await page.locator('.versions').waitFor();
+    assert.equal(await level.inputValue(), 'Easy');
+    assert.equal(await genre.inputValue(), 'Christmas');
+    await level.selectOption('Beginner');
+    assert.deepEqual(await page.locator('.versions button').allTextContents(), ['Tune']);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    assert.equal(await page.getByRole('searchbox').inputValue(), 'silent');
+    assert.equal(await page.locator('.versions button').count(), 3);
+    await page.getByRole('searchbox').fill('');
+    assert.equal(await page.locator('article').count(), 44);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('both filters fit on a narrow phone and every displayed tag can be selected', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await openShelves(page, baseUrl);
+    await page.evaluate(() => document.fonts.ready);
+    for (const field of ['Difficulty', 'Genre / type']) {
+      const select = page.getByRole('combobox', { name: field });
+      const rect = await select.boundingBox();
+      assert.ok(rect.x >= 0 && rect.x + rect.width <= 360);
+    }
+    const tags = await page.locator('.level').evaluateAll(nodes =>
+      nodes.map(node => [node.dataset.level, node.querySelector('.genre').textContent]));
+    const options = await page.locator('.categories option').allTextContents();
+    assert.equal(tags.length, 44);
+    assert.ok(tags.flat().every(tag => options.includes(tag)));
+  });
+});

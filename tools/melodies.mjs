@@ -4,7 +4,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 const root = new URL('../pieces/library/', import.meta.url);
 mkdirSync(new URL('melodies/', root), { recursive: true });
 const pieces = [];
-function song(title, by, cover, beats, bass, line, level = 'Beginner') {
+function song(title, by, genre, cover, beats, bass, line, level = 'Beginner') {
   const bars = line.split('|');
   if (bass.length !== bars.length) throw Error(title);
   function note(pitch, duration, staff, sharp = '') {
@@ -43,11 +43,12 @@ function song(title, by, cover, beats, bass, line, level = 'Beginner') {
 ${measures.join('\n')}
 </part></score-partwise>\n`,
   );
-  pieces.push({ title, by, cover, level, file });
+  pieces.push({ title, by, genre, cover, level, file });
 }
 song(
   'Twinkle, Twinkle, Little Star',
   'Traditional French',
+  'Traditional',
   0,
   4,
   'CFCGCGCGCFCG',
@@ -56,6 +57,7 @@ song(
 song(
   'Sakura Sakura',
   'Traditional Japanese',
+  'Traditional',
   1,
   4,
   'AAAFEDAFEDAAEA',
@@ -65,6 +67,7 @@ song(
 song(
   'Frère Jacques',
   'Traditional French',
+  'Traditional',
   2,
   4,
   'CCCCGGCC',
@@ -73,18 +76,44 @@ song(
 song(
   'Drunken Sailor',
   'Traditional sea shanty',
+  'Traditional',
   3,
   4,
   'DDCCDDCD',
   'A1A1A1A1A1A1A|ADFA|G1G1G1G1G1G1G|GCEG|A1A1A1A1A1A1A|ABcd|dcAG|FDD4',
   'Easy',
 );
-song('Mary Had a Little Lamb', 'Traditional American', 4, 4, 'CCGCCCGC', 'EDCD|EEE4|DDD4|EGG4|EDCD|EEEE|DDED|C8');
-song('London Bridge', 'Traditional English', 5, 4, 'CCGCCCGC', 'G3A1GF|EFG4|DEF4|EFG4|G3A1GF|EFG4|D4G4|EC4-');
-song('Lightly Row', 'Traditional German', 7, 4, 'CGCGCGCC', 'GEE4|FDD4|CDEF|GGG4|GEE4|FDD4|CEGG|E4E4');
+song(
+  'Mary Had a Little Lamb',
+  'Traditional American',
+  'Traditional',
+  4,
+  4,
+  'CCGCCCGC',
+  'EDCD|EEE4|DDD4|EGG4|EDCD|EEEE|DDED|C8',
+);
+song(
+  'London Bridge',
+  'Traditional English',
+  'Traditional',
+  5,
+  4,
+  'CCGCCCGC',
+  'G3A1GF|EFG4|DEF4|EFG4|G3A1GF|EFG4|D4G4|EC4-',
+);
+song(
+  'Lightly Row',
+  'Traditional German',
+  'Traditional',
+  7,
+  4,
+  'CGCGCGCC',
+  'GEE4|FDD4|CDEF|GGG4|GEE4|FDD4|CEGG|E4E4',
+);
 song(
   'Hot Cross Buns',
   'Traditional English',
+  'Traditional',
   2,
   4,
   'CCGGCCGC',
@@ -93,16 +122,34 @@ song(
 song(
   'Jingle Bells',
   'James Lord Pierpont',
+  'Christmas',
   6,
   4,
   'CCCCFGGGCCCCFGGC',
   'EEE4|EEE4|EGC3D1|E8|FFFF|FEEE1E1|EDDE|D4G4|EEE4|EEE4|EGC3D1|E8|FFFF|FEEE1E1|GGFD|C8',
 );
-song('Old MacDonald', 'Traditional American', 7, 4, 'CFCCCFGC', 'CCCG|AAG4|EEDD|C8|CCCG|AAG4|EEDD|C8');
-song('Yankee Doodle', 'Traditional American', 3, 4, 'CCCGCCGC', 'CCDE|CEDG|CCDE|C4B4|CCDE|FEDC|GABC|C8');
+song(
+  'Old MacDonald',
+  'Traditional American',
+  'Traditional',
+  7,
+  4,
+  'CFCCCFGC',
+  'CCCG|AAG4|EEDD|C8|CCCG|AAG4|EEDD|C8',
+);
+song(
+  'Yankee Doodle',
+  'Traditional American',
+  'Traditional',
+  3,
+  4,
+  'CCCGCCGC',
+  'CCDE|CEDG|CCDE|C4B4|CCDE|FEDC|GABC|C8',
+);
 song(
   'Au clair de la lune',
   'Traditional French',
+  'Traditional',
   0,
   4,
   'CCGCCCGCGGGGCCGC',
@@ -111,26 +158,37 @@ song(
 song(
   'Brahms’ Lullaby',
   'Johannes Brahms',
+  'Classical',
   4,
   3,
   'CCCCCGGGGGC',
   '-4E1E1|G4E1E1|G4E1G1|cBA|A4F1G1|AFD|G4E1E1|G4E1E1|G4G1B1|dcA|C6',
   'Easy',
 );
-song('Autumn Waltz', 'Original study', 5, 3, 'ACFGACGA', 'ACE|GEC|FAc|BGD|ACE|GEC|DBA|A6');
+song('Autumn Waltz', 'Original study', 'Study', 5, 3, 'ACFGACGA', 'ACE|GEC|FAc|BGD|ACE|GEC|DBA|A6');
 song(
   'Long, Long Ago',
   'Thomas Haynes Bayly',
+  'Classical',
   2,
   4,
   'CCFGCCGC',
   'C3D1EF|G3A1G4|A4G4|E4D4|C3D1EF|G3A1G4|AED4|C8',
   'Easy',
 );
-song('Skip to My Lou', 'Traditional American', 5, 4, 'CCGGCCGC', 'EGEG|AAA4|DFDF|GGG4|EGEG|AAA4|GEDD|C8');
+song(
+  'Skip to My Lou',
+  'Traditional American',
+  'Traditional',
+  5,
+  4,
+  'CCGGCCGC',
+  'EGEG|AAA4|DFDF|GGG4|EGEG|AAA4|GEDD|C8',
+);
 song(
   'Three Blind Mice',
   'Traditional English',
+  'Traditional',
   7,
   3,
   'CCCCGCGC',
@@ -140,6 +198,7 @@ song(
 song(
   'When the Saints Go Marching In',
   'Traditional American',
+  'Traditional',
   3,
   4,
   'CCCGCCFGCCGC',
@@ -148,6 +207,7 @@ song(
 song(
   'Für Elise · Theme',
   'Ludwig van Beethoven',
+  'Classical',
   0,
   3,
   'EAAECAAEAAAECAAA',
@@ -157,6 +217,7 @@ song(
 song(
   'Largo · New World Symphony',
   'Antonín Dvořák',
+  'Classical',
   3,
   4,
   'CCGCCCGC',
@@ -166,6 +227,7 @@ song(
 song(
   'Canon in C · Theme',
   'Johann Pachelbel',
+  'Classical',
   4,
   4,
   'CGAEFCFGCGAEFCFGC',
@@ -175,6 +237,7 @@ song(
 song(
   'Can-Can · Theme',
   'Jacques Offenbach',
+  'Classical',
   5,
   4,
   'CCGGCCGC',

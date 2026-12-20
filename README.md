@@ -2,7 +2,7 @@
 
 A practice app for the piano. It shows real sheet music, listens through the microphone and marks each note right or wrong as it is played.
 
-The library has 44 pieces and 80 playable scores, counting the three versions of each of the 18 carols. Search by title or composer, use the heart to save a favourite, or add a MusicXML file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
+The library has 44 pieces and 80 playable scores, counting the three versions of each of the 18 carols. Combine difficulty and genre filters with a title or composer search. Use the heart to save a favourite, or add a MusicXML file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
 
 ## Practising a song
 
