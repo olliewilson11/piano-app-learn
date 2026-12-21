@@ -22,6 +22,17 @@ export function premiumAccess(host, refresh) {
     attrs: { 'aria-label': 'Premium song studio' },
   });
   host.append(dialog);
+  // GitHub Pages serves static files and cannot validate Premium invites.
+  if (location.hostname.endsWith('.github.io')) {
+    dialog.append(
+      el('button', { textContent: 'Close', className: 'bar-button', onclick: () => dialog.close() }),
+      el('h2', { textContent: 'Premium song studio' }),
+      el('p', {
+        textContent: 'New personal imports and AI coaching are unavailable on this site. You can still play your saved scores and use Teach me on any library song.',
+      }),
+    );
+    return () => dialog.showModal();
+  }
   const status = el('p', { attrs: { role: 'status' } });
   const field = el('input', {
     type: 'password',
