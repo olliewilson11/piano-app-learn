@@ -394,6 +394,66 @@
     "bars": 8,
     "skill": "Two hands"
   },
+  "library/modern/after-hours.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/apricot-sky.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/blue-hour.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/flashback.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/last-train-home.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/neon-tide.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/night-bus.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/open-windows.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/orbit-lines.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/side-street.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/signal-fires.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
+  "library/modern/soft-focus.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Chords"
+  },
   "library/pop/after-the-rain.musicxml": {
     "signature": "No sharps or flats",
     "bars": 8,

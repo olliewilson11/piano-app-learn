@@ -62,3 +62,7 @@ They can be added when that is shown, or set afresh from a source with a stated 
 ## Pop
 
 Three new practice miniatures and two arrangements of older Christmas songs are in `tools/pop.mjs`. The latter also appear in the Christmas filter. Run `node tools/pop.mjs`, `python3 tools/score-facts.py` and `npm run rights` after editing them. Check the source, arrangement and territorial rights before distribution. None of the new pieces use a commercial recording.
+
+## Contemporary originals
+
+The 12 non-seasonal tracks in modern/ are original 16-bar studies written for the app. The lead patterns, rhythms, bass progressions and tempos are in tools/modern.mjs. They contain no commercial audio. Generated practice variants are made on demand from the stored originals. Review the originals and variants for musical quality, similarity and rights before release.

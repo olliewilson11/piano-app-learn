@@ -1,3 +1,5 @@
+import { yearPath } from './path.js';
+import { editions, versionID } from '../score/arrange.js';
 import { freePlay, theory, theoryLog } from './studio.js';
 import { courseList, findLesson } from './courses.js';
 import { insights } from './insights.js';
@@ -17,7 +19,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
   if (page === 'Free play') return [freePlay()];
   if (page === 'Theory') return [theory(topic)];
   const index = new Map();
-  for (const p of pieces) for (const v of p.versions || [p]) index.set(p.id || 'library:' + v.file, { p, v });
+  for (const p of pieces) for (const v of editions(p)) index.set(versionID(p, v), { p, v });
   const entries = historyLog().filter((e) => index.has(e.id));
   const latest = entries.filter((e, i) => entries.findIndex((x) => x.id === e.id && x.hand === e.hand) === i);
   const recent = latest[0];
@@ -40,9 +42,20 @@ export function dashboard(page, pieces, open, navigate, topic) {
   const resume = (e, review = false, resumeBar = null) => {
     const { p, v } = index.get(e.id);
     if (e.lesson && !review) {
-      const current = findLesson(e);
+      const current = e.section || findLesson(e);
       const lesson = resumeBar !== null && e.lessonPassed && current?.next ? current.next : current;
-      if (lesson) return open(p, v, false, null, lesson.hand, null, e.bpm, lesson);
+      if (e.section?.day && resumeBar !== null && e.lessonPassed) return navigate('Courses', 'year');
+      if (lesson)
+        return open(
+          p,
+          v,
+          false,
+          null,
+          lesson.hand,
+          null,
+          e.bpm,
+          e.section && resumeBar !== null && e.lessonPassed ? { ...lesson, advance: true } : lesson,
+        );
     }
     open(p, v, false, review ? weakBars(e.errors)[0] : null, e.hand, resumeBar, e.bpm);
   };
@@ -52,7 +65,11 @@ export function dashboard(page, pieces, open, navigate, topic) {
       [
         new Date(e.date).toLocaleDateString(),
         e.mode,
-        e.lesson ? 'Lesson ' + (Number(e.lesson.split('#').pop()) + 1) : '',
+        e.section?.day
+          ? 'Day ' + e.section.day
+          : e.lesson
+            ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
+            : '',
         e.hand + ' hand' + (e.hand === 'both' ? 's' : ''),
         e.bpm + ' BPM',
         scoreText(e.accuracy) + ' notes',
@@ -76,15 +93,49 @@ export function dashboard(page, pieces, open, navigate, topic) {
       1,
     ),
   );
-  if (page === 'Courses')
+  if (page === 'Courses') {
+    const tabs = el(
+      'div',
+      { className: 'course-tabs' },
+      ['Song courses', 'Daily path'].map((name, i) =>
+        el('button', {
+          textContent: name,
+          attrs: { 'aria-pressed': String(i === Number(topic === 'year')) },
+          onclick: () => navigate('Courses', i ? 'year' : 'songs'),
+        }),
+      ),
+    );
+    if (topic === 'year') return [tabs, yearPath(pieces, open)];
     return [
-      heading('Guided song courses'),
+      tabs,
+      heading('Learn any song'),
+      el('div', { className: 'daily' }, [
+        el('strong', { textContent: 'Pick a song and level, then choose Teach me.' }),
+        el('button', { className: 'bar-button', textContent: 'Browse songs', onclick: () => navigate('Library') }),
+      ]),
+      ...latest
+        .filter(
+          (e) =>
+            e.lesson?.includes('#auto') && e.section && (!e.lessonPassed || e.section.number < e.section.total),
+        )
+        .slice(0, 3)
+        .map((e) =>
+          row(
+            e.title,
+            'Continue at lesson ' + (e.section.number + Number(e.lessonPassed)) + ' of ' + e.section.total,
+            'Resume',
+            () => resume(e, false, 0),
+            index.get(e.id).p.cover,
+          ),
+        ),
+      heading('Featured courses'),
       el('p', {
         textContent:
           'Listen first, then play the selected bars in Learn. Finish every step with 80% accuracy to pass.',
       }),
       courseList(index, open),
     ];
+  }
   if (page === 'Progress')
     return [
       heading('Your progress'),
@@ -188,7 +239,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
       'div',
       { className: 'front-menu' },
       [
-        ['Courses', 'Learn a song step by step', 2],
+        ['Courses', 'Learn a song or follow the daily path', 2],
         ['Free play', 'Explore notes and chords', 4],
         ['Theory', 'Train your ear and test yourself', 1],
         ['Practice', 'Work on your tricky bars', 7],

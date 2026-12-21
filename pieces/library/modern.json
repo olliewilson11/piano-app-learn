@@ -1,0 +1,114 @@
+{
+  "title": "After dark",
+  "note": "Contemporary piano originals",
+  "pieces": [
+    {
+      "title": "Neon Tide",
+      "by": "Dream pop · Piano Practice",
+      "bpm": 84,
+      "cover": 4,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/neon-tide.musicxml"
+    },
+    {
+      "title": "Night Bus",
+      "by": "Synth pop · Piano Practice",
+      "bpm": 108,
+      "cover": 5,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/night-bus.musicxml"
+    },
+    {
+      "title": "Apricot Sky",
+      "by": "Indie pop · Piano Practice",
+      "bpm": 96,
+      "cover": 0,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/apricot-sky.musicxml"
+    },
+    {
+      "title": "Soft Focus",
+      "by": "Lo-fi · Piano Practice",
+      "bpm": 72,
+      "cover": 1,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/soft-focus.musicxml"
+    },
+    {
+      "title": "Signal Fires",
+      "by": "Dance pop · Piano Practice",
+      "bpm": 120,
+      "cover": 6,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/signal-fires.musicxml"
+    },
+    {
+      "title": "Last Train Home",
+      "by": "Piano ballad · Piano Practice",
+      "bpm": 60,
+      "cover": 2,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/last-train-home.musicxml"
+    },
+    {
+      "title": "After Hours",
+      "by": "Neo soul · Piano Practice",
+      "bpm": 84,
+      "cover": 7,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/after-hours.musicxml"
+    },
+    {
+      "title": "Open Windows",
+      "by": "Indie pop · Piano Practice",
+      "bpm": 108,
+      "cover": 3,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/open-windows.musicxml"
+    },
+    {
+      "title": "Blue Hour",
+      "by": "Dream pop · Piano Practice",
+      "bpm": 72,
+      "cover": 5,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/blue-hour.musicxml"
+    },
+    {
+      "title": "Side Street",
+      "by": "Electro funk · Piano Practice",
+      "bpm": 120,
+      "cover": 7,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/side-street.musicxml"
+    },
+    {
+      "title": "Orbit Lines",
+      "by": "Synth pop · Piano Practice",
+      "bpm": 96,
+      "cover": 4,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/orbit-lines.musicxml"
+    },
+    {
+      "title": "Flashback",
+      "by": "Dance pop · Piano Practice",
+      "bpm": 144,
+      "cover": 0,
+      "genre": "Pop",
+      "level": "Advanced",
+      "file": "library/modern/flashback.musicxml"
+    }
+  ]
+}

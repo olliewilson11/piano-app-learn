@@ -123,7 +123,7 @@ function symbol(n, d, staff, chord) {
     '</staff></note>'
   );
 }
-export function pianoXml(notes, beats = 4, unit = 4) {
+export function pianoXml(notes, beats = 4, unit = 4, measures = null) {
   const width = (beats * 16) / unit;
   const groups = new Map();
   let last = 0;
@@ -135,17 +135,28 @@ export function pianoXml(notes, beats = 4, unit = 4) {
     groups.set(id, group);
     last = Math.max(last, time);
   }
-  if (last >= 256 * width || last > 5000) throw Error('Score too long');
-  const attrs =
-    '<attributes><divisions>4</divisions><time><beats>' +
-    beats +
-    '</beats><beat-type>' +
-    unit +
-    '</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>';
+  if (!measures && (last >= 256 * width || last > 5000)) throw Error('Score too long');
   let xml =
     '<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">';
-  for (let start = 0; start <= last; start += width) {
-    xml += '<measure number="' + (start / width + 1) + '">' + (start ? '' : attrs);
+  const bars = measures || Array.from({ length: Math.floor(last / width) + 1 }, () => ({ beats, unit, width }));
+  let start = 0;
+  for (const [i, bar] of bars.entries()) {
+    const { beats, unit, width } = bar;
+    const change = !i || beats !== bars[i - 1].beats || unit !== bars[i - 1].unit;
+    xml += '<measure number="' + (i + 1) + '"' + (width < (beats * 16) / unit ? ' implicit="yes"' : '') + '>';
+    if (change)
+      xml +=
+        '<attributes>' +
+        (i ? '' : '<divisions>4</divisions>') +
+        '<time><beats>' +
+        beats +
+        '</beats><beat-type>' +
+        unit +
+        '</beat-type></time>' +
+        (i
+          ? ''
+          : '<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>') +
+        '</attributes>';
     for (const staff of [1, 2]) {
       if (staff === 2) xml += '<backup><duration>' + width + '</duration></backup>';
       for (let time = start; time < start + width;) {
@@ -161,6 +172,7 @@ export function pianoXml(notes, beats = 4, unit = 4) {
       }
     }
     xml += '</measure>';
+    start += width;
   }
   return xml + '</part></score-partwise>';
 }

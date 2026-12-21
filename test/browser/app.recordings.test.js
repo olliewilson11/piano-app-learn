@@ -14,6 +14,8 @@ test('the recording of twenty chords, heard through the microphone, turns every 
     await withPage(async (page, baseUrl, errors) => {
       await page.goto(baseUrl + '/index.html');
       await page.getByRole('button', { name: 'Library', exact:true }).click();
+    await page.getByRole('button',{name:/Add a piece/}).click();
+    await page.getByRole('button',{name:'Try Premium locally'}).click();
       await page.locator('input[type="file"]').setInputFiles(path.join(ROOT, 'test', 'fixtures', 'chord-script.musicxml'));
       await page.getByRole('button', { name: 'chord-script', exact: true }).click();
       await page.locator('.score svg').waitFor();

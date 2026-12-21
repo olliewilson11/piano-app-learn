@@ -304,13 +304,19 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
           ? 'Some steps could not be checked. Try the practice keyboard or MIDI for this lesson.'
           : lessonPassed
             ? finishLesson(lesson)
-              ? 'Lesson complete · Return to Courses to choose your next step.'
+              ? lesson.day
+                ? 'Day ' + lesson.day + ' complete · Return to the daily path.'
+                : lesson.id.includes('#auto')
+                  ? 'Lesson complete · Return to Teach me to review.'
+                  : 'Lesson complete · Return to Courses to choose your next step.'
               : 'Lesson complete · Could not save on this device.'
             : 'Try again · ' +
               lesson.hand +
               ' in Learn · Play every step with at least 80% accuracy. ' +
               lesson.tip;
     }
+    if (lessonPassed && lesson.day)
+      directions.append(el('button', { className: 'bar-button', textContent: 'Daily path', onclick: onBack }));
     if (lessonPassed && lesson.next) {
       directions.append(
         ' ',

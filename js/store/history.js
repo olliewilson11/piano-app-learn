@@ -9,7 +9,9 @@ export function historyLog() {
 }
 export function record(piece, hand, mode, bpm, summary) {
   const log = historyLog();
-  const entry = { id: piece.id, title: piece.title, hand, mode, bpm, ...summary, date: Date.now() };
+  const section =
+    piece.lesson?.id.includes('#auto') || piece.lesson?.day ? { ...piece.lesson, next: undefined } : undefined;
+  const entry = { section, id: piece.id, title: piece.title, hand, mode, bpm, ...summary, date: Date.now() };
   const last = log.find(
     (e) => e.id === piece.id && e.hand === hand && e.mode === mode && e.bpm === bpm && e.lesson === summary.lesson,
   );

@@ -12,7 +12,7 @@ const read = (name) => JSON.parse(fs.readFileSync(path.join(LIBRARY, `${name}.js
 const filesOf = (shelfData) => shelfData.pieces.flatMap((piece) => (piece.versions ?? [piece]).map((version) => version.file));
 
 test('every shelf names files that exist, and every file in the library is on a shelf', () => {
-  for (const name of ['christmas', 'classics', 'melodies', 'repertoire','pop']) {
+  for (const name of ['christmas', 'classics', 'melodies', 'repertoire','pop','modern']) {
     const data = read(name);
     assert.ok(data.title && data.note, `${name} has a title and a note`);
     const named = filesOf(data).map((file) => file.replace(`library/${name}/`, '')).sort();
@@ -67,7 +67,7 @@ test('Ding Dong Merrily on High has its refrain twice, as the repeat sign in its
 });
 
 test('each bundled arrangement has filter metadata and new exercises cover all major keys', () => {
-  const files = ['starter.musicxml', ...['christmas','classics','melodies','repertoire','pop'].flatMap(name=>filesOf(read(name)))];
+  const files = ['starter.musicxml', ...['christmas','classics','melodies','repertoire','pop','modern'].flatMap(name=>filesOf(read(name)))];
   const facts = read('facts');
   assert.deepEqual(Object.keys(facts).sort(),files.sort());
   for(const fact of Object.values(facts))assert.ok(fact.signature && fact.skill && fact.bars>0);

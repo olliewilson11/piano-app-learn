@@ -12,7 +12,7 @@ function track(path, title, source, basis) {
 }
 const airs = new Map(json('tools/airs.json').map((a) => [a.title, a]));
 track('pieces/starter.musicxml', 'Ode to Joy', 'Beethoven · starter score', 'Historical melody · check edition');
-for (const shelf of ['melodies', 'repertoire', 'classics', 'christmas', 'pop']) {
+for (const shelf of ['melodies', 'repertoire', 'classics', 'christmas', 'pop', 'modern']) {
   for (const p of json('pieces/library/' + shelf + '.json').pieces) {
     let basis = 'Teaching arrangement · verify source and authorship',
       source = 'tools/' + shelf + '.mjs';
@@ -29,7 +29,7 @@ for (const shelf of ['melodies', 'repertoire', 'classics', 'christmas', 'pop']) 
       source = 'Bloomfield · tools/carols/sources';
       basis = 'Public domain dedication · check each underlying work';
     }
-    if (shelf === 'pop')
+    if (shelf === 'pop' || shelf === 'modern')
       basis = p.holiday
         ? 'Traditional melody · check arrangement'
         : 'New miniature · review authorship and similarity';
@@ -90,6 +90,11 @@ if (process.argv.includes('--build')) {
     mkdirSync(dirname(resolve(dir, path)), { recursive: true });
     copyFileSync(path, resolve(dir, path));
   }
+  if (process.argv.includes('--public'))
+    writeFileSync(
+      dir + '/index.html',
+      readFileSync('index.html', 'utf8').replace(/<meta name="private-beta"[^>]*>/, ''),
+    );
   writeFileSync(
     dir + '/_headers',
     "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Permissions-Policy: microphone=(self), midi=(self), camera=()\n  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'\n/sw.js\n  Cache-Control: no-cache\n",

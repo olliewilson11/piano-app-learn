@@ -26,7 +26,7 @@ const play = (page, count) => page.evaluate(([n, v]) => { for (let i = 0; i < n;
 test('library includes arrangements, classics and three versions of each carol', async () => {
   await withPage(async (page, baseUrl, errors) => {
     await openShelves(page, baseUrl);
-    assert.equal(await page.locator('.shelf-piece').count(),159);
+    assert.equal(await page.locator('.shelf-piece').count(),171);
     assert.equal(await page.locator('.versions').count(),18);
     assert.equal(await page.locator('.versions button').count(),54);
     assert.deepEqual(errors, []);
@@ -181,7 +181,7 @@ test('difficulty and genre combine with search and select the matching arrangeme
     await genre.selectOption('Ragtime');
     assert.deepEqual(await titles.allTextContents(), ['The Entertainer']);
     await level.selectOption('Easy');
-    assert.equal(await page.locator('article').count(), 0);
+    assert.deepEqual(await titles.allTextContents(), ['The Entertainer']);
     await genre.selectOption('Classical');
     assert.ok((await titles.allTextContents()).includes('Minuet in G'));
     await genre.selectOption('Traditional');
@@ -202,7 +202,7 @@ test('difficulty and genre combine with search and select the matching arrangeme
     assert.equal(await page.getByRole('searchbox').inputValue(), 'silent');
     assert.equal(await page.locator('.versions button').count(), 3);
     await page.getByRole('searchbox').fill('');
-    assert.equal(await page.locator('article').count(), 159);
+    assert.equal(await page.locator('article').count(), 171);
     assert.deepEqual(errors, []);
   });
 });
@@ -220,7 +220,7 @@ test('both filters fit on a narrow phone and every displayed tag can be selected
     const tags = await page.locator('.level').evaluateAll(nodes =>
       nodes.map(node => [node.dataset.level, node.querySelector('.genre').textContent]));
     const options = await page.locator('.categories option').allTextContents();
-    assert.equal(tags.length, 159);
+    assert.equal(tags.length, 171);
     assert.ok(tags.flat().every(tag => options.includes(tag)));
   });
 });

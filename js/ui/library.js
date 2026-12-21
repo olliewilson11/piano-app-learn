@@ -1,3 +1,6 @@
+import { premiumAccess, canImport, hasCoach, coachPlan } from './premium.js';
+import { editions, levels, versionID } from '../score/arrange.js';
+import { readScore, songTools, studyLessons } from './song-study.js';
 import { readMidi } from '../score/midi.js';
 import { dashboard } from './dashboard.js';
 import { forget } from '../store/history.js';
@@ -31,6 +34,7 @@ const state = {
   top: 0,
 };
 const arrangementLevels = { Tune: 'Beginner', 'With bass': 'Easy', Full: 'Intermediate' };
+const preferences = new Map();
 const favourites = new Set();
 try {
   for (const id of JSON.parse(localStorage.getItem('favourites') || '[]')) favourites.add(id);
@@ -97,17 +101,21 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     'Add a piece',
     'plus',
     () => {
+      if (!canImport()) return showPremium();
       input.accept = ACCEPT;
       input.click();
     },
     'add',
   );
+  const consent = el('input', { type: 'checkbox' });
+  const studio = el('div', { className: 'import-studio' });
   const hint = el('div', { className: 'import-hint' }, [
     'Import MusicXML, XML, MXL or MIDI from your device. MIDI simplifies rhythms to sixteenths, splits at middle C and shortens overlapping notes. For printed PDFs, convert to MusicXML with Audiveris first. ',
     el('button', {
       className: 'text-link',
       textContent: 'Choose from all files',
       onclick: () => {
+        if (!canImport()) return showPremium();
         input.removeAttribute('accept');
         input.click();
       },
@@ -126,7 +134,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     };
     return el('label', {}, [label, select]);
   }
-  const difficulty = filter('difficulty', 'Difficulty', 'All levels', ['Beginner', 'Easy', 'Intermediate']);
+  const difficulty = filter('difficulty', 'Difficulty', 'All levels', levels);
   const genre = filter('genre', 'Genre / type', 'All types', [
     'Classical',
     'Traditional',
@@ -203,6 +211,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
           add,
           input,
         ]),
+        studio,
         hint,
         el('div', { className: 'filters' }, [categories, layouts]),
         more,
@@ -218,7 +227,13 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       proof,
     ]),
   );
+  const study = songTools(host, open);
+  const showPremium = premiumAccess(host, () => {
+    navigate('My music');
+    message.textContent = 'Premium ready. Choose Add a piece.';
+  });
   function navigate(page, topic) {
+    request++;
     Object.assign(state, {
       page,
       topic,
@@ -235,6 +250,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     render();
     window.scrollTo(0, 0);
   }
+  let request = 0;
   async function open(
     piece,
     version = piece,
@@ -244,19 +260,37 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     resumeBar = null,
     bpm = null,
     lesson = null,
+    prepared = null,
   ) {
-    const title = version.label ? piece.title + ': ' + version.label : piece.title;
-    message.textContent = 'Opening ' + title;
+    const sequence = ++request;
+    study.stop();
+    message.textContent = 'Opening ' + piece.title;
     try {
-      let full;
-      if (version.file) {
-        const response = await fetch(new URL(version.file, PIECES_URL));
-        if (!response.ok) throw Error();
-        full = { id: piece.id || 'library:' + version.file, title, source: await response.blob(), autoplay };
-      } else full = await getPiece(piece.id);
-      if (closed) return;
-      state.top = window.scrollY;
-      onOpen({ ...full, reviewBar, hand, resumeBar, bpm, lesson });
+      const restore = lesson?.id.includes('#auto') && !prepared;
+      const full = prepared || (await readScore(piece, version, restore));
+      if (restore) {
+        const list = studyLessons(full, piece.plan);
+        const previous = list.find((l) => l.id === lesson.id);
+        lesson = lesson.advance && previous?.next ? previous.next : previous || lesson;
+        hand = lesson.hand;
+      }
+      if (closed || sequence !== request) return;
+      if (lesson?.day) {
+        state.page = 'Courses';
+        state.topic = 'year';
+      }
+      state.top = lesson?.day ? 0 : window.scrollY;
+      onOpen({
+        id: full.id,
+        title: full.title,
+        source: full.source,
+        reviewBar,
+        hand,
+        resumeBar,
+        bpm: bpm || piece.bpm,
+        lesson,
+        autoplay,
+      });
     } catch {
       message.textContent = 'This piece needs a connection the first time it is opened.';
     }
@@ -264,8 +298,14 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   const idOf = (p) => p.id || p.file || p.versions[0].file;
   function matches(version) {
     const f = facts[version.file];
-    if (state.signature && f?.signature !== state.signature) return false;
-    if (state.skill && f?.skill !== state.skill) return false;
+    const skill = version.variant
+      ? { Beginner: 'Melody only', Easy: 'Two hands', Intermediate: 'Two hands', Advanced: 'Chords' }[
+          version.variant
+        ]
+      : f?.skill;
+    if (state.signature && (version.variant ? 'No sharps or flats' : f?.signature) !== state.signature)
+      return false;
+    if (state.skill && skill !== state.skill) return false;
     if (
       state.length &&
       (!f || state.length !== (f.bars <= 8 ? '1–8 bars' : f.bars <= 16 ? '9–16 bars' : '17+ bars'))
@@ -273,9 +313,13 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       return false;
     return !state.difficulty || (version.level || arrangementLevels[version.label]) === state.difficulty;
   }
+
   function card(p) {
     // Keep favourites tied to the song even when just one arrangement matches.
-    const versions = p.versions?.filter(matches);
+    const available = editions(p).filter(matches);
+    const versions = p.versions ? available : null;
+    let choice = available.find((v) => versionID(p, v) === preferences.get(idOf(p))) || available[0];
+
     const id = idOf(p);
     const heart = button(
       '',
@@ -296,23 +340,74 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     const name = el('button', {
       className: p.id ? 'piece-open' : 'shelf-name',
       textContent: p.title,
-      onclick: () => open(p, versions?.[0] || p),
+      onclick: () => open(p, choice),
     });
-    const art = el('img', { alt: '', src: 'art/' + (p.cover ?? 6) + '.webp', loading: 'lazy' });
+    const art = p.file?.startsWith('library/modern/')
+      ? el(
+          'div',
+          {
+            className: 'sleeve',
+            style: '--hue:' + ((p.cover * 47 + p.bpm * 2) % 360) + 'deg;--tilt:' + (p.bpm - 86) + 'deg',
+            attrs: { 'aria-hidden': 'true' },
+          },
+          [el('i'), el('span', { textContent: p.bpm + ' BPM' })],
+        )
+      : el('img', { alt: '', src: 'art/' + (p.cover ?? 6) + '.webp', loading: 'lazy' });
     const detail = el('div', { className: 'detail' }, [
       name,
-      el('span', { textContent: p.by?.split(', long thought')[0] || 'My music' }),
+      el('span', {
+        textContent:
+          p.by?.split(', long thought')[0].replace(' · Piano Practice', '') ||
+          (p.plan ? 'My music · AI coach' : 'My music'),
+      }),
     ]);
-    const level =
-      p.level || (versions && (versions.length === 1 ? arrangementLevels[versions[0].label] : 'All levels'));
-    if (level)
-      detail.append(
-        el('div', { className: 'level', attrs: { 'data-level': level } }, [
-          el('i'),
-          level,
-          el('span', { className: 'genre', textContent: p.genre }),
-        ]),
-      );
+    const levelOf = (v) => v.level || arrangementLevels[v.label] || 'Original';
+    const levelText = el('span', { textContent: levelOf(choice) });
+    function versionLabel(v) {
+      return v.variant
+        ? { Beginner: 'Simple tune', Easy: 'Bass notes', Intermediate: 'Moving bass', Advanced: 'Octaves' }[
+            v.variant
+          ]
+        : v.label || 'Original';
+    }
+    const tag = el('div', { className: 'level', attrs: { 'data-level': levelOf(choice) } }, [
+      el('i'),
+      levelText,
+      el('span', { className: 'genre', textContent: p.genre || 'My music' }),
+    ]);
+    detail.append(tag);
+    const actions = el('div', { className: 'song-actions' });
+    const preview = el('button', {
+      textContent: 'Preview',
+      attrs: { 'aria-label': 'Preview ' + p.title, 'aria-pressed': 'false' },
+      onclick: () => study.preview(p, choice, preview),
+    });
+    const selector = el(
+      'select',
+      { attrs: { 'aria-label': 'Arrangement for ' + p.title } },
+      available.map((v, i) => el('option', { textContent: levelOf(v), value: String(i), selected: v === choice })),
+    );
+    selector.onchange = () => {
+      study.stop();
+      choice = available[Number(selector.value)];
+      preferences.set(id, versionID(p, choice));
+      tag.dataset.level = levelOf(choice);
+      levelText.textContent = versionLabel(choice);
+    };
+    if (available.length > 1) {
+      levelText.textContent = versionLabel(choice);
+      tag.classList.add('edition');
+      detail.append(selector);
+    }
+    actions.append(
+      preview,
+      el('button', {
+        textContent: 'Teach me',
+        attrs: { 'aria-label': 'Teach me ' + p.title },
+        onclick: () => study.teach(p, choice),
+      }),
+    );
+    detail.append(actions);
     if (versions)
       detail.append(
         el(
@@ -336,7 +431,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
           onclick: async () => {
             if (!confirm('Remove ' + p.title + ' from this device?')) return;
             await deletePiece(id);
-            forget(id);
+            for (const v of editions(p)) forget(versionID(p, v));
             message.textContent = 'Removed ' + p.title;
             refresh();
           },
@@ -345,11 +440,34 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     return el('article', { className: 'shelf-piece' }, [art, detail, heart]);
   }
   function render() {
+    study.stop();
     if (overview.firstChild?.dispose && overview.dataset.page === state.page) return;
     overview.firstChild?.dispose?.();
     overview.dataset.page = state.page;
     hero.hidden = state.page !== 'Library';
     hint.hidden = state.page !== 'My music';
+    studio.hidden = hint.hidden;
+    add.classList.toggle('locked', !canImport());
+    studio.replaceChildren(
+      el('strong', {
+        textContent: canImport() ? 'Premium · Personal song studio' : 'Premium · Learn your own music',
+      }),
+      ...(hasCoach()
+        ? [
+            el('label', {}, [
+              consent,
+              ' Use AI for the next import. Send note counts, chord sizes, jump distances, bass counts and bar lengths to the coach service and OpenAI. No file or title.',
+            ]),
+          ]
+        : [
+            el('button', {
+              className: 'bar-button',
+              textContent: canImport() ? 'AI coach invite' : 'Explore Premium',
+              onclick: showPremium,
+            }),
+          ]),
+    );
+    if (hint.hidden) consent.checked = false;
     heading.textContent = state.page === 'Library' ? 'Song library' : state.page;
     const inLibrary = ['Library', 'My music', 'Favourites'].includes(state.page);
     for (const b of nav.children)
@@ -381,7 +499,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       if (state.page === 'Favourites' && !favourites.has(idOf(p))) return false;
       if (state.page === 'My music' && (!p.id || p.file)) return false;
       if (state.genre && state.genre !== p.genre && !(state.genre === 'Christmas' && p.holiday)) return false;
-      if (!(p.versions || [p]).some(matches)) return false;
+      if (!editions(p).some(matches)) return false;
       return normalise(p.title + ' ' + (p.by || '')).includes(normalise(state.query.trim()));
     });
     count.textContent = results.length;
@@ -401,7 +519,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   }
   async function load() {
     const shelves = await Promise.allSettled(
-      ['melodies', 'classics', 'christmas', 'repertoire', 'pop', 'facts'].map(async (name) => {
+      ['melodies', 'classics', 'christmas', 'repertoire', 'pop', 'modern', 'facts'].map(async (name) => {
         const response = await fetch(new URL('library/' + name + '.json', PIECES_URL));
         const data = await response.json();
         if (name === 'facts') {
@@ -413,7 +531,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     );
     if (closed) return;
     warning.hidden = shelves.every((s) => s.status === 'fulfilled');
-    const [melodies, classics, carols, repertoire, pop] = shelves.map((s) => s.value || []);
+    const [melodies, classics, carols, repertoire, pop, modern] = shelves.map((s) => s.value || []);
     classics.forEach((p, i) => {
       p.cover = [2, 4, 5][i];
     });
@@ -421,11 +539,15 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       p.genre = 'Christmas';
       p.cover = [6, 0, 7, 4][i % 4];
     });
-    const picks = ['Für Elise · Theme', 'Sakura Sakura', 'Minuet in G', 'Drunken Sailor'];
+    const picks = ['Neon Tide', 'Für Elise · Theme', 'Night Bus', 'Sakura Sakura', 'After Hours', 'Flashback'];
     const rank = (p) => (picks.includes(p.title) ? picks.indexOf(p.title) : picks.length);
-    songs = [...melodies, ...classics, ...carols, ...pop, ...repertoire].sort((a, b) => rank(a) - rank(b));
+    songs = [...modern, ...melodies, ...classics, ...carols, ...pop, ...repertoire].sort(
+      (a, b) => rank(a) - rank(b),
+    );
   }
   async function addFile(file) {
+    const useAI = consent.checked && hasCoach();
+    consent.checked = false;
     message.textContent = 'Reading the file';
     // Downloaded files often come with underscores for spaces.
     const title =
@@ -437,9 +559,22 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       const midi = /\.midi?$/i.test(file.name);
       if (midi && file.size > 4 * 1024 * 1024) throw Error('Too large');
       const source = midi ? readMidi(await file.arrayBuffer()) : file;
-      await new ScoreView(proof).load(source);
-      await savePiece({ id: crypto.randomUUID?.() ?? `piece-${Date.now()}`, title, source });
-      message.textContent = `Added ${title}`;
+      const view = new ScoreView(proof);
+      await view.load(source);
+      let plan = null,
+        failed = false;
+      if (useAI) {
+        message.textContent = 'Preparing a coaching plan…';
+        try {
+          plan = await coachPlan(view);
+        } catch {
+          failed = true;
+        }
+      }
+      await savePiece({ id: crypto.randomUUID?.() ?? `piece-${Date.now()}`, title, source, plan });
+      message.textContent =
+        `Added ${title}` +
+        (failed ? ' · AI unavailable. Local lessons ready.' : plan ? ' · AI lessons ready.' : '');
     } catch {
       message.textContent = /\.midi?$/i.test(file.name)
         ? 'Use a single-meter MIDI type 0 or 1 file up to 4 MB, 256 bars and 5,000 notes.'
@@ -457,6 +592,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     const file = input.files[0];
     input.value = '';
     if (file) {
+      if (!canImport()) return showPremium();
       navigate('My music');
       addFile(file);
     }
@@ -478,6 +614,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   });
   return {
     close() {
+      study.stop();
       overview.firstChild?.dispose?.();
       closed = true;
     },

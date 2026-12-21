@@ -41,12 +41,12 @@ function stamp() {
 }
 
 /** Save a piece. source is MusicXML text or a file Blob. An existing id is replaced and keeps its place. */
-export async function savePiece({ id, title, source }) {
+export async function savePiece({ id, title, source,plan }) {
   // A file is stored as plain bytes: older iPhones cannot be trusted to store Blobs.
   const content = typeof source === 'string' ? { text: source } : { bytes: await source.arrayBuffer(), type: source.type };
   await transact(['pieces'], 'readwrite', ({ pieces }) => {
     const existing = pieces.get(id);
-    existing.onsuccess = () => pieces.put({ id, title, ...content, added: existing.result?.added ?? stamp() });
+    existing.onsuccess = () => pieces.put({ id, title, plan,...content, added: existing.result?.added ?? stamp() });
   });
 }
 
@@ -54,7 +54,7 @@ export async function savePiece({ id, title, source }) {
 export function listPieces() {
   return transact(['pieces'], 'readonly', ({ pieces }, done) => {
     const all = pieces.getAll();
-    all.onsuccess = () => done(all.result.sort((a, b) => a.added - b.added).map(({ id, title }) => ({ id, title })));
+    all.onsuccess = () => done(all.result.sort((a, b) => a.added - b.added).map(({ id, title,plan }) => ({ id, title,...(plan?{plan}:{}) })));
   });
 }
 
@@ -74,6 +74,7 @@ export async function deletePiece(id) {
   await transact(['pieces', 'progress'], 'readwrite', ({ pieces, progress }) => {
     pieces.delete(id);
     progress.delete(id);
+    for(const level of ['Beginner','Easy','Intermediate','Advanced'])progress.delete(id+'@'+level);
   });
 }
 
