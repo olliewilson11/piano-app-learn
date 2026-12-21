@@ -217,3 +217,20 @@ test('timed listening judges the target at the strike even when the marker has m
   assert.equal(heard[0].verdict,'right');
   assert.ok(heard[0].t>1.3);
 });
+
+test('a right-hand melody can be checked above silent accompaniment, including repeated E4s', () => {
+  const melody = [64, 64, 64, 64, 64, 64, 64, 67, 60, 62];
+  const notes = melody.map((midi, i) => ({ midi, at: 1.6 + i * 0.62, decay: 5 }));
+  const steps = melody.map((midi, i) => step([midi], i === 9 ? [48] : [36]));
+  const { verdicts } = listen(room(8, { notes }), steps);
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.unchecked]), melody.map(() => ['right', []]));
+});
+
+test('a sharp release of G4 does not count as a strike before C4', () => {
+  const samples = room(3.5, { notes: [{ midi: 67, at: 2, decay: 1 }], noise: 0 });
+  samples.fill(0, Math.round(2.49 * RATE));
+  const next = room(3.5, { notes: [{ midi: 60, at: 2.62 }], noise: 0 });
+  const { strikes, verdicts } = listen(samples.map((s, i) => s + next[i]), [step([67]), step([60])]);
+  assert.ok(!strikes.some(s => s.t > 2.45 && s.t < 2.53));
+  assert.deepEqual(verdicts.map(v => v.verdict), ['right', 'right']);
+});

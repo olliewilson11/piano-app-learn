@@ -18,7 +18,7 @@ export function timeline(steps, hand, bpm, acoustic = false) {
       sounding,
       targets,
       time: (step.at ?? step.t) * 4 * beat,
-      hidden: acoustic ? hiddenNotes(notes, sounding) : new Set(),
+      hidden: acoustic ? hiddenNotes(notes) : new Set(),
       played: new Set(),
       onset: null,
       extra: 0,

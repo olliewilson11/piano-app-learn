@@ -24,7 +24,8 @@ test('timing, pitch and steadiness are independent and missed notes count', () =
   assert.equal(nearest(events, -360), null);
 });
 test('uncheckable mic notes do not artificially increase accuracy', () => {
-  const events = timeline(steps, 'both', 60, true);
+  const lowBass = steps.map((step) => ({ ...step, notes: [step.notes[0], { midi: 27, staff: 1 }] }));
+  const events = timeline(lowBass, 'both', 60, true);
   assert.equal(assess(events, 60).uncertain, 4);
   assert.equal(assess(events, 60).accuracy, 0);
   for (const event of events) strike(event, event.notes, event.time);
@@ -48,4 +49,13 @@ test('triads work across inversions and fingers are limited to supported pieces'
   assert.equal(chordName([60, 63, 67]), 'C minor');
   assert.equal(fingers({ id: 'starter' }, [48, 64]), 'L5 R3');
   assert.equal(fingers({ id: 'unknown' }, [48, 64]), '');
+});
+
+test('timed right-hand practice does not exclude a melody above optional bass notes', () => {
+  const chord = { ...steps[0], notes: [{ midi: 64, staff: 0 }, { midi: 36, staff: 1 }] };
+  const [event] = timeline([chord], 'right', 60, true);
+  assert.equal(event.hidden.size, 0);
+  assert.equal(assess([event], 60).accuracy, 0);
+  strike(event, [64], 0);
+  assert.equal(assess([event], 60).accuracy, 100);
 });

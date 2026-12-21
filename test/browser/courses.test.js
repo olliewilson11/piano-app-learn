@@ -11,6 +11,7 @@ test('song courses limit the score, require a complete pass and persist across v
     await page.locator('.course').nth(4).waitFor();
 
     await click(page, 'Start lesson');
+    await click(page, 'Start');
     await page.waitForFunction(() => window.__test);
     await page.evaluate(() => {
       for (let i = 0; i < 4; i++)
@@ -110,6 +111,7 @@ test('all 27 guided sections can be completed in sequence', async () => {
       const count = await course.locator('.chapter').count();
       await course.locator('.chapter button').first().click();
       for (let j = 0; j < count; j++) {
+        await click('Start');
         await page.waitForFunction(() => window.__test);
         const msg = await page.evaluate(() => {
           const node = document.querySelector('.directions');
@@ -130,4 +132,46 @@ test('all 27 guided sections can be completed in sequence', async () => {
     );
     assert.deepEqual(errors, []);
   });
+});
+
+test('Jingle Bells opens with instructions and keeps the current note when they reopen in landscape', async () => {
+  await withPage(async (page, url, errors) => {
+    page.setDefaultTimeout(10000);
+    await page.setViewportSize({ width: 844, height: 321 });
+    await page.goto(url + '/?test');
+    const tap = (name) => page.getByRole('button', { name, exact: true }).tap();
+    await tap('Free play');
+    await page.getByRole('searchbox').fill('Jingle Bells');
+    await page.getByLabel('Arrangement for Jingle Bells', { exact: true }).selectOption({ label: 'Advanced' });
+    await tap('Teach me Jingle Bells');
+    await tap('Start lesson');
+    const dialog = page.getByRole('dialog', { name: 'Lesson instructions' });
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(), /Bars 1–3 · Right hand/);
+    await tap('Start');
+    assert.equal(await dialog.isVisible(), false);
+    const scoreHeight = () => page.locator('.score').evaluate((node) => node.clientHeight);
+    const height = await scoreHeight();
+    assert.ok(height >= 220, 'leave the score at least 220px of a 321px screen');
+    await tap('Controls');
+    assert.ok(await scoreHeight() < height);
+    await tap('Hide controls');
+    const play = () => page.evaluate(() =>
+      window.__test.verdict({ verdict: 'right', missing: [], wrong: [], unchecked: [] }));
+    for (let n = 0; n < 3; n++) await play();
+    const blue = page.locator('[data-key][fill="#1f6feb"]');
+    assert.equal(await blue.count(), 3);
+    await tap('Lesson');
+    await play();
+    await tap('Resume');
+    assert.equal(await blue.count(), 3);
+    assert.match(await page.locator('.cue').textContent(), /Bar 2/);
+    assert.equal(await scoreHeight(), height);
+    await page.setViewportSize({ width: 390, height: 750 });
+    await page.getByRole('button', { name: 'Coach' }).waitFor();
+    await tap('Lesson');
+    await tap('Resume');
+    assert.equal(await blue.count(), 3);
+    assert.deepEqual(errors, []);
+  }, { mobile: true });
 });

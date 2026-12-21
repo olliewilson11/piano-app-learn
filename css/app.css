@@ -1553,14 +1553,98 @@ nav button[aria-pressed='true']:after {
   padding: 10px 14px;
   border-radius: 12px;
 }
-.directions {
-  background: #e6efff;
-  color: #193966;
-  padding: 8px var(--gutter);
+.lesson-panel {
+  width: min(92%, 490px);
+  max-height: 90dvh;
+  padding: clamp(18px, 4vw, 28px);
+  background: white;
+  color: var(--ink);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 20px 60px #14213d38;
+}
+.lesson-panel::backdrop {
+  background: #10173888;
+}
+.lesson-meta {
   font-size: 14px;
-  line-height: 1.45;
-  max-height: 20vh;
-  overflow: auto;
+  font-weight: 650;
+  color: var(--teal-deep);
+}
+.directions h2 {
+  margin: 8px 0;
+  font-size: 25px;
+  letter-spacing: -0.7px;
+}
+.directions p {
+  margin: 10px 0;
+  font-size: 16px;
+}
+.directions small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.lesson-result {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eff3ff;
+  color: var(--teal-deep);
+}
+.lesson-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.lesson-actions button {
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lesson-button {
+  color: var(--teal-deep);
+}
+.controls-toggle {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .lesson-panel {
+    width: min(92%, 640px);
+    padding: 16px 20px;
+  }
+  .directions h2 {
+    font-size: 21px;
+    margin: 4px 0;
+  }
+  .directions p {
+    margin: 6px 0;
+    font-size: 15px;
+  }
+  .lesson-actions {
+    margin-top: 12px;
+  }
+  .player:not(.listening):not(.controls-open) .bar {
+    display: none;
+  }
+  .player:not(.listening) .controls-toggle {
+    display: inline-block;
+  }
+  .player .guide {
+    flex-wrap: wrap;
+  }
+  .guide .feedback:empty {
+    display: none;
+  }
+  .guide .cue {
+    margin-right: auto;
+  }
+  .player .guide .bar-button {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
 }
 .daily {
   background: #eaf1ff;

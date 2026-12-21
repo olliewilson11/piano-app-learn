@@ -395,3 +395,13 @@ test('the count of bars is of the bars the chosen hand plays, each counted once'
   assert.equal(new Session(leftRests, { hand: 'left' }).bars, 2);
   assert.equal(new Session(REPEAT).bars, 3);      // bar 0 comes round twice and counts once
 });
+
+test('an entirely unverified strike cannot move the marker or earn a clean bar', () => {
+  const session = new Session([STEPS[0]], { hand: 'right' });
+  session.setLoop(0);
+  assert.equal(session.onVerdict(right([72])).ignored, true);
+  assert.equal(session.loop.clean, 0);
+  assert.deepEqual(session.cleanBars, []);
+  assert.equal(session.onVerdict(right()).moved, true);
+  assert.equal(session.loop.clean, 1);
+});

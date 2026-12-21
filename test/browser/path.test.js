@@ -24,6 +24,7 @@ test('preview follows the selected edition and Teach me prepares a playable pass
     assert.equal(await preview.textContent(), 'Preview');
     await click(page, 'Teach me Neon Tide');
     await click(page, 'Start lesson');
+    await click(page, 'Start');
     await page.waitForFunction(() => window.__test);
     assert.match(await page.locator('.bar-title').textContent(), /Beginner/);
     assert.equal(await page.locator('[data-staff="1"]').count(), 0);
@@ -54,12 +55,13 @@ test('year path requires a correct theory answer and a successful performance to
     assert.ok(await play.isDisabled());
     await click(page, 'C');
     await play.click();
+    await click(page, 'Start');
     await page.waitForFunction(() => window.__test);
     await page.evaluate(() => {
       for (let n = 0; n < 4; n++)
         window.__test.verdict({ verdict: 'right', unchecked: [], missing: [], wrong: [] });
     });
-    await page.locator('.directions button').click();
+    await click(page, 'Daily path');
     await page.getByText('1 / 365 complete').waitFor();
     await page.getByText(/Day 2 · Answer/).waitFor();
     await page.getByLabel('Week', { exact: true }).selectOption('52');

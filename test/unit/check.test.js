@@ -33,8 +33,8 @@ test('notes two octaves, two octaves and a third, and two octaves and a fifth ab
   assert.deepEqual(sorted(hiddenNotes([48, 72, 76, 79])), [72, 76, 79]);
 });
 
-test('a note below the C below middle C is always hidden', () => {
-  assert.deepEqual(sorted(hiddenNotes([45, 62])), [45]);
+test('the microphone checks bass notes down to C2', () => {
+  assert.deepEqual(sorted(hiddenNotes([35, 36, 45])), [35]);
 });
 
 test('a note still sounding from an earlier step hides the notes on its overtones', () => {
@@ -149,4 +149,25 @@ test('tuning offset shifts where the notes are looked for', () => {
 
   assert.equal(checkStep(look(sharp), [60]).verdict, 'wrong');
   assert.equal(checkStep(look(sharp), [60], { tuneCents: 40 }).verdict, 'right');
+});
+
+test('a silent C2 accompaniment cannot mask E4 or explain a wrong G4 in right-hand practice', () => {
+  const options = { sounding: [36, 48] };
+  const right = checkStep(look(chord([64])), [64], options);
+  assert.equal(right.verdict, 'right');
+  assert.deepEqual(right.unchecked, []);
+  const wrong = checkStep(look(chord([67])), [64], options);
+  assert.deepEqual(wrong.missing, [64]);
+  assert.deepEqual(wrong.wrong, [67]);
+  assert.deepEqual(checkStep(look(chord([36])), [64], options).unchecked, [64]);
+});
+
+test('C2 is verified directly or from multiple harmonics, never just its octave', () => {
+  assert.deepEqual(checkStep(look(chord([36])), [36]).unchecked, []);
+  assert.equal(checkStep(look(chord([36])), [36]).verdict, 'right');
+  assert.deepEqual(checkStep(look(chord([48])), [36]).missing, [36]);
+  const partials = chord([36], { overtones: [1, 0.6, 0, 0.2] });
+  const fundamental = chord([36], { overtones: [] });
+  const filtered = partials.map((v, i) => v - fundamental[i]);
+  assert.equal(checkStep(look(filtered), [36]).verdict, 'right');
 });

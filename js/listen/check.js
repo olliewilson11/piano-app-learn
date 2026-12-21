@@ -1,13 +1,13 @@
 // The verdict for one step: were the expected notes played, and was a loud note played that should not be there?
 import { pickPeaks, levelAt } from './spectrum.js';
 
-const LOWEST_CHECKED = 48;                       // the C below middle C. Lower notes are taken on trust.
+const LOWEST_CHECKED = 36; // C2, the bottom of the recorded piano samples.
 const OVERTONE_INTERVALS = [12, 19, 24, 28, 31]; // semitones from a note to its 2nd..6th overtone
 const PRESENT = 10 ** (-30 / 20);                // an expected note must reach this, relative to the loudest peak
 const LOUD = 10 ** (-15 / 20);                   // only peaks this strong can be wrong notes
 const ROSE = 10 ** (6 / 20);                     // new sound: 6 dB above what was there before the strike
 const CLEAR_OF_NOISE = 10;                       // the loudest peak must stand 20 dB above the room noise
-const FMIN = 70, FMAX = 5000;
+const FMIN = 60, FMAX = 5000;
 
 const cents = (f, ref) => 1200 * Math.log2(f / ref);
 
@@ -35,7 +35,7 @@ export function hiddenNotes(expected, sounding = []) {
  * { verdict: 'right' | 'wrong', missing, wrong, unchecked } with MIDI numbers.
  */
 export function checkStep({ now, pre = null, later = null, noise = null }, expected, { tuneCents = 0, sounding = [] } = {}) {
-  const { peaks, top } = pickPeaks(now, noise);
+  const { peaks, top } = pickPeaks(now, noise, { fmin: FMIN, fmax: FMAX });
   if (peaks.length === 0) return null;
   if (noise) {
     const lo = Math.ceil(FMIN / now.binHz), hi = Math.min(noise.length - 1, Math.floor(FMAX / now.binHz));
@@ -47,15 +47,27 @@ export function checkStep({ now, pre = null, later = null, noise = null }, expec
   const freqOf = (midi) => 440 * 2 ** ((midi - 69) / 12 + tuneCents / 1200);
   const midiOf = (f) => Math.round(69 + 12 * Math.log2(f / 440) - tuneCents / 100);
 
-  const hidden = hiddenNotes(expected, sounding);
+  const atPitch = (f) => peaks.filter((p) => p.a >= top * PRESENT && Math.abs(cents(p.f, f)) <= 30);
+  function heardAs(note) {
+    const f = freqOf(note);
+    const direct = atPitch(f);
+    if (direct.length || note < LOWEST_CHECKED || note >= 48) return direct;
+    // A phone may attenuate the bass fundamental. Require both even and odd
+    // partials so the octave above alone cannot pass for the missing bass.
+    const partials = [2, 3, 5].map((h) => atPitch(h * f));
+    return partials.every((matches) => matches.length) ? partials.flat() : [];
+  }
+  // The score lists optional accompaniment and sustained notes, even when
+  // practising one hand alone. Only actual lower tones can mask a target.
+  const audible = sounding.filter((note) => heardAs(note).length > 0);
+  const hidden = hiddenNotes(expected, audible);
   const checked = expected.filter((note) => !hidden.has(note));
-  const heardAs = (note) => peaks.filter((p) => p.a >= top * PRESENT && Math.abs(cents(p.f, freqOf(note))) <= 30);
   const missing = checked.filter((note) => heardAs(note).length === 0);
   const struck = checked.some((note) => heardAs(note).some(isNew));
   // A strike worth judging plays something: a note of this step, or a sound loud enough to be a wrong note.
   if (pre && !struck && !peaks.some((p) => p.a >= top * LOUD && isNew(p))) return null;
 
-  const known = [...expected, ...sounding].map(freqOf);
+  const known = [...expected, ...audible].map(freqOf);
   const explained = (f) => known.some((f0) => {
     const h = Math.round(f / f0);
     if (h < 1 || h > 12) return false;

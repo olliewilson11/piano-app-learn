@@ -14,6 +14,8 @@ The library has 147 songs and 24 technique exercises. There are 207 stored score
 
 ## Practising a song
 
+Guided lessons open with instructions. Choose **Start** to dismiss them or **Start with mic** to begin room measurement. **Lesson** pauses checking while you read the instructions again. **Resume** keeps your place. On a phone in landscape, the lesson toolbar starts hidden. Tap **Controls** to show it or **Hide controls** to give the score more room.
+
 1. Open a piece. Start with **Right** to learn the melody. Choose **Listen** to hear the selected hand at the tempo shown, or **Hear note** to hear only the next step. Stop playback to return to your place.
 2. Choose **Allow microphone** and keep quiet during room measurement. For touch input without microphone access, open **Coach** and enable **Practice keyboard**. Tap each note of a chord in any order. When using the mic, the keyboard shows the targets and its touch input is disabled.
 3. **Coach** can show the next notes or reveal them after a mistake. **Explain mistakes** suggests a direction when there is exactly one wrong note and one missing note. **Repeat tricky bars** starts a loop after two mistakes on the same step. Tap a bar to start a loop manually. Play three clean passes or choose **Stop loop** to move on.
@@ -37,7 +39,7 @@ Choose a mode in the blue strip below the music.
 ## Inputs and scoring
 
 - Connect a keyboard to the operating system by USB or Bluetooth and choose **Connect MIDI** in a Web MIDI browser. Note-on messages provide pitches and timestamps. Controller 64 shows sustain pedal state. A synthesizer on the instrument itself provides its sound.
-- The microphone measures room noise at startup. Re-measure if the room changes. Coach can estimate tuning from a sustained A4 between 430 and 446 Hz and adjust strike sensitivity. The metronome is visual when the microphone is open to prevent the speakers triggering it. Low notes below C3 and pitches masked by harmonics may be accepted without verification and shown in grey. Fast attacks, pedal resonance and background noise can reduce reliability.
+- The microphone measures room noise at startup. Re-measure if the room changes. Coach can estimate tuning from a sustained A4 between 430 and 446 Hz and adjust strike sensitivity. The metronome is visual when the microphone is open to prevent the speakers triggering it. The microphone checks down to C2. In single-hand mode the other staff is pale grey. A pitch below C2 or masked by harmonics can stay grey in a verified chord. If no target can be verified, the marker waits and the bar cannot earn a clean pass. Fast attacks, pedal resonance and background noise can reduce reliability.
 - Free-tempo lessons measure correct attempts. Timed runs compare played pitches with each expected attack and count extra pitches against accuracy. A chord has one onset. On-beat percentage counts strikes within a quarter beat of the written onset, capped at 150 ms. Steadiness uses the mean absolute relative error of consecutive inter-onset intervals and requires at least two intervals. Tempo is in quarter notes per minute. The first playable attack follows the count-in.
 - The player does not grade finger choice, note release or dynamics. Finger numbers are guidance for Ode to Joy and the C major scale. Chord names cover common triads and seventh chords. The other Coach controls include score size, dark display, hand colours, note labels, fading hints and a tempo increase after clearing a loop.
 

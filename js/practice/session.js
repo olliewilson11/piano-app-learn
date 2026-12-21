@@ -95,6 +95,11 @@ export class Session {
       result.ignored = true;
       return result;
     }
+    // A sound without a single verified target cannot advance or earn a clean pass.
+    if (verdict.verdict === 'right' && this.current.notes.every((n) => verdict.unchecked.includes(n))) {
+      result.ignored = true;
+      return result;
+    }
     result.clearAll = this.stale;
     this.resting = false;
     this.stale = false;

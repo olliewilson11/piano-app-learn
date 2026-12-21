@@ -109,6 +109,18 @@ export class StepListener {
     for (const f of this.flux) if (f.v > highest) highest = f.v;
     if (peak.v < Math.max(1.5 * median + 0.08 * highest, this.fluxFloor) / this.sensitivity) return;
 
+    // An abrupt key release broadens the spectrum, too. A sharp loss of
+    // energy across the attack frame is a release, not another key press.
+    const attack = this._slice(end - this.hop - FRAME, FRAME);
+    if (attack) {
+      let beforePower = 0, afterPower = 0;
+      for (let i = 0; i < FRAME / 4; i++) {
+        beforePower += attack[i] ** 2;
+        afterPower += attack[FRAME - 1 - i] ** 2;
+      }
+      if (afterPower < beforePower / 16) return;
+    }
+
     this.lastStrike = peak.t;
     events.push({ type: 'strike', t: peak.t });
     this.pending.push({ s: peak.t, stage: 1, target: this.targetAt?.(peak.t) });
@@ -162,7 +174,7 @@ export class StepListener {
       const persisting = checkStep({ now: p.now, pre: p.pre, later, noise: this.noise }, expected.notes, options);
       if (!persisting) continue;                                 // a knock beside notes that only ring on
       const lateLook = checkStep({ now: later, pre: p.pre, noise: this.noise }, expected.notes, options);
-      const missing = p.first.missing.filter((note) => !lateLook || lateLook.missing.includes(note));
+      const missing = p.first.missing.filter((note) => !lateLook || lateLook.missing.includes(note) || lateLook.unchecked.includes(note));
       const wrong = persisting.wrong;
       this._emit(events, p, { verdict: missing.length === 0 && wrong.length === 0 ? 'right' : 'wrong',
                               missing, wrong, unchecked: p.first.unchecked });
