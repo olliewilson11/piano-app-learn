@@ -1,3 +1,5 @@
+import { finishLesson } from './courses.js';
+import { practiceStats, timingStats } from '../practice/analytics.js';
 import { estimateA4 } from '../listen/tuning.js';
 import { chordName, fingers } from './hints.js';
 // The player screen: the music, the microphone and the practice session, wired together.
@@ -31,7 +33,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * testing: also offer window.__test.verdict(v), to feed verdicts without a microphone.
  * Returns { close() }.
  */
-export function mountPlayer(host, { piece, onBack, testing = false }) {
+export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
   const back = el('button', {
     type: 'button',
     className: 'back',
@@ -166,19 +168,39 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     }
   }
   const guide = el('div', { className: 'guide' }, [mode, go, cue, pedal, feedback, results, hint]);
+  const lesson = piece.lesson;
+  const directions = el('div', { className: 'directions', attrs: { role: 'status' } });
+  if (lesson)
+    directions.textContent =
+      lesson.number +
+      '/' +
+      lesson.total +
+      ' · ' +
+      lesson.title +
+      ' · ' +
+      (lesson.start === lesson.end ? 'Bar ' + lesson.start : 'Bars ' + lesson.start + '–' + lesson.end) +
+      ' · ' +
+      lesson.hand +
+      ' · ' +
+      lesson.tip +
+      ' Finish in Learn with at least 80% accuracy.';
+  const inLesson = (step) => !lesson || (step.bar >= lesson.start - 1 && step.bar < lesson.end);
   host.replaceChildren(
     el('div', { className: 'player' }, [
-      el('header', { className: 'bar' }, [
-        back,
-        el('h1', { className: 'bar-title', textContent: piece.title }),
-        el(
-          'div',
-          { className: 'hands', attrs: { role: 'radiogroup', 'aria-label': 'Hand to practise' } },
-          handButtons,
-        ),
-        tempo,
-        listen,
-        settings,
+      el('div', {}, [
+        el('header', { className: 'bar' }, [
+          back,
+          el('h1', { className: 'bar-title', textContent: piece.title }),
+          el(
+            'div',
+            { className: 'hands', attrs: { role: 'radiogroup', 'aria-label': 'Hand to practise' } },
+            handButtons,
+          ),
+          tempo,
+          listen,
+          settings,
+        ]),
+        ...(lesson ? [directions] : []),
       ]),
       scoreBox,
       guide,
@@ -219,6 +241,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   };
   const barOf = (current) => (current ? steps[current.index].bar : null);
   const save = () => {
+    if (lesson) return;
     saveProgress(piece.id, { cleanBars: session.cleanBars, hand: session.hand }).catch(() => {});
   };
 
@@ -236,31 +259,70 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     midi = null,
     lastReport = null;
   const timed = () => ['Follow along', 'Performance'].includes(mode.value);
-  let attempts, correct, uncertain, trouble, passed, completed;
+  let attempts, correct, uncertain, trouble, passed, completed, analytics, covered;
+  const inputSource = () => (midi ? 'MIDI' : mic ? 'Microphone' : 'Keyboard');
   function resetStats() {
     attempts = correct = uncertain = 0;
     trouble = {};
+    analytics = practiceStats();
+    covered = new Set();
     passed = new Set();
     completed = new Set();
   }
   resetStats();
-  function track(v, bar, finished, expectedCount, endedBar) {
+  function track(v, bar, finished, expectedCount, endedBar, index) {
     uncertain += v.unchecked.length;
     if (v.verdict !== 'right' || v.unchecked.length < expectedCount) {
       attempts++;
+      analytics.add(v, performance.now());
+      if (lesson && v.verdict === 'right') covered.add(index);
       if (v.verdict === 'right') correct++;
     }
     passed.add(bar);
     if (endedBar) completed.add(bar);
     if (v.verdict !== 'right') trouble[bar] = (trouble[bar] || 0) + 1;
-    if (finished) saveRound();
+    if (finished) saveRound(true);
   }
-  function saveRound() {
+  function saveRound(finished = false) {
     if (!attempts) {
+      if (lesson && finished)
+        directions.textContent = 'No steps verified. Try one hand or use the practice keyboard.';
       resetStats();
       return;
     }
+    let lessonPassed = false;
+    if (lesson && finished) {
+      const allPlayed = session.steps.every(
+        (step) =>
+          covered.has(step.index) ||
+          !step.notes.some((n) => lesson.hand === 'both' || n.staff === (lesson.hand === 'left' ? 1 : 0)),
+      );
+      lessonPassed =
+        allPlayed && mode.value === 'Learn' && session.hand === lesson.hand && correct / attempts >= 0.8;
+      directions.textContent =
+        !allPlayed && uncertain
+          ? 'Some steps could not be checked. Try the practice keyboard or MIDI for this lesson.'
+          : lessonPassed
+            ? finishLesson(lesson)
+              ? 'Lesson complete · Return to Courses to choose your next step.'
+              : 'Lesson complete · Could not save on this device.'
+            : 'Try again · ' +
+              lesson.hand +
+              ' in Learn · Play every step with at least 80% accuracy. ' +
+              lesson.tip;
+    }
+    if (lessonPassed && lesson.next) {
+      directions.append(
+        ' ',
+        el('button', { className: 'bar-button', textContent: 'Next lesson', onclick: () => onNext(lesson.next) }),
+      );
+    }
     lastReport = record(piece, session.hand, mode.value, Number(tempo.value), {
+      ...analytics.stats,
+      source: inputSource(),
+      lesson: lesson?.id,
+      lessonPassed,
+      finished,
       accuracy: percent(correct, attempts),
       errors: trouble,
       uncertain,
@@ -291,7 +353,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     if (!lastReport || playing || run) return;
     saveRound();
     showResults(summary, lastReport, practise, () => {
-      session = new Session(steps, { hand: session.hand, cleanBars: session.cleanBars });
+      session = new Session(steps.filter(inLesson), { hand: session.hand, cleanBars: session.cleanBars });
       resetHints();
       view.clearAll();
       refresh();
@@ -311,7 +373,8 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     session.setLoop(null);
     if (next === 'Smart') {
       const previous = historyLog().find(
-        (e) => e.id === piece.id && e.hand === session.hand && weakBars(e.errors).length,
+        (e) =>
+          e.id === piece.id && e.hand === session.hand && e.lesson === lesson?.id && weakBars(e.errors).length,
       );
       const bar = previous ? weakBars(previous.errors)[0] : barOf(session.current);
       if (bar != null) practise(bar);
@@ -433,7 +496,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     if (!session || !session.current || opening || calibrating || playing) return;
     const bpm = Number(tempo.value),
       beat = 60000 / bpm;
-    const events = timeline(steps, session.hand, bpm, !!mic);
+    const events = timeline(steps.filter(inLesson), session.hand, bpm, !!mic);
     if (!events.length) return;
     primePlayback();
     pressed.clear();
@@ -555,7 +618,13 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
               ? 'right'
               : 'wrong',
         );
-    lastReport = record(piece, session.hand, mode.value, bpm, score);
+    lastReport = record(piece, session.hand, mode.value, bpm, {
+      ...score,
+      ...timingStats(events, bpm),
+      source: inputSource(),
+      lesson: lesson?.id,
+      finished: true,
+    });
     results.hidden = false;
     say('Red marks show missed, extra or mistimed attacks.');
     report();
@@ -650,6 +719,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
   function onVerdict(verdict) {
     if (!session || playing || coach.panel.open || summary.open || timed()) return;
     const barBefore = barOf(session.current);
+    const index = session.current?.index;
     const expectedCount = session.current?.notes.length;
     const result = session.onVerdict(verdict);
     if (result.ignored) return;
@@ -659,6 +729,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
       result.finished,
       expectedCount,
       result.moved && (barOf(session.current) !== barBefore || result.finished || result.clearBars.length > 0),
+      index,
     );
     if (result.loopCleared && coach.options.accelerate && tempo.selectedIndex < tempo.options.length - 1) {
       tempo.selectedIndex++;
@@ -792,7 +863,7 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
       ? [steps[session.current.index]]
       : session.loop || oneBar
         ? session.barSteps
-        : steps.slice(from);
+        : steps.slice(from).filter(inLesson);
     const wasListening = Boolean(mic);
     playing = true;
     scoreBox.classList.remove('concealed');
@@ -925,7 +996,10 @@ export function mountPlayer(host, { piece, onBack, testing = false }) {
     const saved = await getProgress(piece.id).catch(() => null);
     if (closed) return;
     const hand = piece.hand || saved?.hand || 'both';
-    session = new Session(steps, { hand, cleanBars: hand === saved?.hand ? saved.cleanBars : [] });
+    session = new Session(steps.filter(inLesson), {
+      hand,
+      cleanBars: !lesson && hand === saved?.hand ? saved.cleanBars : [],
+    });
     view.setHand(session.hand);
     view.magnify = coach.options.scale;
     view.colourHands(coach.options.colours);

@@ -58,7 +58,7 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
     await page.waitForFunction(() => window.buffers === 1, null, { timeout: 3000 });
     await click(page, 'Pieces');
     await page.reload();
-    await click(page, 'Start practice');
+    await click(page, 'Continue practice');
     await page.locator('.keyboard .target').first().waitFor();
     assert.equal(await page.locator('.keyboard .target').count(), 2);
     assert.deepEqual(errors, []);
@@ -68,9 +68,11 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
 test('search ignores accents and favourites survive reload', async () => {
   await withPage(async (page, url) => {
     await page.goto(url + '/?test');
+    await click(page, 'Library');
     await page.getByRole('searchbox').fill('frere');
     await click(page, 'Favourite Frère Jacques');
     await page.reload();
+    await click(page, 'Library');
     await click(page, 'Favourites');
     await page.getByText('Frère Jacques', { exact: true }).waitFor();
     assert.equal(await page.locator('article').count(), 1);

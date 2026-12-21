@@ -275,7 +275,7 @@ test('a file that is not sheet music is refused and the list stays as it was', a
     await page.getByText('This file could not be read as sheet music').waitFor();
 
     assert.deepEqual(await pieceNames(page), []);
-    assert.equal(await page.locator('input[type="file"]').getAttribute('accept'), '.musicxml,.xml,.mxl');
+    assert.equal(await page.locator('input[type="file"]').getAttribute('accept'), '.musicxml,.xml,.mxl,.mid,.midi');
   });
 });
 
@@ -607,7 +607,7 @@ test('a file the chooser greys out can be picked from all files instead', async 
 
     const filtered = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Add a piece' }).click();
-    assert.equal(await (await filtered).element().getAttribute('accept'), '.musicxml,.xml,.mxl');
+    assert.equal(await (await filtered).element().getAttribute('accept'), '.musicxml,.xml,.mxl,.mid,.midi');
   });
 });
 

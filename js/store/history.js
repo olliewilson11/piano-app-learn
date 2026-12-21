@@ -10,7 +10,9 @@ export function historyLog() {
 export function record(piece, hand, mode, bpm, summary) {
   const log = historyLog();
   const entry = { id: piece.id, title: piece.title, hand, mode, bpm, ...summary, date: Date.now() };
-  const last = log.find((e) => e.id === piece.id && e.hand === hand && e.mode === mode && e.bpm === bpm);
+  const last = log.find(
+    (e) => e.id === piece.id && e.hand === hand && e.mode === mode && e.bpm === bpm && e.lesson === summary.lesson,
+  );
   try {
     localStorage.setItem(key, JSON.stringify([entry, ...log].slice(0, 300)));
   } catch {}
@@ -25,4 +27,7 @@ export function forget(id) {
   try {
     localStorage.setItem(key, JSON.stringify(historyLog().filter((e) => e.id !== id)));
   } catch {}
+}
+export function clearHistory() {
+  localStorage.removeItem(key);
 }

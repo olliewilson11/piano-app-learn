@@ -1,0 +1,51 @@
+{
+  "title": "Pop",
+  "note": "Original miniatures and new arrangements of traditional Christmas melodies.",
+  "pieces": [
+    {
+      "title": "City Lights",
+      "cover": 4,
+      "file": "library/pop/city-lights.musicxml",
+      "level": "Easy",
+      "genre": "Pop",
+      "holiday": false,
+      "by": "Piano Practice · Original"
+    },
+    {
+      "title": "Paper Satellites",
+      "cover": 5,
+      "file": "library/pop/paper-satellites.musicxml",
+      "level": "Intermediate",
+      "genre": "Pop",
+      "holiday": false,
+      "by": "Piano Practice · Original"
+    },
+    {
+      "title": "After the Rain",
+      "cover": 1,
+      "file": "library/pop/after-the-rain.musicxml",
+      "level": "Easy",
+      "genre": "Pop",
+      "holiday": false,
+      "by": "Piano Practice · Original"
+    },
+    {
+      "title": "Jingle Bells · Backbeat",
+      "cover": 6,
+      "file": "library/pop/jingle-bells-backbeat.musicxml",
+      "level": "Intermediate",
+      "genre": "Pop",
+      "holiday": true,
+      "by": "Traditional · Pop arrangement"
+    },
+    {
+      "title": "Deck the Halls · Acoustic pop",
+      "cover": 7,
+      "file": "library/pop/deck-the-halls-acoustic-pop.musicxml",
+      "level": "Easy",
+      "genre": "Pop",
+      "holiday": true,
+      "by": "Traditional · Pop arrangement"
+    }
+  ]
+}

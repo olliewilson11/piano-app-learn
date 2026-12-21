@@ -58,3 +58,7 @@ Twenty-two more pieces of that library were tried in the app and work, among the
 They are not here. Their music is out of copyright, but the files have no rights line,
 and nothing found so far shows that the people who wrote them out gave them away.
 They can be added when that is shown, or set afresh from a source with a stated licence.
+
+## Pop
+
+Three new practice miniatures and two arrangements of older Christmas songs are in `tools/pop.mjs`. The latter also appear in the Christmas filter. Run `node tools/pop.mjs`, `python3 tools/score-facts.py` and `npm run rights` after editing them. Check the source, arrangement and territorial rights before distribution. None of the new pieces use a commercial recording.

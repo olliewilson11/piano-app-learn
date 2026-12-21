@@ -2,7 +2,14 @@
 
 A practice app for the piano. It shows real sheet music, listens through the microphone and marks each note right or wrong as it is played.
 
-The library has 130 songs and 24 technique exercises across 190 playable scores, counting the three versions of each of the 18 carols. Combine difficulty and genre filters with a title or composer search. More filters lets you narrow this down by opening key signature, technique and written length in bars. Use the heart to save a favourite, or add a MusicXML file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
+The library has 135 songs and 24 technique exercises across 195 playable scores, counting the three versions of each of the 18 carols. Combine difficulty and genre filters with a title or composer search. More filters lets you narrow this down by opening key signature, technique and written length in bars. Use the heart to save a favourite, or add a MusicXML or MIDI file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
+
+## Home
+
+- **Courses** has 27 guided lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Learn with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
+- **Free play** provides a sampled two-octave keyboard with octave shifts, MIDI input and common chord labels. Hold notes lets you build chords with one finger.
+- **Theory** covers note names, intervals, triads and listening. Finish a round to record the number solved first try without hints. Progress keeps the latest and best result by topic.
+- **Practice** offers a daily clean-bar goal, warm-up, slower timing work, recent trouble spots and a new piece. Library and Progress remain in the header.
 
 ## Practising a song
 
@@ -24,7 +31,7 @@ Choose a mode in the blue strip below the music.
 | Follow along | Choose a tempo and Start run. Play after the four-beat count-in. The marker moves continuously. Enable falling notes in Coach for a preview. |
 | Performance | Play a timed run without note hints. Review the results, then select a bar to practise it. |
 
-**Home** suggests what to play next and resumes a recent unfinished lesson from its current bar. **Practice** offers a warm-up and targets from past mistakes. **Progress** shows seven days of activity and the most recent 50 sessions. The browser keeps up to 300 local summaries. Leaving a lesson saves attempted steps. Ending a timed run early discards it. No raw audio or MIDI data goes into the history.
+**Home** suggests what to play next and resumes an unfinished piece from its current bar or a course at the lesson level. **Practice** offers a warm-up and targets from past mistakes. **Progress** shows seven days of activity and filterable practice history, pitch misses, timing, scores and recurring trouble spots. The browser keeps up to 300 local summaries. Leaving a lesson saves attempted steps. Ending a timed run early discards it. No raw audio or MIDI data goes into the history.
 
 ## Inputs and scoring
 
@@ -33,9 +40,15 @@ Choose a mode in the blue strip below the music.
 - Free-tempo lessons measure correct attempts. Timed runs compare played pitches with each expected attack and count extra pitches against accuracy. A chord has one onset. On-beat percentage counts strikes within a quarter beat of the written onset, capped at 150 ms. Steadiness uses the mean absolute relative error of consecutive inter-onset intervals and requires at least two intervals. Tempo is in quarter notes per minute. The first playable attack follows the count-in.
 - The player does not grade finger choice, note release or dynamics. Finger numbers are guidance for Ode to Joy and the C major scale. Chord names cover common triads and seventh chords. The other Coach controls include score size, dark display, hand colours, note labels, fading hints and a tempo increase after clearing a loop.
 
+## Personal scores
+
+Add a piece accepts MusicXML, MXL and Standard MIDI files (formats 0 and 1, PPQN, fixed meter with denominator 2, 4 or 8, up to 4 MB, 5,000 piano notes, 256 bars and 5,000 sixteenth-note positions). MIDI is a simplified transcription. The converter rounds to sixteenths, splits at middle C, merges chords, drops percussion and out-of-range pitches and shortens sustained and overlapping notes. It uses the player tempo. Keep the originals.
+
+Printed PDFs require a separate optical music recognition step. Open a trusted PDF in Audiveris or run `python3 tools/pdf-import.py path/to/score.pdf` with Audiveris installed. Check its exported MusicXML against the PDF before importing. There is no upload service.
+
 ## Running it
 
-It is a static site with no build step. Serve the repository root over HTTPS (the microphone needs it) and open `index.html`.
+For development serve the project locally with `python3 -m http.server 3000 --bind 127.0.0.1`. The microphone needs localhost or HTTPS. The marketing and privacy page is `welcome.html`. For a packaged preview use `npm run build`. Read [the beta plan](docs/beta.md) and review [the rights register](docs/rights.csv) before any distribution.
 On a phone, add it to the home screen. After one visit with a connection it also opens without one.
 
 **Microphone check** shows what the phone hears. Recording a ten-second diagnostic clip is optional. The app shell, cover art, samples and starter score are cached on installation. Other scores become available offline once opened.

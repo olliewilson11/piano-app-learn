@@ -9,8 +9,15 @@ const testing = new URLSearchParams(location.search).has('test');
 let screen = null;
 
 const screens = {
-  library: () => mountLibrary(host, { onOpen: (piece) => show('player', piece), onDiagnostics: () => show('diagnostics') }),
-  player: (piece) => mountPlayer(host, { piece, testing, onBack: () => show('library') }),
+  library: () =>
+    mountLibrary(host, { onOpen: (piece) => show('player', piece), onDiagnostics: () => show('diagnostics') }),
+  player: (piece) =>
+    mountPlayer(host, {
+      piece,
+      testing,
+      onBack: () => show('library'),
+      onNext: (lesson) => show('player', { ...piece, lesson, hand: lesson.hand }),
+    }),
   diagnostics: () => {
     const back = el('button', { type: 'button', className: 'back', textContent: 'Home' });
     const body = el('div');

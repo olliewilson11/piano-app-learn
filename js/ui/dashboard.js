@@ -1,3 +1,6 @@
+import { freePlay, theory, theoryLog } from './studio.js';
+import { courseList, findLesson } from './courses.js';
+import { insights } from './insights.js';
 import { el } from './dom.js';
 import { historyLog, weakBars } from '../store/history.js';
 import { scoreText } from './results.js';
@@ -10,7 +13,9 @@ function row(title, subtitle, label, onclick, cover = 2) {
     el('button', { className: 'bar-button', textContent: label, onclick }),
   ]);
 }
-export function dashboard(page, pieces, open) {
+export function dashboard(page, pieces, open, navigate, topic) {
+  if (page === 'Free play') return [freePlay()];
+  if (page === 'Theory') return [theory(topic)];
   const index = new Map();
   for (const p of pieces) for (const v of p.versions || [p]) index.set(p.id || 'library:' + v.file, { p, v });
   const entries = historyLog().filter((e) => index.has(e.id));
@@ -34,6 +39,11 @@ export function dashboard(page, pieces, open) {
   ]);
   const resume = (e, review = false, resumeBar = null) => {
     const { p, v } = index.get(e.id);
+    if (e.lesson && !review) {
+      const current = findLesson(e);
+      const lesson = resumeBar !== null && e.lessonPassed && current?.next ? current.next : current;
+      if (lesson) return open(p, v, false, null, lesson.hand, null, e.bpm, lesson);
+    }
     open(p, v, false, review ? weakBars(e.errors)[0] : null, e.hand, resumeBar, e.bpm);
   };
   const previous = (e) =>
@@ -42,6 +52,7 @@ export function dashboard(page, pieces, open) {
       [
         new Date(e.date).toLocaleDateString(),
         e.mode,
+        e.lesson ? 'Lesson ' + (Number(e.lesson.split('#').pop()) + 1) : '',
         e.hand + ' hand' + (e.hand === 'both' ? 's' : ''),
         e.bpm + ' BPM',
         scoreText(e.accuracy) + ' notes',
@@ -54,17 +65,36 @@ export function dashboard(page, pieces, open) {
       index.get(e.id).p.cover,
     );
   const mastered = latest.filter(
-    (e) => e.mode === 'Performance' && e.accuracy === 100 && e.rhythm === 100 && !e.uncertain,
+    (e) => !e.lesson && e.mode === 'Performance' && e.accuracy === 100 && e.rhythm === 100 && !e.uncertain,
   );
+  const theoryRows = Object.entries(theoryLog()).map(([topic, t]) =>
+    row(
+      topic,
+      'Last round ' + t.last + ' / ' + t.total + ' · Best ' + t.best + ' / ' + t.total + ' · Rounds ' + t.rounds,
+      'Retry topic',
+      () => navigate('Theory', topic),
+      1,
+    ),
+  );
+  if (page === 'Courses')
+    return [
+      heading('Guided song courses'),
+      el('p', {
+        textContent:
+          'Listen first, then play the selected bars in Learn. Finish every step with 80% accuracy to pass.',
+      }),
+      courseList(index, open),
+    ];
   if (page === 'Progress')
     return [
       heading('Your progress'),
       stats,
+      ...(theoryRows.length ? [heading('Theory results'), ...theoryRows] : []),
       ...(mastered.length ? [heading('Perfect performances'), ...mastered.map(previous)] : []),
-      heading('Practice history'),
-      ...(entries.length
-        ? entries.slice(0, 50).map(previous)
-        : [el('p', { textContent: 'Play a few notes in Learn or finish a timed run to see your results here.' })]),
+      insights(entries, previous, (e, bar) => {
+        const { p, v } = index.get(e.id);
+        open(p, v, false, bar, e.hand, null, e.bpm);
+      }),
     ];
   const work = latest.filter((e) => weakBars(e.errors).length);
   const warmup = pieces.find((p) => p.title === 'C major scale');
@@ -78,6 +108,30 @@ export function dashboard(page, pieces, open) {
         !latest.some((e) => index.get(e.id).p === p),
     ) || starter;
   const plan = [heading('Today’s practice')];
+  const today = entries.filter((e) => new Date(e.date).toDateString() === new Date().toDateString());
+  const goal =
+    entries.find((e) => new Date(e.date).toDateString() !== new Date().toDateString())?.accuracy >= 90 ? 8 : 4;
+  const clean = today.reduce((sum, e) => sum + e.clean, 0);
+  plan.push(
+    el('div', { className: 'daily' }, [
+      el('strong', { textContent: clean >= goal ? 'Goal reached' : 'Today’s goal' }),
+      el('progress', { value: Math.min(clean, goal), max: goal, attrs: { 'aria-label': 'Clean bars today' } }),
+      clean + ' / ' + goal + ' clean bars',
+    ]),
+  );
+  if (recent?.rhythm != null && recent.rhythm < 75) {
+    const { p, v } = index.get(recent.id);
+    const slower = [40, 52, 60, 72, 84, 96, 108, 120, 144].filter((n) => n < recent.bpm).at(-1) || 40;
+    plan.push(
+      row(
+        recent.title,
+        'Timing · Listen at ' + slower + ' BPM and clap along. Then choose Follow along.',
+        'Work on rhythm',
+        () => open(p, v, false, null, recent.hand, null, slower),
+        p.cover,
+      ),
+    );
+  }
   if (warmup)
     plan.push(
       row(
@@ -104,6 +158,13 @@ export function dashboard(page, pieces, open) {
   if (page === 'Practice')
     return [
       ...plan,
+      row(
+        'Song library',
+        'Pick a song, exercise or import your own music',
+        'Browse',
+        () => navigate('Library'),
+        7,
+      ),
       heading('Choose a mode in the player'),
       el(
         'div',
@@ -122,6 +183,23 @@ export function dashboard(page, pieces, open) {
     ];
   const lead = recent ? index.get(recent.id).p : starter;
   return [
+    heading('What would you like to do?'),
+    el(
+      'div',
+      { className: 'front-menu' },
+      [
+        ['Courses', 'Learn a song step by step', 2],
+        ['Free play', 'Explore notes and chords', 4],
+        ['Theory', 'Train your ear and test yourself', 1],
+        ['Practice', 'Work on your tricky bars', 7],
+      ].map(([name, description, cover]) =>
+        el('button', { onclick: () => navigate(name), attrs: { 'aria-label': name } }, [
+          el('img', { alt: '', src: 'art/' + cover + '.webp' }),
+          el('strong', { textContent: name }),
+          el('small', { textContent: description }),
+        ]),
+      ),
+    ),
     el('section', { className: 'hero' }, [
       el('div', {
         className: 'eyebrow',
@@ -133,11 +211,11 @@ export function dashboard(page, pieces, open) {
         el('button', {
           className: 'primary',
           textContent: recent ? 'Continue practice' : 'Start practice',
-          onclick: () => (recent ? resume(recent, false, recent.resumeBar) : open(starter)),
+          onclick: () =>
+            recent ? resume(recent, false, recent.resumeBar ?? (recent.lesson ? 0 : null)) : open(starter),
         }),
       ]),
     ]),
-    ...plan,
     heading('Last seven days'),
     stats,
     ...(recent ? [heading('Recently played'), ...latest.slice(0, 3).map(previous)] : []),

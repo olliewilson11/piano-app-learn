@@ -199,20 +199,54 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
     };
     current = playing;
     handOver();
-    later(end - ctx.currentTime + 0.02, () => {
-      if (current === playing) finish(0);
-    });
+    // A wall-clock timer can fire before the audio thread has rendered the release.
+    const complete = () => {
+      if (current !== playing) return;
+      const remaining = end + 0.05 - ctx.currentTime;
+      if (remaining > 0 && ctx.state === 'running') later(Math.min(remaining, 0.1), complete);
+      else finish(0);
+    };
+    later(end - ctx.currentTime + 0.05, complete);
   });
 }
 
 export function tick() {
-  const ctx=audio();
-  const tone=ctx.createOscillator(), gain=ctx.createGain();
-  const t=ctx.currentTime;
-  tone.frequency.value=1000;
-  gain.gain.setValueAtTime(.075,t);
-  gain.gain.exponentialRampToValueAtTime(.0001,t+.055);
+  const ctx = audio();
+  const tone = ctx.createOscillator(),
+    gain = ctx.createGain();
+  const t = ctx.currentTime;
+  tone.frequency.value = 1000;
+  gain.gain.setValueAtTime(0.075, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
   tone.connect(gain).connect(ctx.destination);
   tone.start(t);
-  tone.stop(t+.06);
+  tone.stop(t + 0.06);
+}
+
+// Independent voices for the free keyboard. Releasing one key leaves the others sounding.
+export function playKey(midi, velocity = 95) {
+  primePlayback();
+  const ctx = audio(),
+    start = ctx.currentTime;
+  const nearest = [...samples.keys()].sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi))[0];
+  const sampled = Math.abs(nearest - midi) <= 15;
+  const voice = sampled ? ctx.createBufferSource() : ctx.createOscillator();
+  if (sampled) {
+    voice.buffer = samples.get(nearest);
+    voice.playbackRate.value = 2 ** ((midi - nearest) / 12);
+  } else {
+    voice.setPeriodicWave(wave);
+    voice.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+  }
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(((sampled ? 0.45 : 0.13) * velocity) / 127, start);
+  if (!sampled) env.gain.setTargetAtTime(0, start + 0.01, 0.4);
+  voice.connect(env).connect(ctx.destination);
+  voice.onended = () => env.disconnect();
+  voice.start(start);
+  voice.stop(start + 12);
+  return () => {
+    env.gain.setTargetAtTime(0, ctx.currentTime, 0.045);
+    voice.stop(ctx.currentTime + 0.28);
+  };
 }

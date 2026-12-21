@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Piano Practice · Learn a song one bar at a time</title>
+    <meta
+      name="description"
+      content="Try a guided piano lesson with sheet music that waits for you. Play on your piano, a MIDI keyboard or the screen. Practise difficult bars and follow your progress."
+    />
+    <meta property="og:title" content="Learn your first four notes with Piano Practice" />
+    <meta property="og:description" content="Try Ode to Joy, one bar at a time. No sign-up needed." />
+    <meta property="og:image" content="art/hero.webp" />
+    <link rel="stylesheet" href="css/app.css" />
+    <style>
+      body {
+        background: var(--stand);
+        height: auto;
+        line-height: 1.55;
+      }
+      main {
+        width: min(1080px, 92%);
+        margin: auto;
+        padding-bottom: 60px;
+      }
+      header,
+      header a,
+      section {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        justify-content: space-between;
+        padding: 22px 0;
+      }
+      a {
+        color: var(--teal-deep);
+        text-underline-offset: 3px;
+      }
+      header a:first-child {
+        color: var(--ink);
+        font-weight: 750;
+        text-decoration: none;
+      }
+      .hero {
+        align-items: start;
+        height: auto;
+        min-height: 400px;
+        background-image: linear-gradient(90deg, #fff1d4 18%, #fff1d4e0 36%, transparent 66%), url(art/hero.webp);
+      }
+      h1 {
+        font-size: clamp(38px, 5vw, 62px);
+        letter-spacing: -0.055em;
+        line-height: 1.06;
+        margin: 6px 0;
+      }
+      .hero p {
+        max-width: 390px;
+        margin: 0 0 10px;
+      }
+      .primary {
+        display: inline-block;
+        padding: 13px 20px;
+        text-decoration: none;
+        border-radius: 12px;
+        font-weight: 650;
+      }
+      h2 {
+        margin: 44px 0 16px;
+        letter-spacing: -0.04em;
+        font-size: 28px;
+      }
+      section {
+        align-items: stretch;
+        gap: 16px;
+      }
+      article,
+      details {
+        background: white;
+        border: 1px solid #e4e9f4;
+        border-radius: 16px;
+        flex: 1;
+        padding: 22px;
+      }
+      article p,
+      details p {
+        color: var(--ink-soft);
+        margin: 8px 0;
+      }
+      article img {
+        width: 64px;
+        border-radius: 13px;
+        display: block;
+        margin-bottom: 16px;
+      }
+      details {
+        margin: 10px 0;
+      }
+      summary {
+        font-weight: 650;
+        cursor: pointer;
+      }
+      @media (max-width: 700px) {
+        section {
+          display: block;
+        }
+        article {
+          margin-bottom: 12px;
+        }
+        .hero {
+          padding: 24px 16px 145px;
+          background-image: linear-gradient(#fff1d4 47%, transparent 79%), url(art/hero.webp);
+          background-size:
+            cover,
+            auto 62%;
+          background-position:
+            center,
+            81% bottom;
+          background-color: #fff1d4;
+        }
+        .hero p {
+          margin: 14px 0;
+        }
+        header {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="./"><span class="logo"></span>Piano Practice</a><a href="./">Open app →</a>
+      </header>
+      <section class="hero">
+        <div class="eyebrow">Guided piano lessons</div>
+        <h1>One bar today.<br />A song in time.</h1>
+        <p>
+          Play the first four notes of Ode to Joy. The score waits while you find each key, then helps you put the
+          phrase together.
+        </p>
+        <a class="primary" href="./#courses">Try your first lesson →</a>
+      </section>
+      <h2>Start with the piano you have</h2>
+      <section>
+        <article>
+          <img src="art/2.webp" alt="" /><strong>01 · Hear the phrase</strong>
+          <p>Choose a lesson and press Listen. Slow the tempo down until you can sing the tune back.</p>
+        </article>
+        <article>
+          <img src="art/4.webp" alt="" /><strong>02 · Play it back</strong>
+          <p>
+            Use the microphone, connect a MIDI keyboard or turn on the on-screen keys in Coach. Learn waits for you
+            at each step.
+          </p>
+        </article>
+        <article>
+          <img src="art/0.webp" alt="" /><strong>03 · Fix the difficult bit</strong>
+          <p>Open Progress to find a tricky bar. Play it cleanly three times, then put it back into the song.</p>
+        </article>
+      </section>
+      <h2>Before you play</h2>
+      <details>
+        <summary>Will it work on my device?</summary>
+        <p>
+          Use a current browser over HTTPS. Allow microphone access when you are ready to play. Turn down nearby
+          speakers and use Microphone check if notes go missing. Complex chords and room noise can confuse
+          recognition. Try a single hand or a MIDI keyboard on desktop Chrome or Edge. Web MIDI may be unavailable
+          on iPhone and iPad.
+        </p>
+        <p>
+          Install from your browser menu or choose Share and Add to Home Screen on iOS. Open each piece online once
+          before practising offline. Browser storage can be cleared or evicted.
+        </p>
+      </details>
+      <details>
+        <summary>Can I bring my own songs?</summary>
+        <p>
+          Use Add a piece for MusicXML, MXL or MIDI you have permission to use. MIDI conversion simplifies note
+          lengths and hand assignments. For printed scores, open the PDF in
+          <a href="https://audiveris.github.io/audiveris/">Audiveris</a> on a computer, check the notes, rests and
+          bar lines against the original and export MusicXML. Import the corrected file here.
+        </p>
+      </details>
+      <h2 id="privacy">Privacy &amp; credits</h2>
+      <details open>
+        <summary>Where does my practice data go?</summary>
+        <p>
+          No account is required. Playing and pitch analysis happen on your device. Microphone check can make a
+          short clip for you to save. Practice history, theory results, course checkpoints, favourites, settings and imported
+          scores stay in this browser. No recordings or MIDI messages are uploaded by the app. Like other websites,
+          the host receives requests for files including song paths and may log network information.
+        </p>
+        <p>
+          Progress lets you download or clear your last 300 sessions. The full download can contain titles, dates
+          and pitch counts. The optional beta summary contains totals only. You decide whether to share it. Remove
+          imports under My music. Clear site data in browser settings to erase all local data, including course
+          progress and offline files.
+        </p>
+      </details>
+      <details>
+        <summary>Music, artwork and software</summary>
+        <p>
+          Salamander Grand Piano samples by Alexander Holm,
+          <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, from the
+          <a href="https://tonejs.github.io/audio/salamander/">Tone.js MP3 collection</a>. Playback adjusts pitch
+          and duration. Inter by the Inter Project Authors (<a href="vendor/LICENSE-inter.txt">OFL</a>). Scores
+          rendered by OpenSheetMusicDisplay (<a href="vendor/LICENSE-opensheetmusicdisplay.txt">BSD</a>).
+        </p>
+        <p>
+          Music sources include Aird and O’Neill via music21, Benjamin Bloomfield’s Christmas carol collection and
+          the MuseTrainer library. Original studies, teaching arrangements and generated artwork were prepared for
+          Piano Practice.
+        </p>
+      </details>
+    </main>
+  </body>
+</html>

@@ -13,7 +13,7 @@ test('the service worker keeps every file the app is made of, so the app works w
   // The pieces of the library are many and are kept one by one, each the first time it is opened.
   // The lists of what the library holds are kept from the start, so that its shelves show with no connection.
   const pieces = walk('pieces').filter((file) => !file.startsWith('pieces/library/') || /^pieces\/library\/[^/]+\.json$/.test(file));
-  const needed = ['./', 'index.html', 'manifest.webmanifest', 'vendor/opensheetmusicdisplay.min.js',
+  const needed = ['./', 'index.html', 'welcome.html', 'vendor/LICENSE-inter.txt', 'vendor/LICENSE-opensheetmusicdisplay.txt', 'manifest.webmanifest', 'vendor/opensheetmusicdisplay.min.js',
                   ...walk('css'), ...walk('js'), ...pieces, ...walk('icons'), ...walk('art'), ...walk('samples')];
 
   assert.deepEqual([...listed].sort(), needed.sort());

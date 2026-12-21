@@ -27,6 +27,15 @@ export function showResults(panel, result, practise, retry) {
         : 'Notes shows the share of checked attempts played correctly. Timing is free.',
     }),
   );
+  if (result.lessonPassed)
+    panel.append(el('strong', { textContent: 'Lesson complete · Return to Courses for the next step.' }));
+  if (result.timing) {
+    const { early, late, silent } = result.timing;
+    panel.append(
+      el('p', { textContent: early + ' early · ' + late + ' late · ' + silent + ' without an attack' }),
+    );
+  }
+  if (result.longest) panel.append(el('p', { textContent: 'Best run · ' + result.longest + ' correct in a row' }));
   if (delta !== null)
     panel.append(
       el('p', {

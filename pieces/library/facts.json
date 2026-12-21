@@ -394,6 +394,31 @@
     "bars": 8,
     "skill": "Two hands"
   },
+  "library/pop/after-the-rain.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/pop/city-lights.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
+  "library/pop/deck-the-halls-acoustic-pop.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/pop/jingle-bells-backbeat.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 16,
+    "skill": "Two hands"
+  },
+  "library/pop/paper-satellites.musicxml": {
+    "signature": "No sharps or flats",
+    "bars": 8,
+    "skill": "Two hands"
+  },
   "library/repertoire/a-flat-major-arpeggio.musicxml": {
     "signature": "4 flats",
     "bars": 4,

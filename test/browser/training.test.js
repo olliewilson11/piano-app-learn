@@ -30,6 +30,7 @@ test('a MIDI lesson records mistakes and lets the player return to the problem b
     assert.equal(await page.evaluate(() => keyboard.onmidimessage), null);
     await click(page, 'Progress');
     await page.getByText(/67% notes/).waitFor();
+    await click(page, 'Home');
     await click(page, 'Practice');
     await click(page, 'Practise bar');
     await page.getByText('Loop: 0 of 3').waitFor();
@@ -73,6 +74,7 @@ test('echo demonstrates one bar, memory conceals the music and stopped runs are 
 test('advanced filters keep the arrangement and reset together', async () => {
   await withPage(async (page, url, errors) => {
     await page.goto(url + '/?test');
+    await click(page, 'Library');
     await click(page, 'More filters');
     await page.getByLabel('Technique', { exact: true }).selectOption('Melody only');
     await page.getByLabel('Length', { exact: true }).selectOption('9–16 bars');

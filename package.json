@@ -6,7 +6,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"test/unit/*.test.js\"",
-    "test:browser": "node --test --test-concurrency=1 \"test/browser/*.test.js\""
+    "test:browser": "node --test --test-concurrency=1 \"test/browser/*.test.js\"",
+    "rights": "node tools/release.mjs --register",
+    "build": "node tools/release.mjs --build",
+    "build:public": "node tools/release.mjs --public --build"
   },
   "devDependencies": {
     "opensheetmusicdisplay": "3.0.0",

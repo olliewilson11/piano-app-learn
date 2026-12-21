@@ -115,7 +115,7 @@ test('with no connection the shelves of the library still show, a piece opened b
 
     await page.getByRole('button', { name: 'Library', exact:true }).click();
     await page.locator('.shelf-piece').nth(30).waitFor({ timeout: 10000 });
-    assert.equal(await page.locator('.shelf-piece').count(),154);
+    assert.equal(await page.locator('.shelf-piece').count(),159);
     await page.getByRole('button', { name: 'Silent Night: With bass' }).click();      // never opened
     await page.getByText('This piece needs a connection the first time it is opened.').waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: 'Silent Night: Tune' }).click();
