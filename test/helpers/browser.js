@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, devices } from 'playwright-core';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -34,17 +34,19 @@ function serve(prefix) {
  * Run fn(page, baseUrl, errors, { stopServer }) against the app served from the repository root.
  * errors collects uncaught page errors. stopServer() takes the site away, as if the connection dropped.
  * fakeMicWav: path of a WAV file that Chrome plays as the microphone.
+ * mobile: use iPhone touch and viewport settings with the browser autoplay policy enabled.
  * prefix: serve the app under this path, such as '/piano', the way GitHub Pages serves a project site.
  */
-export async function withPage(fn, { fakeMicWav = null, prefix = '' } = {}) {
+export async function withPage(fn, { fakeMicWav = null, prefix = '', mobile = false } = {}) {
   const server = await serve(prefix);
   const baseUrl = `http://127.0.0.1:${server.address().port}${prefix}`;
-  const args = ['--no-sandbox', '--autoplay-policy=no-user-gesture-required',
+  const args = ['--no-sandbox',
                 '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
+  if (!mobile) args.push('--autoplay-policy=no-user-gesture-required');
   if (fakeMicWav) args.push(`--use-file-for-fake-audio-capture=${fakeMicWav}`);
   const browser = await chromium.launch({ ...(fs.existsSync('/usr/bin/chromium') ? { executablePath: '/usr/bin/chromium' } : { channel: 'chrome' }), headless: true, args });
   try {
-    const context = await browser.newContext({ viewport: { width: 844, height: 390 } });
+    const context = await browser.newContext(mobile ? devices['iPhone 13'] : { viewport: { width: 844, height: 390 } });
     await context.grantPermissions(['microphone'], { origin: new URL(baseUrl).origin });
     const page = await context.newPage();
     const errors = [];

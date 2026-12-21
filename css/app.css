@@ -1852,6 +1852,16 @@ nav button[aria-pressed='true']:after {
   color: var(--ink);
   padding: 24px;
 }
+.audio-prompt {
+  width: min(92%, 360px);
+}
+.audio-prompt .primary {
+  min-height: 44px;
+  margin: 12px 10px 0 0;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 600;
+}
 .study-panel::backdrop {
   background: #10173877;
 }

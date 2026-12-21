@@ -862,7 +862,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
       stopPlayback();
       return;
     }
-    primePlayback();
+    primePlayback({ song: !single });
     // The bar as it stands this time through: in a repeat, the music carries on from there in the order of playing.
     const from = session.current ? session.barSteps[0].index : 0;
     const toPlay = single
@@ -892,27 +892,33 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
             ? 'Playing the piece'
             : 'Playing from this bar',
     );
-    await playSteps(toPlay, {
-      hand: session.hand,
-      bpm: Number(tempo.value),
-      tuning: coach.options.tuning,
-      onStep: (step) => {
-        view.showStep(step.index);
-        showCue(
-          step.notes
-            .filter((n) => session.hand === 'both' || n.staff === (session.hand === 'right' ? 0 : 1))
-            .map((n) => n.midi),
-          step.bar,
-        );
-      },
-    });
+    let failed = false;
+    try {
+      await playSteps(toPlay, {
+        song: !single,
+        hand: session.hand,
+        bpm: Number(tempo.value),
+        tuning: coach.options.tuning,
+        onStep: (step) => {
+          view.showStep(step.index);
+          showCue(
+            step.notes
+              .filter((n) => session.hand === 'both' || n.staff === (session.hand === 'right' ? 0 : 1))
+              .map((n) => n.midi),
+            step.bar,
+          );
+        },
+      });
+    } catch {
+      failed = true;
+    }
     tempo.disabled = settings.disabled = hint.disabled = stopLoop.disabled = false;
     handButtons.forEach((b) => (b.disabled = false));
     micButton.hidden = wasListening || !!midi;
     playing = false;
     listen.textContent = 'Listen';
     if (closed) return;
-    say(session.current ? '' : NOTHING);
+    say(failed ? 'Could not play audio. Tap Listen to retry.' : session.current ? '' : NOTHING);
     refresh(); // the marker goes back to the note the player is on
     if (wasListening) await startMic();
   }

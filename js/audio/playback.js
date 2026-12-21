@@ -1,5 +1,7 @@
 // Plays steps back through the speaker, so a bar or the whole piece can be heard before it is played.
 
+import { playMedia, prefersMedia, primeMedia } from './media.js';
+
 const STAFF = { right: 0, left: 1 };
 const HARMONICS = [1, 0.4, 0.2, 0.1]; // each note is four harmonics: a plain, clear tone
 const DECAY_S = 1.2; // a note dies away over this long
@@ -31,13 +33,18 @@ export function loadPiano() {
   return loading;
 }
 
+let mediaJob;
 let generation = 0;
 let current = null; // what is playing now: { master, voices, timers, settle }
 
+function pianoWave(ctx) {
+  return ctx.createPeriodicWave(new Float32Array(HARMONICS.length + 1), Float32Array.of(0, ...HARMONICS));
+}
+
 function audio() {
-  if (!context) {
+  if (!context || context.state === 'closed') {
     context = new AudioContext();
-    wave = context.createPeriodicWave(new Float32Array(HARMONICS.length + 1), Float32Array.of(0, ...HARMONICS));
+    wave = pianoWave(context);
   }
   return context;
 }
@@ -46,7 +53,14 @@ function audio() {
  * Make playback ready. Call it at the start of a tap handler: a phone only lets sound start
  * from inside a tap, and playSteps may be reached after a wait.
  */
-export function primePlayback() {
+export function primePlayback({ song = false } = {}) {
+  try {
+    const session = navigator.audioSession;
+    if (session && session.type !== 'play-and-record') session.type = 'playback';
+  } catch {
+    // Older Safari versions don't allow the page to select a session type.
+  }
+  if (song && prefersMedia()) primeMedia();
   const ctx = audio();
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
 }
@@ -76,17 +90,73 @@ function finish(fade) {
 /** End playback early. The promise from playSteps settles at once. */
 export function stopPlayback() {
   generation++;
+  mediaJob?.abort();
   finish(STOP_FADE_S);
+}
+
+function output(ctx, end) {
+  const master = ctx.createGain();
+  master.gain.value = MASTER_LEVEL;
+  master.connect(ctx.destination);
+  if (end != null) {
+    master.gain.setValueAtTime(MASTER_LEVEL, Math.max(0, end - END_FADE_S));
+    master.gain.linearRampToValueAtTime(0, end);
+  }
+  return master;
+}
+
+function sound(ctx, master, wave, voices, midi, when, duration, tuning) {
+  const closest = [...samples.keys()].reduce(
+    (a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a),
+    -Infinity,
+  );
+  if (Math.abs(closest - midi) <= 15) {
+    const voice = ctx.createBufferSource();
+    voice.buffer = samples.get(closest);
+    voice.playbackRate.value = (tuning / 440) * 2 ** ((midi - closest) / 12);
+    const envelope = ctx.createGain();
+    const release = when + Math.max(0.09, duration * 0.93);
+    envelope.gain.setValueAtTime(0.85, when);
+    envelope.gain.setTargetAtTime(0, release, 0.065);
+    voice.connect(envelope).connect(master);
+    voice.onended = () => {
+      voices?.delete(voice);
+      envelope.disconnect();
+    };
+    voice.start(when);
+    voice.stop(release + 0.4);
+    voices?.add(voice);
+    return;
+  }
+  const voice = ctx.createOscillator();
+  voice.setPeriodicWave(wave);
+  voice.frequency.value = tuning * 2 ** ((midi - 69) / 12);
+  const envelope = ctx.createGain();
+  envelope.gain.setValueAtTime(0, when);
+  envelope.gain.linearRampToValueAtTime(NOTE_LEVEL, when + 0.005);
+  envelope.gain.exponentialRampToValueAtTime(NOTE_LEVEL / 1000, when + DECAY_S);
+  voice.connect(envelope).connect(master);
+  voice.onended = () => {
+    voices?.delete(voice);
+    envelope.disconnect();
+  };
+  voice.start(when);
+  voice.stop(when + DECAY_S + 0.02);
+  voices?.add(voice);
 }
 
 /**
  * Play steps at `bpm` quarter notes a minute, in the order of playing: timed from each step's at,
  * or from its t when it has no at (both in whole notes).
+ * song: use media playback on iOS for Preview and Listen, leaving interactive keys on Web Audio.
  * hand: 'right' | 'left' | 'both'. onStep(step) is called as each step sounds, so a marker can follow the music.
  * The last note rings for its written duration (one beat if unknown) and is faded out, so nothing is sounding when the promise resolves
  * and the microphone can be opened again.
  */
-export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, onStep = null } = {}) {
+export async function playSteps(
+  steps,
+  { hand = 'both', bpm = 72, tuning = 440, onStep = null, song = false } = {},
+) {
   stopPlayback();
   const request = generation;
   const mine = (note) => hand === 'both' || note.staff === STAFF[hand];
@@ -99,25 +169,67 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
     .filter((moment) => moment.midis.length > 0);
   if (moments.length === 0) return;
 
-  const ctx = audio();
-  if (ctx.state !== 'running') {
-    await Promise.race([ctx.resume(), new Promise((resolve) => setTimeout(resolve, 500))]);
-    if (request !== generation || ctx.state !== 'running') return; // the phone will not play sound just now
-  }
   const beat = 60 / bpm;
+  const first = moments[0].time;
+  let duration = 0;
+  for (const moment of moments) {
+    moment.offset = (moment.time - first) * 4 * beat;
+    const notes = moment.step.notes.filter(mine);
+    moment.lengths = moment.midis.map((midi) =>
+      Math.max(...notes.filter((n) => n.midi === midi).map((n) => (n.duration ?? 0.25) * 4 * beat)),
+    );
+    for (const n of notes) {
+      const length = n.duration ? n.duration * 4 * beat : Math.min(1, Math.max(0.3, beat));
+      duration = Math.max(duration, moment.offset + length);
+    }
+  }
+
+  const ctx = audio();
+  const useMedia = song && prefersMedia();
+  if (!useMedia && ctx.state !== 'running') {
+    await Promise.race([ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
+    if (request !== generation) return;
+  }
+  if (song && (useMedia || ctx.state !== 'running')) {
+    const job = new AbortController();
+    mediaJob = job;
+    let shown = 0;
+    try {
+      await playMedia({
+        signal: job.signal,
+        duration,
+        update(time) {
+          while (shown < moments.length && moments[shown].offset <= time) {
+            const moment = moments[shown++];
+            onStep?.(moment.step);
+          }
+        },
+        render(offline, offset, length) {
+          const master = output(offline, offset + length >= duration ? length : null);
+          const timbre = pianoWave(offline);
+          for (const moment of moments) {
+            const when = moment.offset - offset;
+            if (when < 0 || when >= length) continue;
+            moment.midis.forEach((midi, i) =>
+              sound(offline, master, timbre, null, midi, when, moment.lengths[i], tuning),
+            );
+          }
+        },
+      });
+      return;
+    } catch (error) {
+      if (request !== generation) return;
+      if (shown || ctx.state !== 'running') throw error;
+      // Unsupported media format or offline rendering: use the live piano.
+    } finally {
+      if (job === mediaJob) mediaJob = null;
+    }
+  }
+  if (ctx.state !== 'running') return;
   const start = ctx.currentTime + LEAD_S;
-  const whenOf = (moment) => start + (moment.time - moments[0].time) * 4 * beat;
-  const master = ctx.createGain();
-  master.gain.value = MASTER_LEVEL;
-  master.connect(ctx.destination);
-  const end = moments.reduce((latest, moment) => {
-    const lengths = moment.step.notes
-      .filter(mine)
-      .map((n) => (n.duration ? n.duration * 4 * beat : Math.min(1, Math.max(0.3, beat))));
-    return Math.max(latest, whenOf(moment) + Math.max(...lengths));
-  }, start);
-  master.gain.setValueAtTime(MASTER_LEVEL, end - END_FADE_S);
-  master.gain.linearRampToValueAtTime(0, end);
+  const whenOf = (moment) => start + moment.offset;
+  const end = start + duration;
+  const master = output(ctx, end);
 
   return new Promise((resolve) => {
     const playing = { master, voices: new Set(), timers: new Set(), settle: resolve };
@@ -130,45 +242,6 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
         Math.max(0, seconds) * 1000,
       );
       playing.timers.add(timer);
-    };
-    const sound = (midi, when, duration) => {
-      const closest = [...samples.keys()].reduce(
-        (a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a),
-        -Infinity,
-      );
-      if (Math.abs(closest - midi) <= 15) {
-        const voice = ctx.createBufferSource();
-        voice.buffer = samples.get(closest);
-        voice.playbackRate.value = (tuning / 440) * 2 ** ((midi - closest) / 12);
-        const envelope = ctx.createGain();
-        const release = when + Math.max(0.09, duration * 4 * beat * 0.93);
-        envelope.gain.setValueAtTime(0.85, when);
-        envelope.gain.setTargetAtTime(0, release, 0.065);
-        voice.connect(envelope).connect(master);
-        voice.onended = () => {
-          playing.voices.delete(voice);
-          envelope.disconnect();
-        };
-        voice.start(when);
-        voice.stop(release + 0.4);
-        playing.voices.add(voice);
-        return;
-      }
-      const voice = ctx.createOscillator();
-      voice.setPeriodicWave(wave);
-      voice.frequency.value = tuning * 2 ** ((midi - 69) / 12);
-      const envelope = ctx.createGain();
-      envelope.gain.setValueAtTime(0, when);
-      envelope.gain.linearRampToValueAtTime(NOTE_LEVEL, when + 0.005);
-      envelope.gain.exponentialRampToValueAtTime(NOTE_LEVEL / 1000, when + DECAY_S);
-      voice.connect(envelope).connect(master);
-      voice.onended = () => {
-        playing.voices.delete(voice);
-        envelope.disconnect();
-      };
-      voice.start(when);
-      voice.stop(when + DECAY_S + 0.02);
-      playing.voices.add(voice);
     };
     // Timers can arrive out of order when the tab stalls. Advance through
     // any missed markers before showing a later one, never jumping back.
@@ -184,12 +257,9 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
         const moment = moments[next],
           when = whenOf(moment);
         if (when >= now - LATE_S)
-          for (const midi of moment.midis) {
-            const lengths = moment.step.notes
-              .filter((n) => mine(n) && n.midi === midi)
-              .map((n) => n.duration ?? 0.25);
-            sound(midi, Math.max(when, now), Math.max(...lengths));
-          }
+          moment.midis.forEach((midi, i) =>
+            sound(ctx, master, wave, playing.voices, midi, Math.max(when, now), moment.lengths[i], tuning),
+          );
         if (onStep) {
           const position = next;
           later(when - now, () => showThrough(position));

@@ -79,7 +79,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
         'Listen',
         'headphones',
         () => {
-          primePlayback();
+          primePlayback({ song: true });
           loadPiano();
           open(STARTER, STARTER, true);
         },

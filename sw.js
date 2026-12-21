@@ -19,6 +19,7 @@ const FILES = [
   'icons/icon-512.png',
   'js/app.js',
   'js/audio/playback.js',
+  'js/audio/media.js',
   'js/listen/check.js',
   'js/listen/fft.js',
   'js/listen/mic-worklet.js',
