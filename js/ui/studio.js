@@ -2,7 +2,7 @@ import { el } from './dom.js';
 import { drawKeys } from './coach.js';
 import { noteName, noteNames } from './note-names.js';
 import { chordName } from './hints.js';
-import { loadPiano, playKey, playSteps, stopPlayback, primePlayback } from '../audio/playback.js';
+import { loadPiano, playKey, tapPiano, playSteps, stopPlayback, primePlayback } from '../audio/playback.js';
 
 const button = (textContent, onclick) => el('button', { className: 'bar-button', textContent, onclick });
 const label = (tag, textContent) => el(tag, { textContent });
@@ -32,17 +32,18 @@ export function pianoKeyboard() {
     voices.delete(n);
     update();
   }
-  function down(n, v) {
+  function down(n, v, key) {
     if (voices.has(n)) {
       up(n);
       if (latch) return;
     }
-    voices.set(n, playKey(n, v));
+    voices.set(n, playKey(n, v, { key }));
     update();
   }
   function reset() {
     for (const stop of voices.values()) stop();
     voices.clear();
+    stopPlayback();
     update();
   }
   function draw() {
@@ -52,7 +53,7 @@ export function pianoKeyboard() {
       key.onpointerdown = (e) => {
         if (e.button !== 0) return;
         key.setPointerCapture(e.pointerId);
-        down(n);
+        down(n, undefined, key);
       };
       key.onlostpointercapture = () => {
         if (!latch) up(n);
@@ -108,6 +109,7 @@ export function pianoKeyboard() {
   }
   const connect = button('Connect MIDI', async () => {
     if (access) return detach();
+    primePlayback();
     connect.disabled = true;
     try {
       const midi = await navigator.requestMIDIAccess({ sysex: false });
@@ -225,12 +227,15 @@ export function theory(topic) {
         playSteps(
           (ear ? [60, ...answer] : answer).map((midi, j) => ({ t: j / 4, notes: [{ midi, duration: 0.2 }] })),
           { bpm: 100 },
-        );
+        ).catch(() => {
+          message.textContent = 'Audio could not start. Tap ' + listen.textContent + ' to retry.';
+        });
       });
       drawKeys(keys, [48, 72], false, new Set(), (n) => {
-        if (pos === answer.length) return;
         stopPlayback();
-        setTimeout(playKey(n), 550);
+        tapPiano(n);
+        // Keep the keyboard playable after a correct answer, without scoring twice.
+        if (pos === answer.length) return;
         if (n !== answer[pos]) {
           clean = false;
           message.textContent = noteName(n) + ' · Try a ' + (n < answer[pos] ? 'higher' : 'lower') + ' key.';

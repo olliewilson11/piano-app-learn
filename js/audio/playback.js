@@ -1,6 +1,6 @@
 // Plays steps back through the speaker, so a bar or the whole piece can be heard before it is played.
 
-import { playMedia, prefersMedia, primeMedia } from './media.js';
+import { playMedia, playMediaKey, mediaTick, stopMediaVoices, prefersMedia, primeMedia } from './media.js';
 
 const STAFF = { right: 0, left: 1 };
 const HARMONICS = [1, 0.4, 0.2, 0.1]; // each note is four harmonics: a plain, clear tone
@@ -33,6 +33,7 @@ export function loadPiano() {
   return loading;
 }
 
+const liveKeys = new Set();
 let mediaJob;
 let generation = 0;
 let current = null; // what is playing now: { master, voices, timers, settle }
@@ -49,20 +50,34 @@ function audio() {
   return context;
 }
 
+// The speaker route belongs to the engine. Callers only choose what to play.
+function usesMedia(ctx) {
+  return prefersMedia() || ctx.state !== 'running';
+}
+
+function resume(ctx) {
+  return Promise.race([ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
+}
+
 /**
  * Make playback ready. Call it at the start of a tap handler: a phone only lets sound start
  * from inside a tap, and playSteps may be reached after a wait.
  */
-export function primePlayback({ song = false } = {}) {
+export function primePlayback() {
+  prepareOutput();
+  if (prefersMedia()) primeMedia();
+}
+
+function prepareOutput() {
   try {
     const session = navigator.audioSession;
     if (session && session.type !== 'play-and-record') session.type = 'playback';
   } catch {
     // Older Safari versions don't allow the page to select a session type.
   }
-  if (song && prefersMedia()) primeMedia();
   const ctx = audio();
-  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (!prefersMedia() && ctx.state !== 'running') ctx.resume().catch(() => {});
+  return ctx;
 }
 
 /** Bring whatever is playing to silence over `fade` seconds and settle its promise now. */
@@ -91,6 +106,8 @@ function finish(fade) {
 export function stopPlayback() {
   generation++;
   mediaJob?.abort();
+  stopMediaVoices();
+  for (const release of liveKeys) release();
   finish(STOP_FADE_S);
 }
 
@@ -148,15 +165,12 @@ function sound(ctx, master, wave, voices, midi, when, duration, tuning) {
 /**
  * Play steps at `bpm` quarter notes a minute, in the order of playing: timed from each step's at,
  * or from its t when it has no at (both in whole notes).
- * song: use media playback on iOS for Preview and Listen, leaving interactive keys on Web Audio.
+ * All callers use the same speaker route, including single notes and Theory examples.
  * hand: 'right' | 'left' | 'both'. onStep(step) is called as each step sounds, so a marker can follow the music.
  * The last note rings for its written duration (one beat if unknown) and is faded out, so nothing is sounding when the promise resolves
  * and the microphone can be opened again.
  */
-export async function playSteps(
-  steps,
-  { hand = 'both', bpm = 72, tuning = 440, onStep = null, song = false } = {},
-) {
+export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, onStep = null } = {}) {
   stopPlayback();
   const request = generation;
   const mine = (note) => hand === 'both' || note.staff === STAFF[hand];
@@ -185,12 +199,11 @@ export async function playSteps(
   }
 
   const ctx = audio();
-  const useMedia = song && prefersMedia();
-  if (!useMedia && ctx.state !== 'running') {
-    await Promise.race([ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
+  if (!prefersMedia() && ctx.state !== 'running') {
+    await resume(ctx);
     if (request !== generation) return;
   }
-  if (song && (useMedia || ctx.state !== 'running')) {
+  if (usesMedia(ctx)) {
     const job = new AbortController();
     mediaJob = job;
     let shown = 0;
@@ -219,13 +232,17 @@ export async function playSteps(
       return;
     } catch (error) {
       if (request !== generation) return;
-      if (shown || ctx.state !== 'running') throw error;
+      if (shown) throw error;
+      if (ctx.state !== 'running') {
+        await resume(ctx);
+        if (request !== generation) return;
+        if (ctx.state !== 'running') throw error;
+      }
       // Unsupported media format or offline rendering: use the live piano.
     } finally {
       if (job === mediaJob) mediaJob = null;
     }
   }
-  if (ctx.state !== 'running') return;
   const start = ctx.currentTime + LEAD_S;
   const whenOf = (moment) => start + moment.offset;
   const end = start + duration;
@@ -282,6 +299,7 @@ export async function playSteps(
 
 export function tick() {
   const ctx = audio();
+  if (usesMedia(ctx)) return mediaTick();
   const tone = ctx.createOscillator(),
     gain = ctx.createGain();
   const t = ctx.currentTime;
@@ -294,29 +312,53 @@ export function tick() {
 }
 
 // Independent voices for the free keyboard. Releasing one key leaves the others sounding.
-export function playKey(midi, velocity = 95) {
-  primePlayback();
-  const ctx = audio(),
+export function playKey(midi, velocity = 95, { tuning = 440, key, duration } = {}) {
+  const ctx = prepareOutput(),
     start = ctx.currentTime;
   const nearest = [...samples.keys()].sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi))[0];
   const sampled = Math.abs(nearest - midi) <= 15;
+  const rate = (tuning / 440) * 2 ** ((midi - nearest) / 12);
+  const frequency = tuning * 2 ** ((midi - 69) / 12);
+  if (usesMedia(ctx)) {
+    return playMediaKey({
+      buffer: sampled ? samples.get(nearest) : null,
+      rate,
+      frequency,
+      velocity: velocity / 127,
+      key,
+      duration,
+    });
+  }
   const voice = sampled ? ctx.createBufferSource() : ctx.createOscillator();
   if (sampled) {
     voice.buffer = samples.get(nearest);
-    voice.playbackRate.value = 2 ** ((midi - nearest) / 12);
+    voice.playbackRate.value = rate;
   } else {
     voice.setPeriodicWave(wave);
-    voice.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    voice.frequency.value = frequency;
   }
   const env = ctx.createGain();
   env.gain.setValueAtTime(((sampled ? 0.45 : 0.13) * velocity) / 127, start);
   if (!sampled) env.gain.setTargetAtTime(0, start + 0.01, 0.4);
   voice.connect(env).connect(ctx.destination);
-  voice.onended = () => env.disconnect();
-  voice.start(start);
-  voice.stop(start + 12);
-  return () => {
-    env.gain.setTargetAtTime(0, ctx.currentTime, 0.045);
-    voice.stop(ctx.currentTime + 0.28);
+  const release = (at = ctx.currentTime) => {
+    if (!liveKeys.delete(release)) return;
+    env.gain.cancelScheduledValues(at);
+    env.gain.setTargetAtTime(0, at, 0.045);
+    voice.stop(at + 0.28);
   };
+  liveKeys.add(release);
+  voice.onended = () => {
+    liveKeys.delete(release);
+    env.disconnect();
+  };
+  voice.start(start);
+  if (duration) env.gain.setTargetAtTime(0, start + duration, 0.045);
+  voice.stop(start + (duration ? duration + 0.28 : 12));
+  return release;
+}
+
+// A tap has no sustained key-up event. Keep the attack audible even on a fast tap.
+export function tapPiano(midi, tuning = 440) {
+  playKey(midi, 95, { tuning, duration: 0.5 });
 }

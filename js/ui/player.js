@@ -5,7 +5,6 @@ import { chordName, fingers } from './hints.js';
 // The player screen: the music, the microphone and the practice session, wired together.
 import { historyLog, record, weakBars } from '../store/history.js';
 import { timeline, nearest, strike, assess, percent } from '../practice/performance.js';
-import { tick } from '../audio/playback.js';
 import { showResults } from './results.js';
 import { el } from './dom.js';
 import { noteNames } from './note-names.js';
@@ -14,7 +13,7 @@ import { Session } from '../practice/session.js';
 import { StepListener } from '../listen/stream.js';
 import { openMic } from '../listen/mic.js';
 import { makeCoach, correction, drawKeys } from './coach.js';
-import { loadPiano, playSteps, stopPlayback, primePlayback } from '../audio/playback.js';
+import { loadPiano, tapPiano, tick, playSteps, stopPlayback, primePlayback } from '../audio/playback.js';
 import { getProgress, saveProgress } from '../store/db.js';
 
 const CALIBRATE_S = 1.0;
@@ -563,7 +562,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
       beat = 60000 / bpm;
     const events = timeline(steps.filter(inLesson), session.hand, bpm, !!mic);
     if (!events.length) return;
-    primePlayback();
+    if (!mic) primePlayback();
     pressed.clear();
     view.clearAll();
     view.showLoop(null);
@@ -655,6 +654,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
   function endRun(completed) {
     if (!run) return;
     const { events, frame, extras } = run;
+    stopPlayback();
     cancelAnimationFrame(frame);
     keys.classList.remove('with-roll');
     run = null;
@@ -721,8 +721,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
 
   function tapKey(note) {
     if (mic || midi || playing || opening || !session.current) return;
-    primePlayback();
-    playSteps([{ t: 0, notes: [{ midi: note, duration: 0.12 }] }], { tuning: coach.options.tuning });
+    tapPiano(note, coach.options.tuning);
     noteInput([note], performance.now());
   }
 
@@ -934,7 +933,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
       stopPlayback();
       return;
     }
-    primePlayback({ song: !single });
+    primePlayback();
     // The bar as it stands this time through: in a repeat, the music carries on from there in the order of playing.
     const from = session.current ? session.barSteps[0].index : 0;
     const toPlay = single
@@ -969,7 +968,6 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
     let failed = false;
     try {
       await playSteps(toPlay, {
-        song: !single,
         hand: session.hand,
         bpm: Number(tempo.value),
         tuning: coach.options.tuning,
@@ -1050,7 +1048,13 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
     if (!playing && !run) view.showStep(session.current ? session.current.index : null);
   };
 
-  const resizeObserver = new ResizeObserver(onResize);
+  // Switching between playback and the keyboard changes the score's height.
+  // Refit in the next frame, outside Safari's resize notification loop.
+  let pendingFit;
+  const resizeObserver = new ResizeObserver(() => {
+    cancelAnimationFrame(pendingFit);
+    pendingFit = requestAnimationFrame(onResize);
+  });
   resizeObserver.observe(scoreBox);
   back.addEventListener('click', onBack);
   for (const button of handButtons) button.addEventListener('click', () => chooseHand(button.dataset.hand));
@@ -1122,6 +1126,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
       wakeLock?.release().catch(() => {});
       document.removeEventListener('visibilitychange', onVisible);
       resizeObserver.disconnect();
+      cancelAnimationFrame(pendingFit);
       window.removeEventListener('resize', onResize);
       if (testing) delete window.__test;
     },

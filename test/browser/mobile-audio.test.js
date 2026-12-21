@@ -17,6 +17,7 @@ async function openOnPhone(page, baseUrl) {
         return new Promise(() => {});
       }
     };
+    window.clips = [];
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
       window.audio = this;
@@ -24,7 +25,18 @@ async function openOnPhone(page, baseUrl) {
         window.blockNext = false;
         return Promise.reject(new DOMException('Tap required', 'NotAllowedError'));
       }
-      return play.call(this);
+      const url = this.src;
+      const playing = play.call(this);
+      playing
+        .then(async () => {
+          if (url !== this.src) return;
+          const bytes = await (await fetch(url)).arrayBuffer();
+          const data = new Int16Array(bytes, 44);
+          // Exclude the silent clip used to unlock Safari and record actual starts.
+          if (data.some((n) => Math.abs(n) > 100)) clips.push({ audio: this, data, seconds: data.length / 24000 });
+        })
+        .catch(() => {});
+      return playing;
     };
   });
   await page.goto(baseUrl + '/?test');
@@ -97,10 +109,10 @@ test('the score follows the media clock across a long piece and returns to rest 
       await openOnPhone(page, baseUrl);
       await page.evaluate(async () => {
         const { primePlayback, playSteps } = await import('/js/audio/playback.js');
-        primePlayback({ song: true });
+        primePlayback();
         const steps = [0, 89, 90, 90.5].map((t) => ({ t: t / 4, notes: [{ midi: 60, duration: 0.25 }] }));
         window.markers = [];
-        playSteps(steps, { song: true, bpm: 60, onStep: (step) => markers.push(step.t * 4) }).then(() => {
+        playSteps(steps, { bpm: 60, onStep: (step) => markers.push(step.t * 4) }).then(() => {
           window.finished = true;
         });
       });
@@ -112,6 +124,110 @@ test('the score follows the media clock across a long piece and returns to rest 
       await page.waitForFunction(() => window.finished);
       assert.deepEqual(await page.evaluate(() => markers), [0, 89, 90, 90.5]);
       assert.equal(await page.evaluate(() => audio.paused && !audio.src), true);
+      assert.deepEqual(errors, []);
+    },
+    { mobile: true },
+  );
+});
+
+async function hear(page, name) {
+  const before = await page.evaluate(() => clips.length);
+  await tap(page, name);
+  await page.waitForFunction((n) => clips.length > n, before);
+  return page.evaluate(() => clips.at(-1).seconds);
+}
+
+test('Theory plays every key, including after a correct answer, and plays answers, chords and intervals', async () => {
+  await withPage(
+    async (page, url, errors) => {
+      await page.route('**/samples/*.mp3', (route) => route.abort());
+      await openOnPhone(page, url);
+      await tap(page, 'Home');
+      await tap(page, 'Theory');
+      await hear(page, 'C4');
+      await tap(page, 'Next question');
+      await hear(page, 'E4');
+      await hear(page, 'F4');
+      await page.getByText('Correct · E4', { exact: true }).waitFor();
+      await hear(page, 'Hear answer');
+      // The fallback tone and the answer must both be E4, even with no samples.
+      const pitches = await page.evaluate(() =>
+        clips.map(({ data }) => {
+          let crossings = 0;
+          for (let i = 1; i < 4800; i++) if (data[i - 1] <= 0 && data[i] > 0) crossings++;
+          return crossings * 5;
+        }),
+      );
+      assert.deepEqual(
+        pitches.map((f) => Math.round(69 + 12 * Math.log2(f / 440))),
+        [60, 64, 65, 64],
+      );
+      await tap(page, 'Next question');
+      await page.getByText('Question 3 of 7 · 2 correct first try').waitFor();
+      const topic = page.getByLabel('Theory topic');
+      await topic.selectOption('Chords');
+      assert.ok((await hear(page, 'Hear answer')) > 1.6);
+      await topic.selectOption('Intervals');
+      await hear(page, 'Hear answer');
+      await topic.selectOption('Ear training');
+      assert.ok((await hear(page, 'Hear interval')) > 1);
+      await hear(page, 'D4');
+      await tap(page, 'Home');
+      assert.equal(await page.evaluate(() => clips.every((c) => c.audio.paused)), true);
+      assert.deepEqual(errors, []);
+    },
+    { mobile: true },
+  );
+});
+
+test('touch keyboard can hold a chord, release one key, and recover from a blocked tap', async () => {
+  await withPage(
+    async (page, url, errors) => {
+      await openOnPhone(page, url);
+      await tap(page, 'Keyboard');
+      await hear(page, 'C4');
+      await page.waitForFunction(() => clips[0].audio.paused);
+      await tap(page, 'Hold notes');
+      await page.evaluate(() => {
+        window.blockNext = true;
+      });
+      await hear(page, 'C4');
+      await hear(page, 'E4');
+      await hear(page, 'G4');
+      await page.getByRole('heading', { name: 'C major' }).waitFor();
+      assert.equal(await page.evaluate(() => clips.filter((c) => !c.audio.paused).length), 3);
+      await tap(page, 'E4');
+      await page.waitForFunction(() => clips[2].audio.paused);
+      assert.equal(await page.evaluate(() => clips.filter((c) => !c.audio.paused).length), 2);
+      await tap(page, 'Release all');
+      assert.equal(await page.evaluate(() => clips.every((c) => c.audio.paused)), true);
+      assert.deepEqual(errors, []);
+    },
+    { mobile: true },
+  );
+});
+
+test('practice keyboard, Hear note, Echo and timed metronome play through the phone speaker route', async () => {
+  await withPage(
+    async (page, url, errors) => {
+      await openOnPhone(page, url);
+      await tap(page, 'Start practice');
+      await tap(page, 'Coach');
+      await page.getByText('Practice keyboard').click();
+      await tap(page, 'Done');
+      await hear(page, 'C3');
+      await hear(page, 'E4');
+      await hear(page, 'Hear note');
+      await page.getByRole('button', { name: 'Listen', exact: true }).waitFor();
+      const mode = page.getByLabel('Practice mode');
+      const before = await page.evaluate(() => clips.length);
+      await mode.selectOption('Echo');
+      await page.waitForFunction((n) => clips.length > n, before);
+      await tap(page, 'Stop');
+      await mode.selectOption('Follow along');
+      assert.ok((await hear(page, 'Start run')) < 0.1);
+      await page.waitForFunction(() => clips.filter((c) => c.seconds < 0.1).length >= 2);
+      await tap(page, 'End run');
       assert.deepEqual(errors, []);
     },
     { mobile: true },

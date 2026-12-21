@@ -137,7 +137,7 @@ export function songTools(host, open) {
     b.textContent = 'Stop';
     b.setAttribute('aria-pressed', 'true');
     try {
-      primePlayback({ song: true });
+      primePlayback();
       const [score] = await Promise.all([
         readScore(p, v, true),
         Promise.race([loadPiano(), new Promise((resolve) => setTimeout(resolve, 600))]),
@@ -148,7 +148,7 @@ export function songTools(host, open) {
       const clip = score.steps
         .filter((s) => ((s.at - first) * 240) / bpm < 16)
         .map((s) => ({ ...s, notes: s.notes.map((n) => ({ ...n, duration: Math.min(0.5, n.duration) })) }));
-      await playSteps(clip, { bpm, song: true });
+      await playSteps(clip, { bpm });
       if (token === serial) stop();
     } catch {
       if (token === serial) {

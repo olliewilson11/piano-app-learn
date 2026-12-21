@@ -113,3 +113,127 @@ export async function playMedia({ duration, render, update, signal }) {
     }
   }
 }
+
+// Keys can overlap. Give each held note its own output and release it independently.
+// Prepare the PCM synchronously so play() still runs in the original touch gesture.
+const voices = new Set();
+export function playMediaKey({ buffer, rate, frequency, velocity, key, duration }) {
+  const source = buffer?.getChannelData(0);
+  const stride = source ? (rate * buffer.sampleRate) / RATE : 0;
+  const available = source ? Math.floor((source.length - 1) / stride) : RATE * 2;
+  // Only render the short feedback cue on Theory and practice taps.
+  const length = Math.min(available, Math.round((duration || 12) * RATE));
+  const data = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    if (source) {
+      const pos = i * stride,
+        k = Math.floor(pos);
+      data[i] = (source[k] + (source[k + 1] - source[k]) * (pos - k)) * 0.55 * velocity;
+    } else {
+      // The keyboard is immediately usable while the recorded samples load.
+      const t = i / RATE,
+        phase = 2 * Math.PI * frequency * t;
+      data[i] =
+        (Math.sin(phase) + 0.4 * Math.sin(2 * phase) + 0.2 * Math.sin(3 * phase)) *
+        0.17 *
+        velocity *
+        Math.min(t / 0.004, 1) *
+        Math.exp(-4 * t);
+    }
+  }
+  const fade = Math.min(length, Math.round(RATE * 0.05));
+  for (let i = 0; i < fade; i++) data[length - 1 - i] *= i / fade;
+  const url = wav(data);
+  const audio = new Audio(url);
+  let released = false,
+    started = false,
+    timer,
+    retryTimer,
+    dialog;
+  function stop() {
+    if (!voices.delete(stop)) return;
+    clearTimeout(timer);
+    clearTimeout(retryTimer);
+    key?.removeEventListener('click', retry);
+    dialog?.remove();
+    audio.onended = audio.onerror = audio.onplaying = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    URL.revokeObjectURL(url);
+  }
+  function release() {
+    released = true;
+    if (started && voices.has(stop)) timer = setTimeout(stop, Math.max(0, 220 - 1000 * audio.currentTime));
+  }
+  voices.add(stop);
+  audio.onended = audio.onerror = stop;
+  audio.onplaying = () => {
+    started = true;
+    if (released) release();
+  };
+  function prompt(error) {
+    if (!voices.has(stop)) return;
+    if (error.name === 'NotAllowedError') dialog = askToPlay(audio, stop, stop);
+    else stop();
+  }
+  function retry() {
+    clearTimeout(retryTimer);
+    audio.play().catch(prompt);
+  }
+  audio.play().catch((error) => {
+    if (!voices.has(stop)) return;
+    if (!key || error.name !== 'NotAllowedError') return prompt(error);
+    // Safari may require the completed tap. Showing a dialog during pointerdown
+    // can send that tap to Cancel instead of the key.
+    key.addEventListener('click', retry, { once: true });
+    retryTimer = setTimeout(() => {
+      key.removeEventListener('click', retry);
+      prompt(error);
+    }, 800);
+  });
+  return release;
+}
+
+// Reuse one short click throughout a run. It must not cut off the keys or
+// depend on a fresh user gesture on every beat.
+let click,
+  clickDialog,
+  clickCancelled = false;
+export function mediaTick() {
+  if (clickCancelled || clickDialog?.open) return;
+  if (!click) {
+    const data = Float32Array.from(
+      { length: RATE * 0.06 },
+      (_, i) => 0.12 * Math.sin((2 * Math.PI * 1000 * i) / RATE) * Math.exp((-120 * i) / RATE),
+    );
+    click = new Audio(wav(data));
+  }
+  const beat = click;
+  beat.currentTime = 0;
+  beat.play().catch((error) => {
+    if (beat === click && error.name === 'NotAllowedError' && !clickDialog?.open)
+      clickDialog = askToPlay(beat, cancelTick, cancelTick);
+  });
+}
+
+function cancelTick() {
+  clickCancelled = true;
+  stopTick();
+}
+
+function stopTick() {
+  clickDialog?.remove();
+  clickDialog = null;
+  if (click) {
+    click.pause();
+    URL.revokeObjectURL(click.src);
+    click = null;
+  }
+}
+
+export function stopMediaVoices() {
+  clickCancelled = false;
+  for (const stop of voices) stop();
+  stopTick();
+}
