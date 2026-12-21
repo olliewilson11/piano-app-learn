@@ -65,6 +65,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     [
       ['Favourites', 'heart'],
       ['My music', 'folder'],
+      ['Keyboard', 'keyboard'],
     ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
   );
   const brand = el('h1', { className: 'brand' }, [el('span', { className: 'logo' }), 'Piano Practice']);
@@ -470,8 +471,8 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     if (hint.hidden) consent.checked = false;
     heading.textContent = state.page === 'Library' ? 'Song library' : state.page;
     const inLibrary = ['Library', 'My music', 'Favourites'].includes(state.page);
-    for (const b of nav.children)
-      selected(b, b.textContent === (inLibrary ? 'Library' : state.page === 'Progress' ? 'Progress' : 'Home'));
+    const section = inLibrary || state.page === 'Keyboard' ? 'Library' : state.page === 'Progress' ? 'Progress' : 'Home';
+    for (const b of nav.children) selected(b, b.textContent === section);
     for (const b of extra.children) selected(b, b.textContent === state.page);
     overview.hidden = inLibrary;
     overview.nextElementSibling.hidden = !inLibrary;

@@ -1,6 +1,6 @@
 import { yearPath } from './path.js';
 import { editions, versionID } from '../score/arrange.js';
-import { freePlay, theory, theoryLog } from './studio.js';
+import { pianoKeyboard, theory, theoryLog } from './studio.js';
 import { courseList, findLesson } from './courses.js';
 import { insights } from './insights.js';
 import { el } from './dom.js';
@@ -16,7 +16,7 @@ function row(title, subtitle, label, onclick, cover = 2) {
   ]);
 }
 export function dashboard(page, pieces, open, navigate, topic) {
-  if (page === 'Free play') return [freePlay()];
+  if (page === 'Keyboard') return [pianoKeyboard()];
   if (page === 'Theory') return [theory(topic)];
   const index = new Map();
   for (const p of pieces) for (const v of editions(p)) index.set(versionID(p, v), { p, v });
@@ -240,11 +240,11 @@ export function dashboard(page, pieces, open, navigate, topic) {
       { className: 'front-menu' },
       [
         ['Courses', 'Learn a song or follow the daily path', 2],
-        ['Free play', 'Explore notes and chords', 4],
+        ['Free play', 'Pick a song from the library', 4, 'Library'],
         ['Theory', 'Train your ear and test yourself', 1],
         ['Practice', 'Work on your tricky bars', 7],
-      ].map(([name, description, cover]) =>
-        el('button', { onclick: () => navigate(name), attrs: { 'aria-label': name } }, [
+      ].map(([name, description, cover, destination = name]) =>
+        el('button', { onclick: () => navigate(destination), attrs: { 'aria-label': name } }, [
           el('img', { alt: '', src: 'art/' + cover + '.webp' }),
           el('strong', { textContent: name }),
           el('small', { textContent: description }),

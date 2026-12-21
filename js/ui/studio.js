@@ -10,7 +10,7 @@ const status = () => el('p', { attrs: { role: 'status' } });
 const keyboard = () => el('div', { className: 'keyboard' });
 const controls = (...children) => el('div', { className: 'insight-filters' }, children);
 const panel = (...children) => el('section', { className: 'studio' }, children);
-export function freePlay() {
+export function pianoKeyboard() {
   loadPiano();
   const keys = keyboard(),
     display = el('h2', { textContent: 'Play a note', attrs: { 'aria-live': 'polite' } }),
@@ -124,7 +124,7 @@ export function freePlay() {
   });
   draw();
   const node = panel(
-    label('div', 'Free play'),
+    label('div', 'Keyboard'),
     display,
     detail,
     keys,

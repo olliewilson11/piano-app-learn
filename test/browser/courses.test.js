@@ -53,7 +53,7 @@ test('a local MIDI file becomes a playable score and pop is filterable', async (
     assert.deepEqual(errors, []);
   });
 });
-test('front menu separates free chords, scored theory and daily practice', async () => {
+test('Free play opens the song library with keyboard access alongside theory and daily practice', async () => {
   await withPage(async (page, url, errors) => {
     page.setDefaultTimeout(7000);
     await page.goto(url + '/?test');
@@ -64,6 +64,12 @@ test('front menu separates free chords, scored theory and daily practice', async
       'Practice',
     ]);
     await click(page, 'Free play');
+    await page.getByRole('heading', { name: 'Song library' }).waitFor();
+    const library = page.getByRole('button', { name: 'Library', exact: true });
+    assert.equal(await library.getAttribute('aria-pressed'), 'true');
+    await page.getByRole('searchbox').fill('Neon Tide');
+    await page.getByRole('button', { name: 'Preview Neon Tide' }).waitFor();
+    await click(page, 'Keyboard');
     await click(page, 'Hold notes');
     for (const name of ['C4', 'E4', 'G4']) await click(page, name);
     await page.getByRole('heading', { name: 'C major' }).waitFor();
