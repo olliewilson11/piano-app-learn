@@ -18,7 +18,7 @@
       <span>Experiment</span>
     </header>
     <h1>Listening lab</h1>
-    <p class="intro">Can your phone hear both hands? Compare our usual listener with a piano model running on this device.</p>
+    <p class="intro">Can your phone hear both hands? See how the practice listener and a piano model work together on this device.</p>
 
     <section id="setup">
       <h2>Test this device</h2>
@@ -42,18 +42,26 @@
 
       <section id="piano">
         <h2>Try your piano</h2>
-        <p>Choose a chord. Play the bass with your left hand and the other three notes with your right.</p>
+        <p>Play the full chord first. Then leave out one key to test whether the listener notices.</p>
         <div id="chords" role="group" aria-label="Chord"></div>
+        <label class="trial">Play
+          <select id="trial">
+            <option value="full">All four notes</option>
+            <option value="middle">Without the middle note</option>
+            <option value="bass">Without the bass</option>
+          </select>
+        </label>
         <div class="target"><span id="bass"></span><span id="treble"></span></div>
         <button id="mic">Start microphone</button>
         <p id="mic-status" role="status">Audio stays on this device. Stop anytime.</p>
+        <div class="reading check"><span>Combined check</span><strong role="status" id="combined">—</strong></div>
         <div class="reading"><span>Piano model</span><strong id="model">—</strong></div>
         <div class="reading"><span>Usual listener</span><strong id="standard">—</strong></div>
         <p id="live-speed" hidden></p>
-        <p class="small">The model listens for new notes across all 88 keys. The usual listener also knows the selected chord. Pause between chords to separate attempts.</p>
+        <p class="small">“Unclear” means we couldn’t verify a key. The listener always checks all four notes, even when you deliberately leave one out.</p>
       </section>
       <button class="secondary" id="copy">Copy test results</button>
-      <p role="status" id="copied">Includes timings and the latest detected notes per chord. No audio.</p>
+      <p role="status" id="copied">Includes timings and the latest reading for each test you tried. No audio.</p>
       <textarea hidden readonly aria-label="Test results"></textarea>
       <button id="finish" class="link">End test and free memory</button>
     </div>

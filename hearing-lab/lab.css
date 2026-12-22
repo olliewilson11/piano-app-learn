@@ -47,3 +47,7 @@ summary { padding: 12px 0; border-top: 1px solid #e2e5ef; font-size: .96rem; }
 textarea { width: 100%; min-height: 180px; }
 footer { color: #596078; margin-top: 30px; }
 :focus-visible { outline: 3px solid #e38919; outline-offset: 3px; }
+.reading.check { padding: 14px; border: 0; border-radius: 14px; gap: 4px 12px; margin-bottom: 10px; background: #efecff; color: #423695; }
+#combined[data-complete] { color: #006654; }
+.trial { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-weight: 600; }
+.trial select { flex: 1; min-width: 0; min-height: 44px; padding: 6px; border: 1px solid #d7dbe9; border-radius: 12px; font: inherit; color: inherit; background: white; }

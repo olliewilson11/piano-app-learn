@@ -52,7 +52,7 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 
 ### What did the microphone hear?
 
-The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) compares the practice listener and an on-device piano model. The first test downloads about 86 MB after you opt in. Audio stays on your device. See [test instructions and results](hearing-lab/README.md).
+The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) combines the practice listener with an on-device piano model. Try full chords and deliberate omissions without affecting lesson scores. The first test downloads about 86 MB after you opt in. Audio stays on your device. See [test instructions and results](hearing-lab/README.md).
 
 **Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the week one exercises.
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createListener, resampler, FRAME, FRAME_MS } from '../../hearing-lab/model.js';
+import { ChordListener, pitchPeaks, reviewChord } from '../../hearing-lab/review.js';
 import { verify } from '../../hearing-lab/assets.js';
 
 test('mic resampling stays on the 32 ms clock across uneven input blocks', () => {
@@ -35,15 +36,21 @@ test('repeated onsets count once, re-attacks count again, and trials reset the m
       resets.push(reset.data[0]);
       const keys = new BigInt64Array(88);
       keys[39] = states.shift();
+      const weights = new Float32Array(440);
+      weights.set([1, 0, 1, 5, 3], 39 * 5);
       return {
-        scores: new Tensor(), signal_active: new Tensor('bool', [1]),
+        scores: new Tensor('float32', weights), signal_active: new Tensor('bool', [1]),
         previous_output_out: new Tensor('int64', keys),
       };
     },
   };
   const ort = { Tensor, env: { wasm: {} }, InferenceSession: { create: async () => session } };
   const listener = await createListener(ort);
-  const read = async () => (await listener.run(new Float32Array(FRAME))).attacks;
+  const read = async () => {
+    const { attacks, confidence } = await listener.run(new Float32Array(FRAME));
+    assert.deepEqual(confidence, { 60: .8 });
+    return attacks;
+  };
   assert.deepEqual([await read(), await read(), await read(), await read()], [[60], [], [], [60]]);
   listener.reset();
   assert.deepEqual(await read(), [60]);
@@ -57,4 +64,99 @@ test('lab rejects substituted and incomplete assets before loading code', async 
   assert.equal(await verify(asset, bytes), bytes);
   await assert.rejects(verify(asset, new Uint8Array(3)), /File check failed/);
   await assert.rejects(verify(asset, bytes.slice(1)), /File check failed/);
+});
+
+const chord = [48, 60, 64, 67];
+const hands = [[48], [60, 64, 67]];
+const hit = (at, notes, confidence = {}) => ({
+  at, notes, confidence: { ...Object.fromEntries(notes.map(key => [key, .99])), ...confidence },
+});
+const overlap = { at: 250, type: 'overlap', heard: [48, 64] };
+
+test('the lab can verify an overlapping chord, including hands arriving 288 ms apart', () => {
+  for (const gap of [-288, 0, 288]) {
+    const frames = [hit(410 + Math.max(0, -gap), [48]), hit(410 + Math.max(0, gap), [60, 64, 67])];
+    frames.sort((a, b) => a.at - b.at);
+    assert.equal(reviewChord(chord, overlap, frames, null, hands).complete, true);
+  }
+});
+
+test('a weak late pitch, a previous attempt or a later retry cannot fill a missing key', () => {
+  // An A minor chord over C gives E4 an independent A4 anchor.
+  const chord = [48, 60, 64, 69];
+  const hands = [[48], [60, 64, 69]];
+  const reading = { at: 250, heard: [48, 60, 69], unchecked: [64] };
+  const group = hit(410, reading.heard);
+  for (const frame of [hit(270, [64]), hit(442, [64], { 64: .57 }), hit(780, [64])]) {
+    const frames = [frame, group].sort((a, b) => a.at - b.at);
+    const result = reviewChord(chord, reading, frames, null, hands);
+    assert.equal(result.complete, false);
+    assert.deepEqual(result.unresolved, [64]);
+  }
+  const simultaneous = hit(410, chord, { 64: .57 });
+  assert.equal(reviewChord(chord, reading, [simultaneous], null, hands).complete, true);
+  assert.equal(reviewChord(chord, { ...reading, missing: [64] }, [simultaneous], null, hands).complete, false);
+});
+
+test('a strong independent extra pitch reported by either listener vetoes the chord', () => {
+  for (const [reading, notes] of [[overlap, [...chord, 66]], [{ ...overlap, wrong: [66] }, chord]]) {
+    const result = reviewChord(chord, reading, [hit(410, notes)], null, hands);
+    assert.equal(result.complete, false);
+    assert.deepEqual(result.unexpected, [66]);
+  }
+  // C5 is also a partial of the bass. Seeing it alone is inconclusive.
+  assert.equal(reviewChord(chord, overlap, [hit(410, [...chord, 72])], null, hands).complete, true);
+});
+
+test('weak evidence of an upper octave needs independent harmonics and a right-hand anchor', () => {
+  const reading = { at: 250, heard: [48, 64, 67], unchecked: [60] };
+  let inspected = 0;
+  const peaks = () => { inspected++; return { spec: {}, peaks: [] }; };
+  const result = reviewChord(chord, reading, [hit(410, reading.heard, { 60: .08 })], peaks, hands);
+  assert.equal(result.complete, false);
+  assert.equal(inspected, 1);
+  assert.equal(reviewChord(chord, reading, [hit(410, [48], { 60: .08 })], peaks, hands).complete, false);
+  assert.equal(inspected, 1);
+});
+
+test('a distinct upper partial can corroborate a quiet octave when the lower partials are shared', () => {
+  const reading = { at: 250, heard: [48, 64, 67], unchecked: [60] };
+  const frames = [hit(410, reading.heard, { 60: .08 })];
+  const rate = 44100;
+  for (const partials of [[1, 2, 4], [1, 2, 4, 7]]) {
+    const waves = Float32Array.from({ length: Math.round(.14 * rate) }, (_, i) =>
+      partials.reduce((s, h) => s + Math.sin(2 * Math.PI * h * 261.626 * i / rate) / h, 0));
+    const result = reviewChord(chord, reading, frames, () => pitchPeaks(waves, rate), hands);
+    assert.equal(result.complete, partials.includes(7));
+  }
+});
+
+test('combined checks wait for the worker clock, emit once and discard stale frames', () => {
+  const current = new ChordListener(44100, chord, hands);
+  current.reviews.push(overlap);
+  assert.deepEqual(current.update([hit(410, chord)], 736), []);
+  assert.equal(current.update([], 768)[0].complete, true);
+  assert.deepEqual(current.update([], 800), []);
+  current.update([], 1800);
+  assert.deepEqual(current.frames, []);
+});
+
+test('a spurious acoustic bass needs more than one faint model frame', () => {
+  const reading = { at: 250, heard: [48, 64], unchecked: [60, 67] };
+  const rightOnly = hit(416, [60, 64, 67], { 48: .1 });
+  const missingBass = reviewChord(chord, reading, [rightOnly], null, hands);
+  assert.equal(missingBass.complete, false);
+  assert.deepEqual(missingBass.unresolved, [48]);
+  const weakBass = hit(448, [], { 48: .05 });
+  assert.equal(reviewChord(chord, reading, [rightOnly, weakBass], null, hands).complete, true);
+  assert.equal(reviewChord(chord, reading, [rightOnly, hit(832, [48])], null, hands).complete, false);
+});
+
+test('an uncorroborated middle key stays unclear even if the acoustic listener credited it', () => {
+  const keys = [43, 55, 59, 62];
+  const reading = { at: 273, heard: [43, 59, 62], unchecked: [55] };
+  const frames = [hit(416, [43]), hit(576, [55, 62])];
+  const result = reviewChord(keys, reading, frames, null, [[43], [55, 59, 62]]);
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.unresolved, [59]);
 });

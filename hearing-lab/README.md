@@ -4,10 +4,10 @@
 
 ## Testing on a phone
 
-1. Open the lab in Safari over Wi-Fi. Tap **Download & test**. It silently checks three known chords. Expand **Compare sample chords** to see the notes each listener reported.
-2. Tap **Start microphone** and allow access. Let the room measurement finish. Play the indicated bass and triad on an acoustic piano. Try hands together and slightly apart. Pause between attempts. Choose F or G to change the expected notes. Each change restarts room measurement.
-3. Try omitting the middle note of a triad. Compare the two readouts. The model reports attacks across all 88 keys. The practice listener has the target notes and can leave ambiguous pitches unverified.
-4. Stop the microphone. **Copy test results** copies timings and the latest note names for each chord tried. When reporting a problem, include the phone model, iOS version, which keys you played and whether you used the pedal. No recording is needed.
+1. Open the lab in Safari over Wi-Fi. Tap **Download & test**. It silently checks three known chords. Expand **Compare sample chords** to see the combined judgement and both sets of detected notes.
+2. Tap **Start microphone** and allow access. Let the room measurement finish. Play the indicated bass and triad on an acoustic piano. Try hands together and slightly apart. Leave a second of silence between attempts. Choose F or G to change the expected notes. Each change restarts room measurement.
+3. Use **Play** to try just three keys, leaving out the middle note or bass. Play the keys shown after the room measurement finishes. The prompt changes, but the listener still checks the full chord. “All four notes verified” on a deliberate omission is a false pass. “Unclear” names a pitch the combined check could not verify.
+4. Stop the microphone. **Copy test results** copies timings and the last reading for each chord and prompt. The prompts record what you intended to play. They cannot establish which keys you actually pressed. When reporting a problem, include the phone model, iOS version, which keys you played and whether you used the pedal. No recording is needed.
 
 Microphone samples stay in memory on the device. Hiding the page stops the microphone. End the test to terminate the worker and clear its results. The browser may cache the model files.
 
@@ -27,11 +27,27 @@ After a tap, GitHub supplies the 71,955,821-byte model and jsDelivr supplies the
 
 Every 32 ms of input produces one model frame. The device test discards a warm-up pass and reports the mean and 95th percentile of inference time on the active portions of three examples. These figures exclude capture, resampling, UI and the time the model needs to hear a note. In sample replays the first attacks often appeared after 166 ms of audio. Sustained compute above 32 ms can create a backlog. Live testing stops when queued audio exceeds 550 ms. Desktop WebKit emulation cannot establish performance, battery use or sustained accuracy on a physical iPhone.
 
-The full offline evaluation uses the same 508 isolated sample mixtures as the existing benchmark. A single hand can lead by up to 290 ms and the volume balance varies by 12 dB either way. The mixtures include a bass cut and reflections. The three in-browser examples are a separate short check with no simulated room.
+The combined check uses the detected strike time and waits for 500 ms of model input after it. This is a delay before **verification**, even on a fast phone. It groups attacks separately for each hand. A strong model onset can resolve overlap. Weaker onsets need corroboration from other keys in that hand or from the upper note’s harmonics. For a key outside the other notes’ harmonic series, a match from the practice listener also needs one clear model onset or support across two frames. A conflicting pitch can block verification. The model's relative onset weights are uncalibrated. The raw model line can include overtones.
+
+The initial offline evaluation uses the same 508 isolated sample mixtures as the existing benchmark. A single hand can lead by up to 290 ms and the volume balance varies by 12 dB either way. The mixtures include a bass cut and reflections. The three in-browser examples are a separate short check with no simulated room.
 
 * In 243 correct two-hand mixtures, the raw model found all played pitches in 227. The detected set matched exactly in 118. Extra pitches make raw model output a poor sole judge of mistakes.
-* The existing listener advanced in 226 cases and verified all notes in 105. An offline comparison let the model supply evidence for grey notes on already accepted chords, using attacks reported within 500 ms of the first key. That would bring the latter count to 215. It would also falsely credit one omitted middle note across 45 omissions.
-* The comparison uses isolated snippets and known attack times. It does not measure continuous playing or make the marker move faster. Validate on labelled acoustic recordings with repeated chords and sustain before changing scoring.
+* The practice listener advanced in 226 cases and verified all notes in 105. The previous offline check used the known start time and only filled unchecked pitches on already accepted chords. In the table, a pass means every target pitch was verified and the check accepted the chord. A pass in a deliberately incorrect take counts as a false pass.
+
+| Isolated two-hand mixtures | Previous correct passes | Combined correct passes | Previous false passes | Combined false passes |
+| --- | ---: | ---: | ---: | ---: |
+| Original C, F, G | 215/243 | 242/243 | 1/225 | 0/225 |
+| Second sampled piano | 91/96 | 94/96 | 5/96 | 0/96 |
+| Additional mixtures on the second piano | 93/96 | 93/96 | 4/96 | 0/96 |
+| Held-out bright piano preset | 92/96 | 89/96 | 2/96 | 1/96 |
+
+The first three sets informed the rules. The additional mixtures changed major/minor assignments, finger timing, balance, noise, reflections and omissions. An earlier version scored 93/96 there but accepted a missing B3 in G major and a missing A2 bass in A major. Both are now regression cases. A WebKit simulation also exposed a false C3 reading. The revised check requires independent support for such notes. The bright preset was held out until after that change. It uses a different program and velocity on the same soundfont, with new timing, gain and voicing combinations.
+
+On the bright preset the stricter rule accepted three fewer correct chords and one fewer incorrect chord. The remaining false pass was a G minor chord with D4 omitted. The first three sets were rechecked by replaying cached model detections against the original samples and the updated listener. The held-out set ran end to end with the actual model.
+
+The original miss was C5 played simultaneously with a bass 12 dB louder. The original set also has 40 single-key and triad controls. All 20 correct controls passed and none of the 20 substitutions did.
+
+These are synthetic mixtures of recorded or rendered samples played one chord at a time. They do not establish recognition rates on a phone. Before using this for grading, test labelled acoustic performances with repeated chords, sustain, phone placements, background sound and continuous playing. Measure false passes, misses, false stops and time to feedback separately.
 
 ## Reproduce the comparison
 
@@ -41,6 +57,17 @@ Use Node 24 and FFmpeg from the repository root. Download the three entries in `
 node tools/benchmark-chords.mjs --details > classic.log
 node tools/benchmark-ml.mjs /path/to/model-files --details > model.log
 node tools/compare-ml.mjs classic.log model.log
+node tools/benchmark-review.mjs /path/to/model-files original --details
 ```
 
-The raw benchmark processes up to the first frame ending at or after 600 ms from the initial attack, resetting the model between clips. The comparison only adds evidence for pitches the current listener already left unchecked. The lab never changes lesson results.
+The raw benchmark processes up to the first frame ending at or after 600 ms from the initial attack, resetting the model between clips. The review benchmark processes the entire clip in 1024-sample blocks and reports both the old comparison and the combined result. Only the old comparison uses fixture timing.
+
+To reproduce the additional sets, use Python 3, FluidSynth (tested with libfluidsynth 2.4.4) and a local TimGM6mb soundfont (Debian package 1.3-5). The rendering step writes raw notes to the specified directory. Keep them outside the repository.
+
+```sh
+OMP_NUM_THREADS=1 python3 tools/render-validation-piano.py /usr/share/sounds/sf2/TimGM6mb.sf2 /tmp/lab-piano
+node tools/benchmark-review.mjs /path/to/model-files second /tmp/lab-piano
+node tools/benchmark-review.mjs /path/to/model-files fresh /tmp/lab-piano
+OMP_NUM_THREADS=1 python3 tools/render-validation-piano.py /usr/share/sounds/sf2/TimGM6mb.sf2 /tmp/lab-bright bright
+node tools/benchmark-review.mjs /path/to/model-files holdout /tmp/lab-bright
+```

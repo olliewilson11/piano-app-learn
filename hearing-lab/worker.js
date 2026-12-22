@@ -49,16 +49,18 @@ function reset(sampleRate) {
 }
 
 async function compare(block) {
-  const attacks = [], timings = [];
+  const frames = [], timings = [];
   for (const frame of convert(block)) {
     const start = performance.now();
     const notes = await listener.run(frame);
     const elapsed = performance.now() - start;
     index++;
-    if (notes.attacks.length) attacks.push({ at: index * FRAME_MS, notes: notes.attacks });
+    if (notes.attacks.length || Object.keys(notes.confidence).length) {
+      frames.push({ at: index * FRAME_MS, notes: notes.attacks, confidence: notes.confidence });
+    }
     if (!test || index * FRAME_MS >= 410) timings.push(elapsed);
   }
-  return { attacks, timings };
+  return { frames, through: index * FRAME_MS, timings };
 }
 
 async function benchmark(examples) {
@@ -71,16 +73,19 @@ async function benchmark(examples) {
   for (const { samples, sampleRate } of examples) {
     reset(sampleRate);
     const heard = new Set();
+    const frames = [];
     let first = null;
     for (let i = 0; i < samples.length; i += 1024) {
       const frame = await compare(samples.subarray(i, i + 1024));
       timings.push(...frame.timings);
-      for (const event of frame.attacks) {
+      frames.push(...frame.frames);
+      for (const event of frame.frames) {
+        if (!event.notes.length) continue;
         first ??= event.at - 250;
         event.notes.forEach(n => heard.add(n));
       }
     }
-    rows.push({ model: [...heard], first });
+    rows.push({ model: [...heard], first, frames, through: index * FRAME_MS });
     send('example', { count: rows.length });
   }
   test = false;

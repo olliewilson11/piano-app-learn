@@ -308,7 +308,7 @@ export class StepListener {
     // When a whole hand is indistinguishable from the other hand's
     // harmonics, ask for a slightly spread retry without adding an error.
     if (!this.targetAt && overlap && !missing.length && !wrong.length) {
-      events.push({ type: 'overlap', heard });
+      events.push({ type: 'overlap', strike: p.s, heard });
       this.settledUntil = p.s + LAST_CHORD_S;
       this.lastPitchStrike = this.settledUntil;
     } else {

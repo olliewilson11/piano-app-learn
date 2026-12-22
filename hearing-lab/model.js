@@ -25,7 +25,7 @@ export async function createListener(ort, model, wasm) {
       const result = await session.run({ audio_chunk: audio, reset, ...state });
       audio.dispose();
       reset.dispose();
-      const active = [], attacks = [];
+      const active = [], attacks = [], confidence = {};
       const keys = result.previous_output_out.data;
       if (result.signal_active.data[0]) {
         for (let i = 0; i < keys.length; i++) {
@@ -35,6 +35,15 @@ export async function createListener(ort, model, wasm) {
           if (value >= 3 && (fresh || keys[i] !== state.previous_output.data[i])) attacks.push(21 + i);
         }
       }
+      // Five non-negative state weights per key. Preserve sub-threshold
+      // onset evidence for the acoustic check, separate from hard attacks.
+      const scores = result.scores.data;
+      for (let i = 0; i < keys.length; i++) {
+        const k = i * 5;
+        const sum = scores[k] + scores[k + 1] + scores[k + 2] + scores[k + 3] + scores[k + 4];
+        const onset = (scores[k + 3] + scores[k + 4]) / sum;
+        if (onset > 0.004) confidence[i + 21] = Math.round(onset * 10000) / 10000;
+      }
       for (const name in state) {
         state[name].dispose();
         state[name] = result[name + '_out'];
@@ -42,7 +51,7 @@ export async function createListener(ort, model, wasm) {
       result.signal_active.dispose();
       result.scores.dispose();
       fresh = false;
-      return { active, attacks };
+      return { active, attacks, confidence };
     },
   };
 }

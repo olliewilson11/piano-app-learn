@@ -1,4 +1,4 @@
-import { StepListener } from '../js/listen/stream.js';
+import { ChordListener } from './review.js';
 import { openMic } from '../js/listen/mic.js';
 import { noteName, noteNames } from '../js/ui/note-names.js';
 import { assets } from './assets.js';
@@ -12,28 +12,52 @@ const micStatus = text => { $('#mic-status').textContent = text; };
 const progress = $('progress');
 const total = assets.reduce((sum, file) => sum + file.bytes, 0);
 let worker, timer, mic, session = 0, selected = 0, sent, started, measurements;
-let recent, first, lastNotes, lastClassic, classic, reference, acknowledged;
-let results = '';
+let recent, first, lastNotes, lastClassic, lastStrike, classic, reference, acknowledged;
+let results = '', trial = 'full';
 const liveReports = new Map();
+
+function describe(result) {
+  if (!result) return 'No clear chord';
+  if (result.complete) return 'All four notes verified';
+  if (result.unexpected.length) return 'Extra pitch · ' + names(result.unexpected);
+  return 'Unclear · ' + names(result.unresolved);
+}
+
+function showCheck(text, complete = false) {
+  $('#combined').textContent = text;
+  $('#combined').toggleAttribute('data-complete', complete);
+}
 
 function saveReading() {
   if (!lastNotes && !lastClassic) return;
-  const lines = ['Live · ' + chords[selected].name, 'Model · ' + (lastNotes || '—'), 'Usual · ' + (lastClassic || '—')];
+  const instruction = $('#trial option[value="' + trial + '"]').textContent;
+  const lines = ['Live · ' + chords[selected].name + ' · ' + instruction,
+    'Combined · ' + $('#combined').textContent,
+    'Model · ' + (lastNotes || '—'), 'Usual · ' + (lastClassic || '—')];
   if (!$('#live-speed').hidden) lines.push($('#live-speed').textContent);
-  liveReports.set(selected, lines.join('\n'));
+  liveReports.set(selected + '-' + trial, lines.join('\n'));
 }
 
-function select(i) {
+function select(i, mode = 'full') {
   saveReading();
   selected = i;
+  trial = mode;
+  $('#trial').value = mode;
   const { notes } = chords[i];
-  $('#bass').replaceChildren(hand('Left'), noteName(notes[0]));
-  $('#treble').replaceChildren(hand('Right'), noteNames(notes.slice(1)));
+  // Only change the instructions. Both listeners always get the same
+  // audio and the practice listener expects all four notes on every trial.
+  $('#trial option[value=middle]').textContent = 'Without ' + noteName(notes[2]) + ' (middle)';
+  $('#trial option[value=bass]').textContent = 'Without ' + noteName(notes[0]) + ' (bass)';
+  $('#bass').replaceChildren(hand('Left'), mode === 'bass' ? 'Rest' : noteName(notes[0]));
+  const right = mode === 'middle' ? [notes[1], notes[3]] : notes.slice(1);
+  $('#treble').replaceChildren(hand('Right'), noteNames(right));
   [...$('#chords').children].forEach((btn, n) => btn.setAttribute('aria-pressed', String(i === n)));
   $('#model').textContent = $('#standard').textContent = '—';
+  showCheck('—');
+  lastStrike = -Infinity;
   $('#live-speed').textContent = '';
   $('#live-speed').hidden = true;
-  $('#copied').textContent = 'Includes timings and the latest detected notes per chord. No audio.';
+  $('#copied').textContent = 'Includes timings and the latest reading for each test you tried. No audio.';
   $('textarea').hidden = true;
   lastNotes = lastClassic = '';
   if (mic) startTrial();
@@ -51,6 +75,7 @@ chords.forEach(({ name }, i) => {
   button.onclick = () => select(i);
   $('#chords').append(button);
 });
+$('#trial').onchange = () => select(selected, $('#trial').value);
 select(0);
 
 function stopMic(message = 'Microphone off.') {
@@ -61,6 +86,7 @@ function stopMic(message = 'Microphone off.') {
     worker?.postMessage({ type: 'stop' });
     source.close().catch(() => {});
   }
+  if ($('#combined').textContent === 'Checking…') showCheck('Check interrupted');
   $('#mic').classList.remove('listening');
   $('#mic').textContent = 'Start microphone';
   $('#mic').disabled = false;
@@ -131,14 +157,14 @@ async function receive(data) {
       const clips = await examples();
       if (active !== worker) return;
       reference = clips.map(({ samples, sampleRate, notes }) => {
-        const current = usualListener(sampleRate, notes);
+        const current = chordListener(sampleRate, notes);
         let heard = [];
         for (let i = 0; i < samples.length; i += 1024) {
           for (const event of current.push(samples.subarray(i, i + 1024))) {
             if (event.heard) heard = event.heard;
           }
         }
-        return heard;
+        return { heard, current };
       });
       active.postMessage({ type: 'benchmark', examples: clips }, clips.map(c => c.samples.buffer));
     } catch { if (active === worker) failure(); }
@@ -165,15 +191,17 @@ function showResults({ timings, rows }) {
     '95% of frames took ' + p95.toFixed(1) + ' ms or less.';
   results = ['Piano Practice · Online AMT', $('#speed').textContent, $('#timing').textContent].join('\n');
   const firstHits = [];
-  rows.forEach(({ model, first }, i) => {
-    const standard = reference[i];
+  rows.forEach(({ model, first, frames, through }, i) => {
+    const { heard: standard, current } = reference[i];
+    const combined = describe(current.update(frames, through).at(-1));
     if (first !== null) firstHits.push(first);
     const p = document.createElement('p');
     const heading = document.createElement('strong');
     heading.textContent = chords[i].name + ' · ' + names(chords[i].notes);
-    p.append(heading, 'Model · ' + names(model), document.createElement('br'), 'Usual · ' + names(standard));
+    const lines = ['Combined · ' + combined, 'Model · ' + names(model), 'Usual · ' + names(standard)];
+    p.append(heading, lines[0], document.createElement('br'), lines[1], document.createElement('br'), lines[2]);
     $('#examples').append(p);
-    results += '\n' + heading.textContent + '\nModel · ' + names(model) + '\nUsual · ' + names(standard);
+    results += '\n' + heading.textContent + '\n' + lines.join('\n');
   });
   $('#latency').textContent = firstHits.length ?
     'First model detections after ' + firstHits.join(' / ') + ' ms of sample audio. Microphone buffering and computation add time.' :
@@ -184,10 +212,8 @@ function showResults({ timings, rows }) {
   micStatus('Audio stays on this device. Stop anytime.');
 }
 
-function usualListener(rate, notes) {
-  const current = new StepListener({ sampleRate: rate });
-  current.expect({ notes, hands: [[notes[0]], notes.slice(1)] });
-  return current;
+function chordListener(rate, notes) {
+  return new ChordListener(rate, notes, [[notes[0]], notes.slice(1)]);
 }
 
 function startTrial() {
@@ -197,7 +223,7 @@ function startTrial() {
   sent = acknowledged = 0;
   started = false;
   measurements = [];
-  classic = usualListener(mic.sampleRate, chords[selected].notes);
+  classic = chordListener(mic.sampleRate, chords[selected].notes);
   classic.calibrate(1);
   worker.postMessage({ type: 'start', id: session, sampleRate: mic.sampleRate });
   micStatus('Stay quiet for one second while we measure the room.');
@@ -205,7 +231,7 @@ function startTrial() {
 
 $('#mic').onclick = async () => {
   if (mic) { stopMic(); return; }
-  select(selected);
+  select(selected, trial);
   const request = ++session;
   $('#mic').disabled = true;
   micStatus('Waiting for microphone access…');
@@ -230,7 +256,9 @@ $('#mic').onclick = async () => {
       // The slower neural model gets the same block on its own thread.
       for (const event of classic.push(block)) {
         if (event.heard) {
+          lastStrike = event.strike * 1000;
           lastClassic = names(event.heard);
+          showCheck('Checking…');
           $('#standard').textContent = lastClassic;
         }
       }
@@ -247,13 +275,36 @@ function showLive(data) {
   if (data.seq * 1024 < mic.sampleRate) return;
   if (!started) {
     started = true;
-    micStatus('Listening. Play ' + chords[selected].name + ' with both hands.');
+    micStatus('Listening. Play the keys shown, then pause for a second.');
   }
-  for (const { at, notes } of data.attacks) {
-    if (at - first > 330) { recent.clear(); first = at; }
+  for (const { at, notes } of data.frames) {
+    if (!notes.length) continue;
+    // Between isolated attempts a fading partial can trigger a lone
+    // model re-attack. Keep the paired result through the requested pause.
+    if (at > lastStrike + 500 && at < lastStrike + 1000) continue;
+    if (at - first >= 350) {
+      recent.clear();
+      first = at;
+      if (at > lastStrike + 500) {
+        lastClassic = '';
+        $('#standard').textContent = '—';
+        showCheck('Checking…');
+      }
+    }
     for (const note of notes) recent.add(note);
     lastNotes = names([...recent]);
     $('#model').textContent = lastNotes;
+  }
+  for (const result of classic.update(data.frames, data.through)) {
+    if (result.at < lastStrike || first > result.at + 500) continue;
+    showCheck(describe(result), result.complete);
+    if (first < result.at + 70) {
+      lastNotes = '';
+      $('#model').textContent = '—';
+    }
+  }
+  if (data.through > first + 550 && first > lastStrike + 500 && $('#combined').textContent === 'Checking…') {
+    showCheck(describe(null));
   }
   measurements.push(...data.timings);
   if (measurements.length >= 30) {
