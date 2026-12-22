@@ -295,3 +295,135 @@ test('iPhone lessons and sound check use live audio and remember the alternative
     { mobile: true },
   );
 });
+
+test('a running but silent keyboard switches the whole session to media without saving a preference', async () => {
+  await withPage(
+    async (page, url, errors) => {
+      page.setDefaultTimeout(8000);
+      await page.addInitScript(() => {
+        // Suppress the live piano, leaving the real clock and offline renderer intact.
+        window.silent = true;
+        const connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (target, ...args) {
+          if (window.silent && this.context instanceof AudioContext &&
+              (this instanceof OscillatorNode || this instanceof AudioBufferSourceNode)) return target;
+          return connect.call(this, target, ...args);
+        };
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          window.audio = this;
+          return play.call(this);
+        };
+      });
+      await page.goto(url + '/?test');
+      await tap(page, 'Theory');
+      await tap(page, 'C4');
+      await page.waitForFunction(() => window.audio?.currentTime > 0.1 && !audio.paused);
+      await page.evaluate(() => {
+        window.silent = false;
+        window.audio = null;
+      });
+      await tap(page, 'Hear answer');
+      await page.waitForFunction(() => window.audio?.currentTime > 0.1 && !audio.paused);
+      await tap(page, 'Sound check');
+      await page.getByText(/Media audio selected/).waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('piano-audio-output')), null);
+      assert.deepEqual(errors, []);
+    },
+    { mobile: true },
+  );
+});
+
+test('an interrupted song continues on media from its position, with one marker per note', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.goto(url + '/test/fixtures/page.html');
+    const result = await page.evaluate(async () => {
+      window.AudioContext = class extends AudioContext {
+        constructor() {
+          super();
+          window.live = this;
+        }
+      };
+      let seconds;
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        this.addEventListener('playing', () => { seconds = this.duration; });
+        return play.call(this);
+      };
+      const { playSteps, mediaSelected } = await import('/js/audio/playback.js');
+      const markers = [];
+      const notes = [0, 1, 2, 3].map((i) => ({ i, t: i / 4, notes: [{ midi: 60 + i }] }));
+      await playSteps(notes, {
+        bpm: 120,
+        onStep({ i }) {
+          markers.push(i);
+          if (i === 1) live.suspend();
+        },
+      });
+      return { markers, seconds, media: mediaSelected() };
+    });
+    assert.deepEqual(result.markers, [0, 1, 2, 3]);
+    assert.ok(result.seconds > 1.25 && result.seconds < 1.75, result.seconds);
+    assert.equal(result.media, true);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('a frozen clock recovers notes and clicks, but stopping cancels pending retries', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.goto(url + '/test/fixtures/page.html');
+    const result = await page.evaluate(async () => {
+      window.AudioContext = class extends AudioContext {
+        get currentTime() { return 0; }
+        get state() { return 'running'; }
+      };
+      let plays = 0;
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        plays++;
+        return play.call(this);
+      };
+      const { playSteps, tapPiano, stopPlayback, tick, selectMedia } = await import('/js/audio/playback.js');
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 250));
+      const steps = [{ t: 0, notes: [{ midi: 60 }] }];
+      const cancelled = playSteps(steps);
+      tapPiano(60);
+      stopPlayback();
+      await cancelled;
+      await wait();
+      const stopped = plays;
+      await playSteps(steps, { bpm: 180 });
+      const song = plays;
+      selectMedia(false);
+      tick();
+      await wait();
+      const clicks = plays;
+      selectMedia(false);
+      tapPiano(60);
+      await wait();
+      return [stopped, song, clicks, plays];
+    });
+    assert.deepEqual(result, [0, 1, 2, 3]);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('silent direct playback replays the first note on media and keeps the score in order', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.goto(url + '/test/fixtures/page.html');
+    const result = await page.evaluate(async () => {
+      // The renderer accepts the notes, but its live output contains only zeros.
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) {
+        if (this.context instanceof OfflineAudioContext) return start.apply(this, args);
+      };
+      const { playSteps, mediaSelected } = await import('/js/audio/playback.js');
+      const markers = [];
+      const steps = [0, 1, 2].map((i) => ({ i, t: i / 4, notes: [{ midi: 60 + i }] }));
+      await playSteps(steps, { bpm: 180, onStep: ({ i }) => markers.push(i) });
+      return { markers, media: mediaSelected() };
+    });
+    assert.deepEqual(result, { markers: [0, 1, 2], media: true });
+    assert.deepEqual(errors, []);
+  });
+});

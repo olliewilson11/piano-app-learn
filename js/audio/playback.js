@@ -18,6 +18,8 @@ let context = null,
   wave = null;
 const samples = new Map();
 let loading;
+// Only explicit choices persist. An interruption should not force a different
+// output on the next visit. Within this page all instruments share the switch.
 let speakerMode = false;
 try {
   speakerMode = localStorage.getItem('piano-audio-output') === 'media';
@@ -38,6 +40,7 @@ export function selectMedia(value) {
 // Salamander Grand Piano, pitched from the nearest recorded key.
 export function loadPiano() {
   const ctx = audio();
+  if (!ctx) return Promise.resolve();
   const keys = [36, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 93];
   loading ??= Promise.allSettled(
     keys.map(async (midi) => {
@@ -60,19 +63,28 @@ function pianoWave(ctx) {
 
 function audio() {
   if (!context || context.state === 'closed') {
-    context = new AudioContext();
-    wave = pianoWave(context);
+    try {
+      context = new AudioContext();
+      wave = pianoWave(context);
+    } catch {
+      speakerMode = true;
+      context = null;
+    }
   }
   return context;
 }
 
 // The speaker route belongs to the engine. Callers only choose what to play.
 function usesMedia(ctx) {
-  return speakerMode || ctx.state !== 'running';
+  return speakerMode || ctx?.state !== 'running';
 }
 
-function resume(ctx) {
-  return Promise.race([ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
+async function resume(ctx) {
+  try {
+    await ctx.resume();
+  } catch {
+    // The caller checks whether the context actually started.
+  }
 }
 
 /**
@@ -80,8 +92,10 @@ function resume(ctx) {
  * from inside a tap, and playSteps may be reached after a wait.
  */
 export function primePlayback() {
-  const ctx = prepareOutput();
-  if (speakerMode || (prefersMedia() && ctx.state !== 'running')) primeMedia();
+  prepareOutput();
+  // Unlock the backup while we still have the gesture, even if the live
+  // context claims to be running. A later watchdog callback can't do this.
+  if (speakerMode || prefersMedia()) primeMedia();
 }
 
 function prepareOutput() {
@@ -94,18 +108,18 @@ function prepareOutput() {
   const ctx = audio();
   // iOS needs resume() inside the gesture, before fetching scores, stopping
   // the microphone or rendering anything. Retry after lock-screen interruptions.
-  if (!speakerMode && ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (!speakerMode && ctx.state !== 'running') resume(ctx);
   return ctx;
 }
 
 /** Bring whatever is playing to silence over `fade` seconds and settle its promise now. */
-function finish(fade) {
+function finish(fade, retryAt) {
   const playing = current;
   if (!playing) return;
   current = null;
   for (const timer of playing.timers) clearTimeout(timer);
   playing.timers.clear();
-  const now = context.currentTime;
+  const now = playing.master.context.currentTime;
   playing.master.gain.cancelScheduledValues(now);
   playing.master.gain.setValueAtTime(playing.master.gain.value, now);
   playing.master.gain.linearRampToValueAtTime(0, now + fade);
@@ -117,7 +131,7 @@ function finish(fade) {
     }
   }
   setTimeout(() => playing.master.disconnect(), (fade + 0.1) * 1000);
-  playing.settle();
+  playing.settle(retryAt);
 }
 
 /** End playback early. The promise from playSteps settles at once. */
@@ -127,6 +141,22 @@ export function stopPlayback() {
   stopMediaVoices();
   for (const release of liveKeys) release();
   finish(STOP_FADE_S);
+}
+
+// Observe the app's own output only. A running clock alone doesn't prove that
+// notes rendered. Check near attacks, never during rests or after a late timer.
+function signalCheck(node) {
+  const ctx = node.context;
+  const meter = ctx.createAnalyser();
+  meter.fftSize = ctx.sampleRate <= 48000 ? 8192 : ctx.sampleRate <= 96000 ? 16384 : 32768;
+  node.connect(meter);
+  const data = new Float32Array(meter.fftSize);
+  return (attack) => {
+    const elapsed = ctx.currentTime - attack;
+    if (elapsed < 0.045 || elapsed > data.length / ctx.sampleRate) return false;
+    meter.getFloatTimeDomainData(data);
+    return !data.some((sample) => Math.abs(sample) > 0.00001);
+  };
 }
 
 function output(ctx, end) {
@@ -221,58 +251,76 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
     await Promise.race([resume(ctx), new Promise((resolve) => setTimeout(resolve, 180))]);
     if (request !== generation) return;
   }
-  // Some interrupted iOS contexts report running while their clock is frozen.
-  let frozen = false;
-  if (prefersMedia() && !usesMedia(ctx)) {
-    const before = ctx.currentTime;
-    await new Promise((resolve) => setTimeout(resolve, 85));
-    if (request !== generation) return;
-    frozen = ctx.currentTime === before;
-  }
-  if (frozen || usesMedia(ctx)) {
-    const job = new AbortController();
-    mediaJob = job;
-    let shown = 0;
-    try {
-      await playMedia({
-        signal: job.signal,
-        duration,
-        update(time) {
-          while (shown < moments.length && moments[shown].offset <= time) {
-            const moment = moments[shown++];
-            onStep?.(moment.step);
-          }
-        },
-        render(offline, offset, length) {
-          const master = output(offline, offset + length >= duration ? length : null);
-          const timbre = pianoWave(offline);
-          for (const moment of moments) {
-            const when = moment.offset - offset;
-            if (when < 0 || when >= length) continue;
-            moment.midis.forEach((midi, i) =>
-              sound(offline, master, timbre, null, midi, when, moment.lengths[i], tuning),
-            );
-          }
-        },
-      });
-      return;
-    } catch (error) {
-      if (request !== generation) return;
-      if (shown || frozen) throw error;
-      if (ctx.state !== 'running') {
-        await resume(ctx);
-        if (request !== generation) return;
-        if (ctx.state !== 'running') throw error;
-      }
-      // Unsupported media format or offline rendering: use the live piano.
-    } finally {
-      if (job === mediaJob) mediaJob = null;
+  let shown = 0;
+  // Both clocks share a cursor so a handoff never duplicates a lesson step.
+  function showThrough(time) {
+    while (request === generation && shown < moments.length && moments[shown].offset <= time) {
+      const moment = moments[shown++];
+      onStep?.(moment.step);
     }
   }
+  const direct = () => playDirect(ctx, moments, duration, tuning, showThrough);
+  const attempted = !usesMedia(ctx);
+  let startAt = 0;
+  if (attempted) {
+    startAt = await direct();
+    if (request !== generation || startAt == null) return;
+  }
+  speakerMode = true;
+  const job = new AbortController();
+  mediaJob = job;
+  try {
+    await playMedia({
+      signal: job.signal,
+      duration,
+      startAt,
+      update: showThrough,
+      render(offline, offset, length) {
+        const master = output(offline, offset + length >= duration ? length : null);
+        const timbre = pianoWave(offline);
+        for (const moment of moments) {
+          const when = moment.offset - offset;
+          if (when < 0 || when >= length) continue;
+          moment.midis.forEach((midi, i) =>
+            sound(offline, master, timbre, null, midi, when, moment.lengths[i], tuning),
+          );
+        }
+      },
+    });
+    return;
+  } catch (error) {
+    // A manually selected media output may itself be unsupported. Only try
+    // direct once, and never replay a passage that already started.
+    if (request !== generation) return;
+    if (attempted || shown || !ctx) throw error;
+    if (ctx.state !== 'running') {
+      await Promise.race([resume(ctx), new Promise((resolve) => setTimeout(resolve, 1500))]);
+      if (request !== generation) return;
+      if (ctx.state !== 'running') throw error;
+    }
+    speakerMode = false;
+    if ((await direct()) != null) {
+      speakerMode = true;
+      throw error;
+    }
+  } finally {
+    if (job === mediaJob) mediaJob = null;
+  }
+}
+
+// Resolve with a score offset only if the media player needs to take over.
+function playDirect(ctx, moments, duration, tuning, showThrough) {
   const start = ctx.currentTime + LEAD_S;
   const whenOf = (moment) => start + moment.offset;
   const end = start + duration;
-  const master = output(ctx, end);
+  let master, silent;
+  try {
+    master = output(ctx, end);
+    silent = signalCheck(master);
+  } catch {
+    master?.disconnect();
+    return 0;
+  }
 
   return new Promise((resolve) => {
     const playing = { master, voices: new Set(), timers: new Set(), settle: resolve };
@@ -286,11 +334,10 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
       );
       playing.timers.add(timer);
     };
-    // Timers can arrive out of order when the tab stalls. Advance through
-    // any missed markers before showing a later one, never jumping back.
-    let shown = 0;
-    function showThrough(position) {
-      while (current === playing && shown <= position) onStep(moments[shown++].step);
+    function retry(offset) {
+      if (current !== playing) return;
+      master.disconnect();
+      finish(0, Math.max(0, offset));
     }
     let next = 0;
     const handOver = () => {
@@ -299,57 +346,99 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
       for (; next < moments.length && whenOf(moments[next]) < now + AHEAD_S; next++) {
         const moment = moments[next],
           when = whenOf(moment);
-        if (when >= now - LATE_S)
-          moment.midis.forEach((midi, i) =>
-            sound(ctx, master, wave, playing.voices, midi, Math.max(when, now), moment.lengths[i], tuning),
-          );
-        if (onStep) {
-          const position = next;
-          later(when - now, () => showThrough(position));
+        if (when >= now - LATE_S) {
+          const attack = Math.max(when, now);
+          try {
+            moment.midis.forEach((midi, i) =>
+              sound(ctx, master, wave, playing.voices, midi, attack, moment.lengths[i], tuning),
+            );
+          } catch {
+            return retry(Math.min(now - start, moment.offset));
+          }
+          later(attack - now + 0.09, () => {
+            if (silent(attack)) retry(moment.offset);
+          });
         }
+        function mark() {
+          if (current !== playing) return;
+          const wait = when - ctx.currentTime;
+          if (wait > 0.03) later(Math.min(wait, 0.05), mark);
+          else showThrough(moment.offset);
+        }
+        later(when - now, mark);
       }
       if (next < moments.length) later(HAND_OVER_S, handOver);
     };
     current = playing;
     handOver();
-    // A wall-clock timer can fire before the audio thread has rendered the release.
-    let lastClock = -1;
-    const complete = () => {
+    if (current !== playing) return;
+    // Keep checking during playback. Some interrupted contexts report
+    // "running" even when their clock has stopped advancing.
+    let lastClock = ctx.currentTime;
+    const checkClock = () => {
       if (current !== playing) return;
-      const remaining = end + 0.05 - ctx.currentTime;
-      if (remaining > 0 && ctx.state === 'running' && ctx.currentTime !== lastClock) {
-        lastClock = ctx.currentTime;
-        later(Math.min(remaining, 0.1), complete);
-      } else finish(0);
+      const now = ctx.currentTime;
+      const remaining = end + 0.05 - now;
+      if (remaining <= 0 || (now === lastClock && now >= end)) {
+        showThrough(duration);
+        if (current === playing) finish(0);
+      } else if (ctx.state !== 'running' || (now === lastClock && now < end)) {
+        retry(now - start);
+      } else {
+        lastClock = now;
+        later(Math.max(0.05, Math.min(remaining, 0.16)), checkClock);
+      }
     };
-    later(end - ctx.currentTime + 0.05, complete);
+    later(0.16, checkClock);
   });
 }
 
+// Short sounds have no score scheduler. Check the attack once, even if the
+// player lifted their finger quickly. Stop/navigation invalidates the retry.
+function watchAttack(node, start, retry) {
+  const request = generation;
+  const silent = signalCheck(node);
+  setTimeout(() => {
+    if (request !== generation) return;
+    const ctx = node.context;
+    if (ctx.currentTime > start && !silent(start)) return;
+    node.disconnect();
+    speakerMode = true;
+    retry();
+  }, 95);
+}
+
 export function tick() {
-  const ctx = audio();
+  const ctx = prepareOutput();
   if (usesMedia(ctx)) return mediaTick();
-  const tone = ctx.createOscillator(),
+  let gain;
+  try {
     gain = ctx.createGain();
-  const t = ctx.currentTime;
-  tone.frequency.value = 1000;
-  gain.gain.setValueAtTime(0.075, t);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
-  tone.connect(gain).connect(ctx.destination);
-  tone.start(t);
-  tone.stop(t + 0.06);
+    const tone = ctx.createOscillator();
+    const t = ctx.currentTime;
+    tone.frequency.value = 1000;
+    gain.gain.setValueAtTime(0.075, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+    tone.connect(gain).connect(ctx.destination);
+    tone.start(t);
+    tone.stop(t + 0.06);
+    watchAttack(gain, t, mediaTick);
+  } catch {
+    gain?.disconnect();
+    speakerMode = true;
+    mediaTick();
+  }
 }
 
 // Independent voices for the free keyboard. Releasing one key leaves the others sounding.
 export function playKey(midi, velocity = 95, { tuning = 440, key, duration } = {}) {
-  const ctx = prepareOutput(),
-    start = ctx.currentTime;
+  const ctx = prepareOutput();
   const nearest = [...samples.keys()].sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi))[0];
   const sampled = Math.abs(nearest - midi) <= 15;
   const rate = (tuning / 440) * 2 ** ((midi - nearest) / 12);
   const frequency = tuning * 2 ** ((midi - 69) / 12);
-  if (usesMedia(ctx)) {
-    return playMediaKey({
+  const media = () =>
+    playMediaKey({
       buffer: sampled ? samples.get(nearest) : null,
       rate,
       frequency,
@@ -357,34 +446,50 @@ export function playKey(midi, velocity = 95, { tuning = 440, key, duration } = {
       key,
       duration,
     });
-  }
-  const voice = sampled ? ctx.createBufferSource() : ctx.createOscillator();
-  if (sampled) {
-    voice.buffer = samples.get(nearest);
-    voice.playbackRate.value = rate;
-  } else {
-    voice.setPeriodicWave(wave);
-    voice.frequency.value = frequency;
-  }
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(((sampled ? 0.45 : 0.13) * velocity) / 127, start);
-  if (!sampled) env.gain.setTargetAtTime(0, start + 0.01, 0.4);
-  voice.connect(env).connect(ctx.destination);
-  const release = (at = ctx.currentTime) => {
+  if (usesMedia(ctx)) return media();
+
+  let env, voice, releaseMedia;
+  const release = () => {
+    if (releaseMedia) return releaseMedia();
     if (!liveKeys.delete(release)) return;
+    const at = ctx.currentTime;
     env.gain.cancelScheduledValues(at);
     env.gain.setTargetAtTime(0, at, 0.045);
     voice.stop(at + 0.28);
   };
-  liveKeys.add(release);
-  voice.onended = () => {
-    liveKeys.delete(release);
-    env.disconnect();
-  };
-  voice.start(start);
-  if (duration) env.gain.setTargetAtTime(0, start + duration, 0.045);
-  voice.stop(start + (duration ? duration + 0.28 : 12));
-  return release;
+  try {
+    const start = ctx.currentTime;
+    voice = sampled ? ctx.createBufferSource() : ctx.createOscillator();
+    if (sampled) {
+      voice.buffer = samples.get(nearest);
+      voice.playbackRate.value = rate;
+    } else {
+      voice.setPeriodicWave(wave);
+      voice.frequency.value = frequency;
+    }
+    env = ctx.createGain();
+    env.gain.setValueAtTime(((sampled ? 0.45 : 0.13) * velocity) / 127, start);
+    if (!sampled) env.gain.setTargetAtTime(0, start + 0.01, 0.4);
+    voice.connect(env).connect(ctx.destination);
+    voice.onended = () => {
+      liveKeys.delete(release);
+      env.disconnect();
+    };
+    voice.start(start);
+    if (duration) env.gain.setTargetAtTime(0, start + duration, 0.045);
+    voice.stop(start + (duration ? duration + 0.28 : 12));
+    watchAttack(env, start, () => {
+      const held = liveKeys.delete(release);
+      releaseMedia = media();
+      if (!held) releaseMedia();
+    });
+    liveKeys.add(release);
+    return release;
+  } catch {
+    env?.disconnect();
+    speakerMode = true;
+    return media();
+  }
 }
 
 // A tap has no sustained key-up event. Keep the attack audible even on a fast tap.

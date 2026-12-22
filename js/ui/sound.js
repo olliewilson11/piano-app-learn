@@ -18,14 +18,18 @@ export function soundButton(beforeTest) {
           attrs: { 'aria-label': 'Sound check' },
         });
         const status = el('p', { attrs: { role: 'status' } });
-        const toggle = el('button', { className: 'bar-button', onclick: () => test(!mediaSelected()) });
+        const toggle = el('button', { className: 'bar-button' });
         let request = 0;
-        async function test(media) {
-          const id = ++request;
-          selectMedia(media);
+        function describe(media) {
+          toggle.onclick = () => test(!media);
           toggle.textContent = media ? 'Try direct audio' : 'Try media audio';
           status.textContent =
             (media ? 'Media' : 'Direct') + ' audio selected. Listen for three rising notes.';
+        }
+        async function test(choice) {
+          const id = ++request;
+          if (choice !== undefined) selectMedia(choice);
+          describe(mediaSelected());
           try {
             primePlayback();
             await playSteps(
@@ -35,6 +39,7 @@ export function soundButton(beforeTest) {
               })),
               { bpm: 112 },
             );
+            if (id === request) describe(mediaSelected());
           } catch {
             if (id === request) status.textContent = 'Audio could not start. Try the other output.';
           }
@@ -43,13 +48,14 @@ export function soundButton(beforeTest) {
           el('h2', { textContent: 'Sound check' }),
           status,
           el('p', {
-            textContent: 'If you hear nothing, try the other output. Your selection applies across the app.',
+            textContent:
+              'Audio switches automatically if playback fails. If you still hear nothing, try the other output.',
           }),
           toggle,
           el('button', {
             className: 'bar-button',
             textContent: 'Replay notes',
-            onclick: () => test(mediaSelected()),
+            onclick: () => test(),
           }),
           el('button', { className: 'primary', textContent: 'Done', onclick: () => panel.close() }),
         );
@@ -60,7 +66,7 @@ export function soundButton(beforeTest) {
         };
         document.body.append(panel);
         panel.showModal();
-        test(mediaSelected());
+        test();
       },
     },
     [icon('speaker'), 'Sound'],

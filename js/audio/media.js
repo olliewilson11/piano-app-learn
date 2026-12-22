@@ -56,7 +56,7 @@ function askToPlay(audio, cancel, fail) {
   return dialog;
 }
 
-export async function playMedia({ duration, render, update, signal }) {
+export async function playMedia({ duration, render, update, signal, startAt = 0 }) {
   player ??= new Audio();
   const audio = player;
   async function prepare(start) {
@@ -68,8 +68,8 @@ export async function playMedia({ duration, render, update, signal }) {
     const buffer = await ctx.startRendering();
     if (!signal.aborted) return buffer.getChannelData(0).subarray(lead * RATE);
   }
-  let next = prepare(0);
-  for (let start = 0; start < duration && !signal.aborted; start += CHUNK) {
+  let next = prepare(startAt);
+  for (let start = startAt; start < duration && !signal.aborted; start += CHUNK) {
     const data = await next;
     if (signal.aborted) return;
     const url = wav(data);
