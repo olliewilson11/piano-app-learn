@@ -4,11 +4,11 @@ import { editions, versionID } from '../score/arrange.js';
 import { skillPractice } from './syllabus.js';
 import { theory, theoryLog } from './theory.js';
 import { readingPiece } from '../score/theory.js';
-import { courseList, findLesson } from './courses.js';
+import { findLesson, guidedCourse } from './courses.js';
 import { insights } from './insights.js';
 import { el } from './dom.js';
 import { historyLog, weakBars } from '../store/history.js';
-import { scoreText } from './results.js';
+import { modeName, scoreText } from './results.js';
 
 const heading = (textContent) => el('h2', { textContent });
 function row(title, subtitle, label, onclick, cover = 2, titleTag = 'strong') {
@@ -36,22 +36,6 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
   });
   const latest = entries.filter((e, i) => entries.findIndex((x) => x.id === e.id && x.hand === e.hand) === i);
   const recent = latest[0];
-  const firstDay = new Date();
-  firstDay.setHours(0, 0, 0, 0);
-  firstDay.setDate(firstDay.getDate() - 6);
-  const lastWeek = entries.filter((e) => e.date >= firstDay.getTime());
-  const count = new Set(lastWeek.map((e) => e.id)).size;
-  const activeDays = new Set(lastWeek.map((e) => new Date(e.date).toDateString())).size;
-  const stat = (n, text) => el('div', {}, [el('strong', { textContent: n }), text]);
-  const stats = el('div', { className: 'metrics' }, [
-    stat(activeDays + ' / 7', 'Days practised'),
-    stat(count, 'Pieces this week'),
-    stat(lastWeek.length, 'Sessions this week'),
-    stat(
-      lastWeek.reduce((total, e) => total + e.clean, 0),
-      'Clean bars this week',
-    ),
-  ]);
   // Keep legacy daily sessions in the statistics and reopen them as ordinary practice.
   const taskFor = (e) => yearTasks.get(e.lesson?.split('-repair-')[0]);
   const songLesson = (e) => e.lesson && !e.lesson.startsWith('year#') && !e.section?.day;
@@ -78,93 +62,72 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
     }
     open(p, v, false, review ? weakBars(e.errors)[0] : null, e.hand, resumeBar, e.bpm);
   };
-  const previous = (e) =>
-    row(
-      e.title,
-      [
-        new Date(e.date).toLocaleDateString(),
-        e.mode,
-        taskFor(e)
-          ? 'Piano year · Week ' + taskFor(e).yearWeek
-          : e.lesson?.startsWith('syllabus#')
-            ? 'Theory practice'
-            : songLesson(e)
-              ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
-              : '',
-        e.hand + ' hand' + (e.hand === 'both' ? 's' : ''),
-        e.bpm + ' BPM',
-        scoreText(e.accuracy) + ' notes',
-        e.rhythm == null ? '' : scoreText(e.rhythm) + ' on beat',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      'Play again',
-      () => resume(e),
-      index.get(e.id).p.cover,
+  if (page === 'Progress') {
+    const firstDay = new Date();
+    firstDay.setHours(0, 0, 0, 0);
+    firstDay.setDate(firstDay.getDate() - 6);
+    const lastWeek = entries.filter((e) => e.date >= firstDay.getTime());
+    const count = new Set(lastWeek.map((e) => e.id)).size;
+    const activeDays = new Set(lastWeek.map((e) => new Date(e.date).toDateString())).size;
+    const stat = (n, text) => el('div', {}, [el('strong', { textContent: n }), text]);
+    const stats = el('div', { className: 'metrics' }, [
+      stat(activeDays + ' / 7', 'Days practised'),
+      stat(count, 'Pieces this week'),
+      stat(lastWeek.length, 'Sessions this week'),
+      stat(
+        lastWeek.reduce((total, e) => total + e.clean, 0),
+        'Clean bars this week',
+      ),
+    ]);
+    const previous = (e) =>
+      row(
+        e.title,
+        [
+          new Date(e.date).toLocaleDateString(),
+          modeName(e.mode),
+          taskFor(e)
+            ? 'Piano year · Week ' + taskFor(e).yearWeek
+            : e.lesson?.startsWith('syllabus#')
+              ? 'Theory practice'
+              : songLesson(e)
+                ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
+                : '',
+          e.hand + ' hand' + (e.hand === 'both' ? 's' : ''),
+          e.bpm + ' BPM',
+          scoreText(e.accuracy) + ' notes',
+          e.rhythm == null ? '' : scoreText(e.rhythm) + ' on beat',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        'Play again',
+        () => resume(e),
+        index.get(e.id).p.cover,
+      );
+    const mastered = latest.filter(
+      (e) => !e.lesson && e.mode === 'Performance' && e.accuracy === 100 && e.rhythm === 100 && !e.uncertain,
     );
-  const mastered = latest.filter(
-    (e) => !e.lesson && e.mode === 'Performance' && e.accuracy === 100 && e.rhythm === 100 && !e.uncertain,
-  );
-  const theoryRows = Object.entries(theoryLog()).map(([topic, t]) =>
-    row(
-      topic,
-      (t.variation ? t.variation.title + ' · ' : '') +
-        'Last round ' +
-        t.last +
-        ' / ' +
-        t.total +
-        ' · Best ' +
-        t.best +
-        ' / ' +
-        t.total +
-        ' · Rounds ' +
-        t.rounds,
-      'Retry topic',
-      () => navigate('Theory', topic),
-      1,
-    ),
-  );
-  if (page === 'Courses' || page === 'Practice') {
-    return [
-      ...(page === 'Courses' ? [yearEntry(navigate)] : []),
-      heading('Practice · Song lessons'),
-      el('div', { className: 'daily' }, [
-        el('strong', {
-          textContent: 'Pick a song and level. Learn it in short sections, then put the whole piece together.',
-        }),
-        el('button', {
-          className: 'bar-button',
-          textContent: 'Browse songs',
-          onclick: () => navigate('Library', 'lessons'),
-        }),
-      ]),
-      ...entries
-        .filter((e) => e.lesson?.includes('#auto') && e.section)
-        .filter((e, i, songs) => songs.findIndex((song) => song.id === e.id) === i)
-        .filter((e) => !e.lessonPassed || e.section.number < e.section.total)
-        .slice(0, 3)
-        .map((e) =>
-          row(
-            e.title,
-            'Continue at lesson ' + (e.section.number + Number(e.lessonPassed)) + ' of ' + e.section.total,
-            'Resume',
-            () => resume(e, false, 0),
-            index.get(e.id).p.cover,
-          ),
-        ),
-      heading('Featured lessons'),
-      el('p', {
-        textContent:
-          'Listen to each passage, then play it in Learn mode. Aim for 80% accuracy.',
-      }),
-      courseList(index, open),
-    ];
-  }
-  if (page === 'Progress')
+    const theoryRows = Object.entries(theoryLog()).map(([topic, t]) =>
+      row(
+        topic,
+        (t.variation ? t.variation.title + ' · ' : '') +
+          'Last round ' +
+          t.last +
+          ' / ' +
+          t.total +
+          ' · Best ' +
+          t.best +
+          ' / ' +
+          t.total +
+          ' · Rounds ' +
+          t.rounds,
+        'Retry topic',
+        () => navigate('Theory', topic),
+        1,
+      ),
+    );
     return [
       heading('Your progress'),
       stats,
-      yearEntry(navigate, 'summary'),
       ...yearReport(navigate),
       ...(theoryRows.length ? [heading('Theory results'), ...theoryRows] : []),
       ...(mastered.length ? [heading('Perfect performances'), ...mastered.map(previous)] : []),
@@ -173,6 +136,7 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
         open(p, v, false, bar, e.hand, null, e.bpm);
       }),
     ];
+  }
   const work = latest.filter((e) => weakBars(e.errors).length);
   const warmup = pieces.find((p) => p.title === 'C major scale');
   const starter = pieces.find((p) => p.id === 'starter');
@@ -184,7 +148,7 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
         !p.versions &&
         !latest.some((e) => index.get(e.id).p === p),
     ) || starter;
-  const plan = [heading('Daily workout')];
+  const plan = [];
   const today = entries.filter((e) => new Date(e.date).toDateString() === new Date().toDateString());
   const goal =
     entries.find((e) => new Date(e.date).toDateString() !== new Date().toDateString())?.accuracy >= 90 ? 8 : 4;
@@ -219,7 +183,7 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
         warmup.cover,
       ),
     );
-  for (const e of work.slice(0, page === 'Home' ? 1 : 6)) {
+  for (const e of work.slice(0, 3)) {
     const bar = weakBars(e.errors)[0];
     plan.push(
       row(
@@ -232,75 +196,55 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
     );
   }
   plan.push(row(next.title, 'Try something new · ' + next.level, 'Start', () => open(next), next.cover));
-  if (page === 'Daily workout')
-    return [
-      ...plan,
-      row(
-        'Song library',
-        'Pick a song, exercise or import your own music',
-        'Browse',
-        () => navigate('Library'),
-        7,
-      ),
-      heading('Choose a mode in the player'),
-      el(
-        'div',
-        { className: 'mode-tips' },
-        [
-          ['Learn', 'The score waits for the right notes.'],
-          ['Echo', 'Hear one bar, then play it back.'],
-          ['Follow along', 'Keep up with a moving marker and note cues.'],
-          ['Performance', 'Play to the beat without note hints.'],
-          ['Memory', 'Play with the score hidden. Listen to reveal it.'],
-          ['Smart', 'Loop your trickiest bar from a previous session.'],
-        ].map(([title, detail]) =>
-          el('div', {}, [el('strong', { textContent: title }), el('p', { textContent: detail })]),
-        ),
-      ),
-    ];
-  const lead = recent ? index.get(recent.id).p : starter;
-  return [
-    yearEntry(navigate, 'home'),
-    el('div', { className: 'play-heading' }, [
-      heading('Choose how to play'),
-      el('button', {
-        className: 'text-link',
-        textContent: 'Daily workout',
-        onclick: () => navigate('Daily workout'),
-      }),
-    ]),
+  const guide = el('details', { className: 'mode-guide' }, [
+    el('summary', { textContent: 'How the player modes work' }),
     el(
       'div',
-      { className: 'front-menu' },
+      { className: 'mode-tips' },
       [
-        ['Practice', 'Guided song lessons', 'tempo'],
-        ['Free play', 'Play full songs', 'tune', 'Library'],
-        ['Favourites', 'Saved pieces', 'favourite'],
-      ].map(([name, description, art, destination = name]) =>
-        el('button', {
-          onclick: () => navigate(destination),
-          attrs: { 'aria-label': name, 'aria-describedby': 'shortcut-' + art },
-        }, [
-          el('img', { alt: '', src: 'art/' + art + '.webp' }),
-          el('strong', { textContent: name }),
-          el('small', { id: 'shortcut-' + art, textContent: description }),
-        ]),
+        [modeName('Learn'), 'The score waits for the right notes.'],
+        ['Echo', 'Hear one bar, then play it back.'],
+        ['Follow along', 'Keep up with a moving marker and note cues.'],
+        ['Performance', 'Play to the beat without note hints.'],
+        ['Memory', 'Play with the score hidden. Listen to reveal it.'],
+        ['Smart', 'Loop your trickiest bar from a previous session.'],
+      ].map(([title, detail]) =>
+        el('div', {}, [el('strong', { textContent: title }), el('p', { textContent: detail })]),
       ),
     ),
-    el('div', { className: 'home-detail' }, [
+  ]);
+  // Home offers specific work. A Piano year activity already has the top
+  // position, so avoid showing the same session again as a song to resume.
+  const activity = entries.find((e) => !taskFor(e) && !e.id.startsWith('study1:'));
+  const guided = activity && songLesson(activity);
+  const lesson = guided && (activity.section || findLesson(activity));
+  const first = guidedCourse(starter.id).lessons[0];
+  const song = activity ? index.get(activity.id).p : starter;
+  const completed = lesson && !lesson.slug && activity.lessonPassed && lesson.number === lesson.total;
+  const detail = !activity ? 'Song lesson 1 of ' + first.total + ' · ' + first.title
+    : song.seed != null ? 'Sight-reading test · ' + activity.bpm + ' BPM'
+    : lesson?.slug ? 'Theory exercise · ' + lesson.title
+    : completed ? 'Final song lesson complete'
+    : lesson ? 'Song lesson ' + (lesson.number + Number(!!activity.lessonPassed)) + ' of ' + lesson.total
+    : 'Free play · ' + (activity.resumeBar != null ? 'Bar ' + (activity.resumeBar + 1) : song.by || 'My music');
+  const action = row(
+    activity?.title || starter.title,
+    detail,
+    !activity ? 'Start lesson' : completed ? 'Replay lesson' : guided ? 'Resume lesson' : 'Continue',
+    () => activity
+      ? resume(activity, false, activity.resumeBar ?? (guided ? 0 : null))
+      : open(starter, starter, false, null, first.hand, null, 52, first),
+    song.cover,
+    'h3',
+  );
+  return [
+    yearEntry(navigate),
+    el('div', { className: 'today' }, [
       el('section', {}, [
-        heading(recent ? 'Continue playing' : 'Try a piece'),
-        row(
-          recent?.title || starter.title,
-          lead.by || 'My music',
-          recent ? (songLesson(recent) ? 'Resume lesson' : 'Continue') : 'Play song',
-          () => recent ? resume(recent, false, recent.resumeBar ?? (songLesson(recent) ? 0 : null)) : open(starter),
-          lead.cover,
-          'h3',
-        ),
+        heading(!activity ? 'Your first song' : completed ? 'Play it again' : 'Pick up where you left off'),
+        action,
       ]),
-      el('section', {}, [heading('Last seven days'), stats]),
+      el('section', { className: 'workout' }, [heading('Daily workout'), ...plan, guide]),
     ]),
-    ...(latest.length > 1 ? [heading('Recently played'), ...latest.slice(1, 4).map(previous)] : []),
   ];
 }

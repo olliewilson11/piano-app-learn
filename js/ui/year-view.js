@@ -30,32 +30,23 @@ const meter = (value, max, label) => el('progress', { value, max, attrs: { 'aria
 const count = (list, progress) => list.filter((s) => finished(s, progress)).length;
 const byWeek = (w) => sessions.filter((s) => s.week === w);
 
-export function yearEntry(navigate, variant = 'course') {
+export function yearEntry(navigate) {
   const progress = yearProgress();
   const session = resumeSession(progress);
-  const total = count(sessions, progress);
-  const done = total === sessions.length;
+  const done = finished(session, progress);
   const started = Object.keys(progress).length > 0;
   const { week } = session;
-  const home = variant === 'home';
-  return el('section', { className: 'year-banner year-' + variant }, [
+  return el('section', { className: 'year-banner year-home' }, [
     el('img', { className: 'stage-art', src: 'art/stage.webp', alt: '' }),
-    text('div', 'Piano year  ·  ' + (home ? 'Week ' + week.number + ' of 52' : '52 weeks'), 'eyebrow'),
-    text('h2', done ? 'Piano year complete' : home ? (started ? week.title : 'Learn piano step by step') : started
-      ? 'Week ' + week.number + ' · ' + week.title : 'From first notes to recital'),
-    text('p', (home || started) && !done
-      ? (home && !started ? week.title : 'Session ' + (session.day + 1) + ' of 5 · ' + session.name) +
-        ' · ' + week.minutes + ' min'
-      : 'Five sessions a week, from middle C to three intermediate performances.'),
-    row(
-      button(
-        done ? 'Review year' : started ? 'Continue piano year' : 'Start piano year',
-        () => navigate('Piano year', session.id),
-        'primary',
-      ),
-      ...(!home ? [text('strong', total + ' / 260 sessions')] : []),
-    ),
-    ...(!home ? [meter(total, sessions.length, 'Piano year sessions complete')] : []),
+    text('div', 'Piano year  ·  Week ' + week.number + ' of 52', 'eyebrow'),
+    text('h2', done ? 'Piano year complete' : week.title),
+    text('p', done ? 'Revisit a session whenever you like.'
+      : 'Session ' + (session.day + 1) + ' of 5 · ' + session.name + ' · ' + week.minutes + ' min'),
+    row(button(
+      done ? 'Review year' : started ? 'Continue session' : 'Start session',
+      () => navigate('Piano year', session.id, { startSession: !done }),
+      'primary',
+    )),
   ]);
 }
 
@@ -228,10 +219,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   }
   const next = sessions[sessions.indexOf(session) + 1];
   const node = el('section', { className: 'piano-year' }, [
-    row(
-      button('All courses', () => navigate('Courses')),
-      roadmap(session, progress, jump),
-    ),
+    roadmap(session, progress, jump),
     box(
       week.number === 1 ? 'year-week first-week' : 'year-week',
       text('div', 'Term ' + (week.term + 1) + ' · ' + week.termName, 'eyebrow'),
@@ -271,7 +259,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
             ),
             text(
               'p',
-              'Read from left to right. The upper staff usually belongs to the right hand and the lower to the left. The yellow marker shows your place. BPM means beats per minute. Learn waits for each pitch. The performance measures pitch and timing after four count-in beats. Check tone, posture and note lengths yourself. Repeat sessions as needed.',
+              'Read from left to right. The upper staff usually belongs to the right hand and the lower to the left. The yellow marker shows your place. BPM means beats per minute. Note by note waits for each pitch. The performance measures pitch and timing after four count-in beats. Check tone, posture and note lengths yourself. Repeat sessions as needed.',
             ),
           ]),
           el('details', {}, [
@@ -285,6 +273,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   if (week.number === 1) {
     const focus = node.querySelector('.first-plan');
     node.dispose = focus.dispose;
+    node.startSession = focus.startSession;
 
     const passed = session.items.filter((t) => progress[t.id]?.passed).length;
     node.append(
@@ -431,7 +420,13 @@ export function pianoYear(topic, pieces, open, navigate, study) {
 // This ledger outlives the rolling 300-attempt practice log.
 export function yearReport(navigate) {
   const data = yearProgress();
-  if (!Object.keys(data).length) return [];
+  const total = count(sessions, data);
+  const summary = box('year-totals',
+    text('strong', 'Piano year'),
+    meter(total, sessions.length, 'Piano year sessions complete'),
+    text('span', total + ' / 260 sessions'),
+  );
+  if (!Object.keys(data).length) return [summary];
   const report = el('details', { className: 'year-report' }, [
     text('summary', 'Piano year · Skills and performance results'),
   ]);
@@ -519,5 +514,5 @@ export function yearReport(navigate) {
     );
     report.append(detail);
   }
-  return [report];
+  return [summary, report];
 }

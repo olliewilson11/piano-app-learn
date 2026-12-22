@@ -28,9 +28,7 @@ test('beginner can hear the keys, correct a slip, leave and resume at the next t
       await click('Save & exit');
       await page.getByText('Resume lesson', { exact: true }).waitFor();
       await page.reload();
-      await page.getByText('Courses', { exact: true }).first().click();
-      await page.getByText('Continue piano year').click();
-      await page.getByText('Resume lesson', { exact: true }).click();
+      await page.getByText('Continue session').click();
       await studio.getByText(/Turn 3 /).waitFor();
       await page.evaluate(() => {
         window.midiDevice = { name: 'Piano' };

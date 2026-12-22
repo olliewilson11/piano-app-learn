@@ -9,7 +9,7 @@ import { chordName, fingers } from './hints.js';
 // The player screen: the music, the microphone and the practice session, wired together.
 import { historyLog, record, weakBars } from '../store/history.js';
 import { timeline, nearest, strike, assess, percent } from '../practice/performance.js';
-import { showResults } from './results.js';
+import { modeName, showResults } from './results.js';
 import { el } from './dom.js';
 import { noteName, noteNames } from './note-names.js';
 import { ScoreView } from '../score/view.js';
@@ -37,7 +37,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Returns { close() }.
  */
 export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = false }) {
-  const backText = piece.lesson?.yearWeek ? 'Piano year' : piece.lesson?.slug ? 'Exercise' : 'Pieces';
+  const backText = piece.lesson?.yearWeek ? 'Piano year' : piece.lesson?.slug ? 'Exercise' : 'Back';
   const back = el('button', {
     type: 'button',
     className: 'back',
@@ -156,8 +156,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   const mode = el(
     'select',
     { disabled: true, attrs: { 'aria-label': 'Practice mode' }, onchange: selectMode },
-    ['Learn', 'Follow along', 'Performance', 'Echo', 'Memory', 'Smart'].map((textContent) =>
-      el('option', { textContent }),
+    ['Learn', 'Follow along', 'Performance', 'Echo', 'Memory', 'Smart'].map((value) =>
+      el('option', { value, textContent: modeName(value) }),
     ),
   );
   const go = el('button', {
@@ -247,7 +247,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
         }),
       );
     if (lesson.yearWeek ? !passed : !lesson.slug || !passed)
-      actions.append(button(backText, onBack));
+      actions.append(button(backText === 'Back' ? 'Back to ' + piece.returnTo : backText, onBack));
     directions.replaceChildren(
       el('div', {
         className: 'lesson-meta',
@@ -273,7 +273,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
                   '% pitch and ' +
                   lesson.beatGoal +
                   '% on time. Count in for four beats.'
-                : 'Play every step in Learn with at least ' +
+                : 'Play every step in Note by note mode with at least ' +
                   target +
                   '% accuracy.' +
                   (lesson.hand === 'both' ? '' : ' The other hand is dimmed.'),
@@ -425,7 +425,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
         result =
           'Select ' +
           (lesson.hand === 'both' ? 'both hands' : 'the ' + lesson.hand + ' hand') +
-          ' and use Learn mode.';
+          ' and choose Note by note.';
       } else if (!allPlayed) {
         result = 'Play the whole passage from bar ' + lesson.start + ' to finish this lesson.';
       } else {

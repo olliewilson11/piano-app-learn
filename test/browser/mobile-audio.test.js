@@ -41,7 +41,7 @@ async function openOnPhone(page, baseUrl) {
     };
   });
   await page.goto(baseUrl + '/?test');
-  await tap(page, 'Library');
+  await tap(page, 'Songs');
 }
 
 async function checkMusic(page) {
@@ -64,6 +64,7 @@ test('Preview and both Listen buttons play on a phone with stalled Web Audio and
       await checkMusic(page);
       await tap(page, 'Preview Neon Tide');
       await page.waitForFunction(() => audio.paused && !audio.src);
+      await tap(page, 'Practice Ode to Joy');
       await tap(page, 'Listen');
       await checkMusic(page);
       await tap(page, 'Stop');
@@ -88,6 +89,7 @@ test('after Safari blocks a new source, the user can cancel or start the piano w
       await page.evaluate(() => {
         window.blockNext = true;
       });
+      await tap(page, 'Practice Ode to Joy');
       await tap(page, 'Listen');
       await tap(page, 'Cancel');
       await page.waitForFunction(() => audio.paused && !audio.src);
@@ -144,6 +146,7 @@ test('Theory plays every key, including after a correct answer, and plays answer
       await page.route('**/samples/*.mp3', (route) => route.abort());
       await openOnPhone(page, url);
       await tap(page, 'Home');
+      await tap(page, 'Learn');
       await tap(page, 'Theory');
       await hear(page, 'C4');
       await tap(page, 'Next question');
@@ -185,6 +188,7 @@ test('touch keyboard can hold a chord, release one key, and recover from a block
   await withPage(
     async (page, url, errors) => {
       await openOnPhone(page, url);
+      await tap(page, 'Learn');
       await tap(page, 'Theory');
       await hear(page, 'C4');
       await page.waitForFunction(() => clips[0].audio.paused);
@@ -213,8 +217,8 @@ test('practice keyboard, Hear note, Echo and timed metronome play through the ph
   await withPage(
     async (page, url, errors) => {
       await openOnPhone(page, url);
-      await tap(page, 'Courses');
-      await page.locator('.course').first().locator('.chapter button').nth(3).tap();
+      await tap(page, 'Practice Ode to Joy');
+      await page.locator('.study-panel').locator('.chapter button').nth(3).tap();
       await tap(page, 'Start');
       await hear(page, 'C3');
       await hear(page, 'E4');
@@ -283,6 +287,7 @@ test('iPhone lessons and sound check use live audio and remember the alternative
       await tap(page, 'Try media audio');
       await page.waitForFunction(() => lastAudio?.currentTime > 0.15 && !lastAudio.paused);
       await page.reload();
+      await tap(page, 'Learn');
       await tap(page, 'Theory');
       await tap(page, 'C4');
       await page.waitForFunction(() => lastAudio?.currentTime > 0.08 && !lastAudio.paused);
@@ -316,6 +321,7 @@ test('a running but silent keyboard switches the whole session to media without 
         };
       });
       await page.goto(url + '/?test');
+      await tap(page, 'Learn');
       await tap(page, 'Theory');
       await tap(page, 'C4');
       await page.waitForFunction(() => window.audio?.currentTime > 0.1 && !audio.paused);

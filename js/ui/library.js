@@ -4,13 +4,14 @@ import { editions, levels, versionID } from '../score/arrange.js';
 import { readScore, songTools, studyLessons } from './song-study.js';
 import { readingScore } from '../score/theory.js';
 import { readMidi } from '../score/midi.js';
+import { findLesson } from './courses.js';
 import { dashboard } from './dashboard.js';
-import { forget } from '../store/history.js';
+import { forget, historyLog } from '../store/history.js';
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { listPieces, attachCoachPlan, savePiece, deletePiece } from '../store/db.js';
 import { ScoreView } from '../score/view.js';
-import { primePlayback, loadPiano, stopPlayback } from '../audio/playback.js';
+import { stopPlayback } from '../audio/playback.js';
 
 const STARTER = {
   id: 'starter',
@@ -24,10 +25,18 @@ const STARTER = {
 const PIECES_URL = new URL('../../pieces/', import.meta.url);
 const ACCEPT = '.musicxml,.xml,.mxl,.mid,.midi';
 const UNREADABLE = 'This file could not be read as sheet music';
+// The main bar owns destinations. Local switches change the view within one
+// destination. Playing, listening and practising are actions on a score.
+const destinations = [
+  { name: 'Home', glyph: 'home', pages: ['Home'] },
+  { name: 'Learn', glyph: 'courses', pages: ['Piano year', 'Theory', 'Skill'] },
+  { name: 'Songs', glyph: 'theory', pages: ['All songs', 'In progress', 'Favourites', 'My music'] },
+  { name: 'Progress', glyph: 'progress', pages: ['Progress'] },
+];
+const destination = (page) => destinations.find((tab) => tab.pages.includes(page));
+const visits = new Map();
 const state = {
-  page: ['#piano-year', '#syllabus'].includes(location.hash)
-    ? 'Piano year'
-    : location.hash === '#courses' ? 'Courses' : 'Home',
+  page: ['#piano-year', '#syllabus', '#courses'].includes(location.hash) ? 'Piano year' : 'Home',
   topic: undefined,
   origin: null,
   difficulty: '',
@@ -52,7 +61,9 @@ const normalise = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot }) {
   if (snapshot) Object.assign(state, snapshot);
-  if (state.page === 'Keyboard') state.page = 'Home';
+  if (state.page === 'Courses') state.page = 'Piano year';
+  if (['Library', 'Practice'].includes(state.page)) state.page = 'All songs';
+  if (!destination(state.page)) state.page = 'Home';
   if (skillSlug) Object.assign(state, { page: 'Skill', topic: skillSlug, top: 0 });
   history.replaceState({ library: state }, '');
   // Remember the exact list, scroll position, or lesson to return to. Only
@@ -60,67 +71,51 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
   function rememberPage() {
     if (overview.firstChild?.getTopic) state.topic = overview.firstChild.getTopic();
     state.top = window.scrollY;
+    visits.set(destination(state.page), { ...state });
     history.replaceState({ library: state }, '');
   }
   let closed = false,
     saved = [],
     songs = [],
     loaded = false;
-  const nav = el(
-    'nav',
-    { attrs: { 'aria-label': 'Main' } },
-    [
-      ['Home', 'home'],
-      ['Courses', 'courses'],
-      ['Library', 'library'],
-      ['Theory', 'theory'],
-      ['Progress', 'progress'],
-    ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
-  );
-  const extra = el(
-    'div',
-    { className: 'collections' },
-    [
-      ['Favourites', 'heart'],
-      ['My music', 'folder'],
-    ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
-  );
+  const nav = el('nav', { attrs: { 'aria-label': 'Main' } }, destinations.map((tab) =>
+    button(tab.name, tab.glyph, () => {
+      if (tab === destination(state.page)) return window.scrollTo(0, 0);
+      const last = visits.get(tab);
+      navigate(last?.page || tab.pages[0], last?.topic, { restored: last });
+    }),
+  ));
+  function switcher(name) {
+    const views = destinations.find((tab) => tab.name === name).pages.filter((page) => page !== 'Skill');
+    return el('div', { className: 'views', attrs: { role: 'group', 'aria-label': name + ' views' } },
+      views.map((page) => el('button', {
+        textContent: page,
+        onclick: () => {
+          if (state.page === page) return;
+          const fromExercise = state.page === 'Skill' && state.origin?.page === page;
+          navigate(page, fromExercise ? state.origin.topic : undefined);
+        },
+      })),
+    );
+  }
+  const learning = switcher('Learn');
+  const collections = switcher('Songs');
   const brand = el('h1', { className: 'brand' }, [el('span', { className: 'logo' }), 'Piano Practice']);
   const check = button('Microphone check', 'mic', () => {
     rememberPage();
     onDiagnostics();
   }, 'check');
-  const hero = el('section', { className: 'hero' }, [
-    el('div', { className: 'eyebrow' }, [icon('star'), 'Featured piece']),
-    el('h2', { textContent: STARTER.title }),
-    el('div', { className: 'composer' }, [STARTER.by, el('span', { className: 'dot' }), 'Beginner']),
-    el('div', { className: 'hero-actions' }, [
-      button('Play song', 'play', () => open(STARTER), 'primary'),
-      button(
-        'Listen',
-        'headphones',
-        () => {
-          primePlayback();
-          loadPiano();
-          open(STARTER, STARTER, true);
-        },
-        'secondary',
-      ),
-    ]),
-  ]);
-  const heading = el('h2');
-  const lessonPicker = () => state.page === 'Library' && state.topic === 'lessons';
-  const backToLessons = el('button', { className: 'back', onclick: () => history.back() });
-  const lessonHint = el('div', { className: 'lesson-picker' }, [
-    backToLessons,
-    el('span', { textContent: 'Choose a level, then tap a song to see its lessons.' }),
+  const heading = el('h2', { textContent: 'Song library' });
+  const songHint = el('p', { className: 'song-hint' }, [
+    el('strong', { textContent: 'Practice' }), ' teaches you one section at a time. ',
+    el('strong', { textContent: 'Free play' }), ' opens the whole score.',
   ]);
   const overview = el('section', { className: 'overview' });
   const count = el('span', { className: 'count' });
   const search = el('input', {
     type: 'search',
     value: state.query,
-    placeholder: 'Search songs or composers',
+    placeholder: 'Search music',
     attrs: { 'aria-label': 'Search songs or composers' },
   });
   const input = el('input', { type: 'file', hidden: true, accept: ACCEPT });
@@ -231,14 +226,13 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       ]),
     ]),
     el('div', { className: 'wrap library' }, [
+      learning,
       overview,
       el('div', { className: 'catalogue' }, [
-        hero,
-        lessonHint,
+        collections,
         el('div', { className: 'tools' }, [
           heading,
           count,
-          extra,
           el('label', { className: 'search' }, [icon('search'), search]),
           add,
           input,
@@ -248,6 +242,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
         el('div', { className: 'filters' }, [categories, layouts]),
         more,
         warning,
+        songHint,
         grid,
         empty,
       ]),
@@ -259,6 +254,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       proof,
     ]),
   );
+  const catalogue = host.querySelector('.catalogue');
   const study = songTools(host, open);
   const showPremium = premiumAccess(host, () => {
     navigate('My music');
@@ -266,37 +262,29 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       ? 'Premium ready. Choose Add a piece.'
       : 'Free plan active. Your saved music is still here.';
   });
-  function navigate(page, topic) {
+  function navigate(page, topic, { restored, startSession } = {}) {
     request++;
     const replace = state.page === page;
     rememberPage();
     if (state.page === 'Piano year') stopPlayback();
-    if (replace && state.page === 'Theory') {
-      window.scrollTo(0, 0);
-      return;
-    }
     const openingSkill = page === 'Skill' && ['Theory', 'Piano year'].includes(state.page);
-    const choosingSong = page === 'Library' && topic === 'lessons';
-    state.origin = openingSkill || choosingSong
-      ? { page: state.page, topic: overview.firstChild?.getTopic?.() || state.topic }
-      : null;
     Object.assign(state, {
-      page,
-      topic,
-      query: '',
-      difficulty: '',
-      genre: '',
-      signature: '',
-      skill: '',
-      length: '',
-      top: 0,
-    });
+      page, topic, top: 0,
+      origin: openingSkill ? { page: state.page, topic: state.topic } : null,
+      query: '', difficulty: '', genre: '', signature: '', skill: '', length: '', more: false,
+    }, restored);
     if (replace) history.replaceState({ library: state }, '');
     else history.pushState({ library: state }, '');
-    search.value = '';
+    search.value = state.query;
     message.textContent = '';
     render();
-    window.scrollTo(0, 0);
+    window.scrollTo(0, state.top);
+    if (loaded) state.top = 0;
+    if (startSession) {
+      const session = overview.firstChild;
+      if (session.startSession) session.startSession();
+      else session.querySelector('.year-task.current')?.scrollIntoView({ block: 'start' });
+    }
   }
   let request = 0;
   async function open(
@@ -331,6 +319,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       if (closed || sequence !== request) return;
       rememberPage();
       onOpen({
+        returnTo: destination(state.page).name,
         sightReading: !lesson && reading && reviewBar === null,
         id: full.id,
         title: full.title,
@@ -365,10 +354,21 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     return !state.difficulty || (version.level || arrangementLevels[version.label]) === state.difficulty;
   }
 
+  // Use the most recently practised arrangement when returning to a song.
+  const learningSongs = new Map();
+  const seen = new Set();
+  for (const e of historyLog()) {
+    if (!e.lesson?.startsWith(e.id + '#') || seen.has(e.id)) continue;
+    seen.add(e.id);
+    const l = e.section || findLesson(e);
+    if (l && !(e.lessonPassed && l.number === l.total)) learningSongs.set(e.id, learningSongs.size);
+  }
+  const rank = (p, v) => learningSongs.get(versionID(p, v)) ?? Infinity;
+  const eligible = (p, v) => matches(v) && (state.page !== 'In progress' || learningSongs.has(versionID(p, v)));
   function card(p) {
     // Keep favourites tied to the song even when just one arrangement matches.
-    const available = editions(p).filter(matches);
-    const versions = p.versions ? available : null;
+    const available = editions(p).filter((v) => eligible(p, v));
+    if (state.page === 'In progress') available.sort((a, b) => rank(p, a) - rank(p, b));
     let choice = available.find((v) => versionID(p, v) === preferences.get(idOf(p))) || available[0];
 
     const id = idOf(p);
@@ -391,7 +391,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     const name = el('button', {
       className: p.id ? 'piece-open' : 'shelf-name',
       textContent: p.title,
-      onclick: () => lessonPicker() ? study.teach(p, choice) : open(p, choice),
+      onclick: () => open(p, choice),
     });
     const art = p.file?.startsWith('library/modern/')
       ? el(
@@ -430,7 +430,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     detail.append(tag);
     const actions = el('div', { className: 'song-actions' });
     const preview = el('button', {
-      textContent: 'Preview',
+      className: 'song-preview', textContent: 'Preview',
       attrs: { 'aria-label': 'Preview ' + p.title, 'aria-pressed': 'false' },
       onclick: () => study.preview(p, choice, preview),
     });
@@ -452,28 +452,18 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       detail.append(selector);
     }
     actions.append(
-      preview,
       el('button', {
-        textContent: 'Teach me',
-        attrs: { 'aria-label': 'Teach me ' + p.title },
+        textContent: 'Free play',
+        attrs: { 'aria-label': 'Free play ' + p.title },
+        onclick: () => open(p, choice),
+      }),
+      el('button', {
+        textContent: 'Practice',
+        attrs: { 'aria-label': 'Practice ' + p.title, 'aria-haspopup': 'dialog' },
         onclick: () => study.teach(p, choice),
       }),
     );
-    detail.append(actions);
-    if (versions && !lessonPicker())
-      detail.append(
-        el(
-          'div',
-          { className: 'versions' },
-          versions.map((v) =>
-            el('button', {
-              textContent: v.label,
-              attrs: { 'aria-label': p.title + ': ' + v.label, title: arrangementLevels[v.label] },
-              onclick: () => open(p, v),
-            }),
-          ),
-        ),
-      );
+    if (p.versions && available.length === 1) levelText.textContent += ' · ' + choice.label;
     if (!p.file && p.id)
       detail.append(
         el('button', {
@@ -489,9 +479,17 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
           },
         }),
       );
-    return el('article', { className: 'shelf-piece' }, [art, detail, heart]);
+    return el('article', { className: 'shelf-piece' }, [art, detail, preview, actions, heart]);
   }
   function render() {
+    if (closed) return;
+    // If a lesson opens before the catalogue finishes loading, defer the
+    // refresh until the dialog closes so the requested score stays active.
+    const dialog = host.querySelector('.study-panel[open]');
+    if (dialog) {
+      dialog.addEventListener('close', render, { once: true });
+      return;
+    }
     // Late library results must not close a workshop or release its microphone.
     if (state.page === 'Piano year' && overview.querySelector('.first-studio[open]')) return;
     study.stop();
@@ -525,21 +523,22 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
         }),
       );
     if (hint.hidden) consent.checked = false;
-    heading.textContent = state.page === 'Library' ? 'Song library' : state.page;
-    const inLibrary = ['Library', 'My music', 'Favourites'].includes(state.page);
-    const parent = state.page === 'Skill' ? state.origin?.page || 'Theory' : state.page;
-    const section = lessonPicker() || parent === 'Piano year' || parent === 'Practice' ? 'Courses'
-      : inLibrary ? 'Library' : parent === 'Daily workout' ? 'Home' : parent;
-    document.title = state.page + ' · Piano Practice';
-    for (const b of nav.children) {
-      const active = b.textContent === section;
-      selected(b, active);
-      if (active) b.setAttribute('aria-current', 'page');
+    const section = destination(state.page);
+    const inLibrary = section.name === 'Songs';
+    document.title = (state.page === 'Skill' ? 'Exercise' : state.page) + ' · Piano Practice';
+    destinations.forEach((tab, i) => {
+      const b = nav.children[i];
+      selected(b, tab === section);
+      if (tab === section) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
+    });
+    learning.hidden = section.name !== 'Learn';
+    const view = state.page === 'Skill' ? state.origin?.page || 'Theory' : state.page;
+    for (const group of [learning, collections]) {
+      for (const b of group.children) selected(b, b.textContent === view);
     }
-    for (const b of extra.children) selected(b, b.textContent === state.page);
     overview.hidden = inLibrary;
-    overview.nextElementSibling.hidden = !inLibrary;
+    catalogue.hidden = !inLibrary;
     if (!inLibrary) {
       overview.replaceChildren(
         ...dashboard(state.page, [STARTER, ...songs, ...saved], open, navigate, state.topic, study, state.origin),
@@ -560,21 +559,18 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     clear.hidden = !state.difficulty && !state.genre && !advanced;
     for (const b of layouts.children) selected(b, b.getAttribute('aria-label') === state.layout + ' view');
     categories.hidden = !hint.hidden;
-    // Keep the results and their Preview / Teach me controls near the search.
-    lessonHint.hidden = !lessonPicker();
-    if (lessonPicker()) {
-      backToLessons.textContent = state.origin?.page || 'Practice';
-      backToLessons.setAttribute('aria-label', 'Back to ' + backToLessons.textContent);
-    }
-    extra.hidden = lessonPicker();
-    hero.hidden = lessonPicker() || state.page !== 'Library' || !!state.query.trim() || !clear.hidden;
-    const results = [...saved, ...songs, STARTER].filter((p) => {
+    const results = [...saved, STARTER, ...songs].filter((p) => {
       if (state.page === 'Favourites' && !favourites.has(idOf(p))) return false;
       if (state.page === 'My music' && (!p.id || p.file)) return false;
       if (state.genre && state.genre !== p.genre && !(state.genre === 'Christmas' && p.holiday)) return false;
-      if (!editions(p).some(matches)) return false;
+      if (!editions(p).some((v) => eligible(p, v))) return false;
       return normalise(p.title + ' ' + (p.by || '')).includes(normalise(state.query.trim()));
     });
+    if (state.page === 'In progress') {
+      const position = (p) => Math.min(...editions(p).map((v) => rank(p, v)));
+      results.sort((a, b) => position(a) - position(b));
+    }
+    songHint.hidden = !results.length;
     count.textContent = results.length;
     grid.className = 'songs ' + state.layout;
     grid.replaceChildren(...results.map(card));
@@ -584,7 +580,9 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
         ? 'No matches. Try another search or filter.'
         : state.page === 'Favourites'
           ? 'Tap the heart on a piece to save it here.'
-          : 'Add a piece to get started.';
+          : state.page === 'In progress'
+            ? 'Choose Practice on a song and play a few notes. Your lessons will appear here.'
+            : 'Add a piece to get started.';
   }
   async function refresh() {
     saved = await listPieces().catch(() => []);
@@ -635,7 +633,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     performance.measure('piano.coach.' + (plan ? 'ready' : 'fallback'), { start: started });
     if (!closed && message.textContent === pending) {
       message.textContent = plan
-        ? 'AI coaching ready. Open Teach me for the new tips.'
+        ? 'AI coaching ready. Open Practice for the new tips.'
         : 'AI unavailable. Local lessons are ready.';
     }
     if (plan) window.dispatchEvent(new CustomEvent('piano-coach-ready', { detail: id }));

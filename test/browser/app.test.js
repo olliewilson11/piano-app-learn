@@ -13,11 +13,11 @@ const withTone = (fn) => withPage(fn, { fakeMicWav: toneWav() });
 async function openApp(page, baseUrl) {
   await page.emulateMedia({ reducedMotion: 'reduce' });       // the marker jumps, so its place can be read at once
   await page.goto(baseUrl + '/index.html?test=1');
-  await page.getByRole('button', { name: 'Library', exact:true }).waitFor();
+  await page.getByRole('button', { name: 'Songs', exact:true }).waitFor();
 }
 async function openLibrary(page, baseUrl) {
   await openApp(page, baseUrl);
-  await page.getByRole('button', { name: 'Library', exact:true }).click();
+  await page.getByRole('button', { name: 'Songs', exact:true }).click();
   await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
   await page.locator('.piece-open').first().waitFor();          // the list is drawn once the store has answered
 }
@@ -27,7 +27,7 @@ async function waitForPlayer(page) {
 }
 async function openStarter(page, baseUrl) {
   await openLibrary(page, baseUrl);
-  await page.getByRole('button', { name: 'Play song' }).click();
+  await page.getByRole('button', { name: 'Free play Ode to Joy' }).click();
   await waitForPlayer(page);
 }
 const verdict = (page, v) => page.evaluate((x) => window.__test.verdict(x), v);
@@ -74,8 +74,8 @@ test('home opens the library and links to practice and microphone check', async 
     await openApp(page, baseUrl);
 
     assert.equal(await page.getByRole('heading', { name: 'Piano practice' }).isVisible(), true);
-    assert.equal(await page.getByRole('button', { name: 'Library', exact:true }).isEnabled(), true);
-    assert.equal(await page.getByRole('button',{name:'Play song'}).isEnabled(),true);
+    assert.equal(await page.getByRole('button', { name: 'Songs', exact:true }).isEnabled(), true);
+    assert.equal(await page.getByRole('button',{name:'Start session'}).isEnabled(),true);
     assert.equal(await page.getByRole('button', { name: 'Microphone check' }).isVisible(), true);
     assert.deepEqual(errors, []);
   });
@@ -89,9 +89,9 @@ test('the microphone check opens from home and lets go of the microphone on the 
     await page.getByRole('button', { name: 'Microphone check' }).click();
     await page.getByRole('heading', { name: 'Microphone check' }).waitFor();
     await page.waitForFunction(() => document.querySelector('[data-fact="notes"]')?.textContent === 'A4', null, { timeout: 5000 });
-    await page.getByRole('button', { name: 'Home' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
 
-    await page.getByRole('button', { name: 'Library', exact:true }).waitFor();
+    await page.getByRole('button', { name: 'Songs', exact:true }).waitFor();
     assert.deepEqual(await trackStates(page), ['ended']);
   });
 });
@@ -470,7 +470,7 @@ test('Listen plays on from the bar the marker is in with the microphone closed, 
     assert.equal(await page.getByRole('button', { name: 'Listen' }).isVisible(), true);
     assert.equal(await page.getByRole('button', { name: 'Allow microphone' }).isVisible(), false);
 
-    await page.getByRole('button', { name: 'Pieces' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
     await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
     assert.deepEqual(await trackStates(page), ['ended', 'ended']);
   });
@@ -527,7 +527,7 @@ test('the screen is kept awake while the player is open', async () => {
     await openStarter(page, baseUrl);
     assert.deepEqual(await page.evaluate(() => window.wake), { asked: ['screen'], released: 0 });
 
-    await page.getByRole('button', { name: 'Pieces' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
     await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
     assert.equal(await page.evaluate(() => window.wake.released), 1);
   });
@@ -548,7 +548,7 @@ test('on a phone held sideways the player fits the screen and the music is drawn
     });
 
     assert.equal(layout.pageScrolls, false);
-    assert.deepEqual(layout.controls.map(([label]) => label), ['Pieces', 'Right', 'Left', 'Both', 'Listen', 'Coach', 'Hear note', 'Hide controls', 'Allow microphone', 'Connect MIDI']);
+    assert.deepEqual(layout.controls.map(([label]) => label), ['Back', 'Right', 'Left', 'Both', 'Listen', 'Coach', 'Hear note', 'Hide controls', 'Allow microphone', 'Connect MIDI']);
     assert.ok(layout.controls.every(([, visible, height]) => visible && height >= 40), JSON.stringify(layout.controls));
     assert.ok(layout.boxHeight >= 250, `score box ${layout.boxHeight}`);
     assert.ok(layout.musicHeight >= 200 && layout.musicHeight <= layout.boxHeight, `music ${layout.musicHeight} in ${layout.boxHeight}`);
@@ -618,7 +618,7 @@ test('the microphone cannot be asked for until the music is on the screen', asyn
       await route.continue();
     });
     await openLibrary(page, baseUrl);
-    await page.getByRole('button', { name: 'Play song' }).click();
+    await page.getByRole('button', { name: 'Free play Ode to Joy' }).click();
 
     const allow = page.getByRole('button', { name: 'Allow microphone' });
     await allow.waitFor();

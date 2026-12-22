@@ -1,6 +1,6 @@
 # Piano year
 
-[Start the course](https://olliewilson11.github.io/piano-app-learn/#piano-year) or open **Courses → Start piano year**. This independent programme starts with finding middle C and ends with three two-handed performances. The level refers to the exact editions in this library. The Beethoven selection is a sixteen-bar arrangement of the theme.
+[Start the course](https://olliewilson11.github.io/piano-app-learn/#piano-year) or open **Learn → Piano year**. This independent programme starts with finding middle C and ends with three two-handed performances. The level refers to the exact editions in this library. The Beethoven selection is a sixteen-bar arrangement of the theme.
 
 ## Week one at the piano
 
@@ -37,9 +37,9 @@ Try five sessions with two flexible rest or catch-up days. The 260 sessions allo
 
 ## Using feedback
 
-Learn mode waits for notes and requires every step with at least 80% correct attempts. From week two onward, unprompted reading and recall require 90%. Timed performances use separate pitch and rhythm goals at or above the weekly tempo. The timing measure counts attacks near their intended time. Chords count as one onset. Listen for note length, balance and pedal yourself. Neither the percentage nor the time spent measures posture, comfort or expressive control.
+Note by note mode waits for notes and requires every step with at least 80% correct attempts. From week two onward, unprompted reading and recall require 90%. Timed performances use separate pitch and rhythm goals at or above the weekly tempo. The timing measure counts attacks near their intended time. Chords count as one onset. Listen for note length, balance and pedal yourself. Neither the percentage nor the time spent measures posture, comfort or expressive control.
 
-After a missed run choose the suggested bar. Play it three times cleanly in Learn, then return to the session and repeat the full timed run. The isolated practice does not pass the performance. For rhythm trouble, return to the session and use **Tap the rhythm**. The dots show attack spacing starting near the most troublesome bar. Tap once per attack. The first tap sets the start. Slow the replay down as needed.
+After a missed run choose the suggested bar. Play it three times cleanly in Note by note mode, then return to the session and repeat the full timed run. The isolated practice does not pass the performance. For rhythm trouble, return to the session and use **Tap the rhythm**. The dots show attack spacing starting near the most troublesome bar. Tap once per attack. The first tap sets the start. Slow the replay down as needed.
 
 Allow the microphone and let the room measurement finish before playing. For a digital piano, MIDI is the most reliable way to measure all the notes in a chord. The on-screen keyboard is available in Coach and appears automatically in timed runs without another input. A microphone may leave pitches unchecked. A passing score on checked pitches earns session credit, with a separate flag until a fully checked performance. Use an acoustic or digital piano regularly for physical technique. Ask a teacher to assess movement and sound if possible. Stop if anything hurts.
 

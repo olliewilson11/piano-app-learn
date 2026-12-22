@@ -7,7 +7,7 @@ const right = { verdict: 'right', missing: [], wrong: [], unchecked: [] };
 async function openLibrary(page, baseUrl) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(baseUrl + '/index.html?test=1');
-  await page.getByRole('button', { name: 'Library', exact:true }).click();
+  await page.getByRole('button', { name: 'Songs', exact:true }).click();
   await page.getByRole('heading', { name: /Song library|My music/ }).waitFor();
   await page.locator('.piece-open').first().waitFor();
 }
@@ -27,8 +27,11 @@ test('library includes arrangements, classics and three versions of each carol',
   await withPage(async (page, baseUrl, errors) => {
     await openShelves(page, baseUrl);
     assert.equal(await page.locator('.shelf-piece').count(),171);
-    assert.equal(await page.locator('.versions').count(),18);
-    assert.equal(await page.locator('.versions button').count(),54);
+    // Jingle Bells also has four generated levels, separate from the 18 arranged carols.
+    const carols = page.locator('.shelf-piece:has(select option:nth-child(3):last-child)');
+    assert.equal(await carols.count(), 18);
+    assert.equal(await carols.locator('.genre', { hasText: 'Christmas' }).count(), 18);
+    assert.equal(await carols.locator('select option').count(), 54);
     assert.deepEqual(errors, []);
   });
 });
@@ -37,16 +40,18 @@ test('a carol comes in three steps, and each step opens its own music', async ()
   await withPage(async (page, baseUrl) => {
     await openShelves(page, baseUrl);
     const row = page.locator('.shelf-piece', { hasText: 'Silent Night' });
-    assert.deepEqual(await row.locator('.versions button').allTextContents(), ['Tune', 'With bass', 'Full']);
+    assert.deepEqual(await row.locator('select option').allTextContents(), ['Beginner', 'Easy', 'Intermediate']);
 
-    await page.getByRole('button', { name: 'Silent Night: Tune' }).click();
+    await page.getByLabel('Arrangement for Silent Night').selectOption({ label: 'Beginner' });
+    await page.getByRole('button', { name: 'Free play Silent Night', exact: true }).click();
     await waitForPlayer(page);
     assert.equal(await text(page, '.bar-title'), 'Silent Night: Tune');
     assert.equal(await page.locator('[data-staff="1"]').count(), 0);          // the tune alone has no left hand
     assert.equal(await text(page, '.status-clean'), 'Clean bars: 0 of 12');
 
-    await page.getByRole('button', { name: 'Pieces' }).click();
-    await page.getByRole('button', { name: 'Silent Night: Full' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByLabel('Arrangement for Silent Night').selectOption({ label: 'Intermediate' });
+    await page.getByRole('button', { name: 'Free play Silent Night', exact: true }).click();
     await waitForPlayer(page);
     assert.equal(await text(page, '.bar-title'), 'Silent Night: Full');
     assert.ok(await page.locator('[data-staff="1"]').count() > 40);
@@ -68,13 +73,13 @@ test('a piece that comes in one version opens from its name, a compressed file i
 test('clean bars in a library piece are kept for the next time it is opened', async () => {
   await withPage(async (page, baseUrl) => {
     await openShelves(page, baseUrl);
-    await page.getByRole('button', { name: 'Good King Wenceslas: Tune' }).click();
+    await page.getByRole('button', { name: 'Free play Good King Wenceslas' }).click();
     await waitForPlayer(page);
     await play(page, 4);                                                       // the first bar: four notes
     assert.match(await text(page, '.status-clean'), /^Clean bars: 1 of /);
 
     await openShelves(page, baseUrl);                                          // a fresh load of the page
-    await page.getByRole('button', { name: 'Good King Wenceslas: Tune' }).click();
+    await page.getByRole('button', { name: 'Free play Good King Wenceslas' }).click();
     await waitForPlayer(page);
 
     assert.match(await text(page, '.status-clean'), /^Clean bars: 1 of /);
@@ -91,7 +96,7 @@ test('coming back from a library piece returns to the same place in the list', a
 
     await button.click();
     await waitForPlayer(page);
-    await page.getByRole('button', { name: 'Pieces' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
     await page.locator('.shelf-piece').nth(30).waitFor();
 
     await page.waitForFunction((top) => Math.abs(document.scrollingElement.scrollTop - top) < 4, before, { timeout: 3000 });
@@ -119,7 +124,8 @@ test('a library piece that cannot be fetched says it needs a connection, and the
     await page.route('**/library/christmas/joy-to-the-world-1-tune.musicxml', (route) => route.abort());
     await openShelves(page, baseUrl);
 
-    await page.getByRole('button', { name: 'Joy to the World: Tune' }).click();
+    await page.getByLabel('Arrangement for Joy to the World').selectOption({ label: 'Beginner' });
+    await page.getByRole('button', { name: 'Free play Joy to the World', exact: true }).click();
     await page.getByText('This piece needs a connection the first time it is opened.').waitFor();
 
     assert.equal(await page.getByRole('heading', { name: 'Song library' }).isVisible(), true);
@@ -133,7 +139,7 @@ test('when the library cannot be loaded the screen says so, and the player\'s ow
     await page.getByText('The library could not be loaded.').waitFor();
     assert.equal(await page.locator('.shelf-piece').count(), 1);
 
-    await page.getByRole('button', { name: 'Play song' }).click();
+    await page.getByRole('button', { name: 'Free play Ode to Joy' }).click();
     await waitForPlayer(page);
     assert.equal(await text(page, '.bar-title'), 'Ode to Joy');
   });
@@ -188,19 +194,19 @@ test('difficulty and genre combine with search and select the matching arrangeme
     assert.ok((await titles.allTextContents()).includes('Sakura Sakura'));
     await genre.selectOption('Christmas');
     await page.getByRole('searchbox').fill('silent');
-    assert.deepEqual(await page.locator('.versions button').allTextContents(), ['With bass']);
+    assert.match(await page.locator('.level').innerText(), /With bass/);
     await page.getByRole('button', { name: 'Silent Night', exact: true }).click();
     await waitForPlayer(page);
     assert.equal(await text(page, '.bar-title'), 'Silent Night: With bass');
-    await page.getByRole('button', { name: 'Pieces' }).click();
-    await page.locator('.versions').waitFor();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.locator('.level').waitFor();
     assert.equal(await level.inputValue(), 'Easy');
     assert.equal(await genre.inputValue(), 'Christmas');
     await level.selectOption('Beginner');
-    assert.deepEqual(await page.locator('.versions button').allTextContents(), ['Tune']);
+    assert.match(await page.locator('.level').innerText(), /Tune/);
     await page.getByRole('button', { name: 'Clear filters' }).click();
     assert.equal(await page.getByRole('searchbox').inputValue(), 'silent');
-    assert.equal(await page.locator('.versions button').count(), 3);
+    assert.equal(await page.locator('article select option').count(), 3);
     await page.getByRole('searchbox').fill('');
     assert.equal(await page.locator('article').count(), 171);
     assert.deepEqual(errors, []);

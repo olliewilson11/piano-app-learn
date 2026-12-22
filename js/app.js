@@ -51,7 +51,10 @@ const screens = {
       onNext: (lesson) => show('player', { ...piece, lesson, hand: lesson.hand }),
     }),
   diagnostics: () => {
-    const back = el('button', { type: 'button', className: 'back', textContent: 'Home' });
+    document.title = 'Microphone check · Piano Practice';
+    const back = el('button', {
+      type: 'button', className: 'back', textContent: 'Back', attrs: { 'aria-label': 'Back' },
+    });
     const body = el('div');
     back.addEventListener('click', () => history.back());
     host.replaceChildren(el('div', { className: 'page' }, [back, body]));

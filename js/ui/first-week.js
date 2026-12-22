@@ -280,6 +280,7 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
     }
   };
   panel.dispose = dispose;
+  panel.startSession = done ? goToCheck : nextStep;
   function start(i) {
     stop();
     cancel();

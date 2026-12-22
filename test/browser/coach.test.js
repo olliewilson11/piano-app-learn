@@ -8,7 +8,8 @@ const wrong = { verdict: 'wrong', missing: [64], wrong: [65], unchecked: [] };
 test('coach corrects a miss, restarts after two, and releases after three clean passes', async () => {
   await withPage(async (page, url, errors) => {
     await page.goto(url + '/?test');
-    await click(page, 'Play song');
+    await click(page, 'Songs');
+    await click(page, 'Free play Ode to Joy');
     await page.waitForFunction(() => window.__test);
     await page.getByRole('radio', { name: 'Right' }).click();
     await click(page, 'Coach');
@@ -37,8 +38,9 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
   await withPage(async (page, url, errors) => {
     await page.goto(url + '/?test');
     page.setDefaultTimeout(8000);
-    await click(page, 'Practice');
-    await page.locator('.course').first().locator('.chapter button').nth(3).click();
+    await click(page, 'Songs');
+    await click(page, 'Practice Ode to Joy');
+    await page.locator('.study-panel').locator('.chapter button').nth(3).click();
     await click(page, 'Start');
     await page.waitForFunction(() => window.__test);
     await click(page, 'Controls');
@@ -61,7 +63,7 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
     });
     await click(page, 'Hear note');
     await page.waitForFunction(() => window.buffers === 1, null, { timeout: 3000 });
-    await click(page, 'Pieces');
+    await click(page, 'Back');
     await page.reload();
     await click(page, 'Resume lesson');
     await click(page, 'Start');
@@ -78,11 +80,11 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
 test('search ignores accents and favourites survive reload', async () => {
   await withPage(async (page, url) => {
     await page.goto(url + '/?test');
-    await click(page, 'Library');
+    await click(page, 'Songs');
     await page.getByRole('searchbox').fill('frere');
     await click(page, 'Favourite Frère Jacques');
     await page.reload();
-    await click(page, 'Library');
+    await click(page, 'Songs');
     await click(page, 'Favourites');
     await page.getByText('Frère Jacques', { exact: true }).waitFor();
     assert.equal(await page.locator('article').count(), 1);

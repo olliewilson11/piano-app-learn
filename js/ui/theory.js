@@ -607,7 +607,7 @@ export function theory(topic, pieces, open, navigate) {
     if (body.isConnected && body.getBoundingClientRect().top < 0) body.scrollIntoView();
   }
   change(names.includes(topic) ? topic : names[0]);
-  const node = panel(controls(label('strong', 'Theory'), select), links, body);
+  const node = panel(controls(label('strong', 'Topic'), select), links, body);
   node.classList.add('theory');
   node.updatePieces = (updated) => {
     pieces.splice(0, pieces.length, ...updated);

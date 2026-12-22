@@ -8,19 +8,34 @@ The library has 147 songs and 24 technique exercises. There are 207 stored score
 
 Week one now includes [five guided beginner sessions](docs/piano-year.md#week-one-at-the-piano), each with five interactive skills, extra patterns based on mistakes and a song check.
 
-[Start Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) or choose **Courses → Start piano year**. The [52-week course](docs/piano-year.md) offers five sessions per week across four terms, starting from middle C. It combines 52 studies, ear patterns, sight-reading, tap-along rhythm practice, repertoire, recall and timed performances. The last three weeks present the library’s Intermediate editions of Paper Satellites, Für Elise · Theme and The Spa. Progress keeps year results separately from practice history and individual song lessons, including a count of fully checked performances.
+[Start Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) or choose **Learn → Piano year**. The [52-week course](docs/piano-year.md) offers five sessions per week across four terms, starting from middle C. It combines 52 studies, ear patterns, sight-reading, tap-along rhythm practice, repertoire, recall and timed performances. The last three weeks present the library’s Intermediate editions of Paper Satellites, Für Elise · Theme and The Spa. Progress keeps year results separately from practice history and individual song lessons, including a count of fully checked performances.
 
 ## Applying theory
 
-**Theory → Try it in a song** links each topic and sight-reading skill to a passage. Open the exercise for a warm-up, a concept check and three playing checkpoints. Related exercises are also available within Piano year. Each exercise retains its own results in this browser. See the [exercise guide](docs/syllabus.md) for the skills and musical goals.
+**Learn → Theory → Try it in a song** links each topic and sight-reading skill to a passage. Open the exercise for a warm-up, a concept check and three playing checkpoints. Related exercises are also available within Piano year. Each exercise retains its own results in this browser. See the [exercise guide](docs/syllabus.md) for the skills and musical goals.
 
-## Home
+## Finding your way
 
-- **Practice** opens guided lessons for individual songs. **Courses** brings Piano year and song lessons together. Select an arrangement, press Preview for an opening excerpt or Teach me for short, score-derived lessons. The five guided pieces have 27 separately written lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Learn with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
-- **Free play** opens the song library. Pick an arrangement and play the full score on your piano. Connect a microphone or MIDI for feedback. Without one, timed runs follow the music without saving a score.
-- **Theory** explains note names, interval spelling, triads, key signatures and listening with audible examples. Practise one octave up and down in all 12 keys with major, natural minor, harmonic minor and classical melodic minor scales or major and minor tonic arpeggios. The major forms link to the corresponding library scores. Progress shows first-try results by topic.
-- **Theory → Sight-reading** generates fresh 4/4 passages for either hand or both. Scan the score, then use Start run in Performance to check pitch and timing. **Level guide** groups nine skills under the same four levels as the library, from Beginner through Easy and Intermediate to Advanced. Each skill has a concept question, a related scale and a reading target. Aim for 90% notes and 80% on beat in three different fully checked scores at or above the suggested tempo for the chosen hand setting. The targets use recent practice history and allow replays.
-- **Daily workout** offers a clean-bar goal, warm-up, slower timing work, recent trouble spots and a new piece. Phones show the main navigation below the content in portrait. The full-screen lesson and score have their own controls.
+The same four destinations appear at the bottom on phones in portrait and in the header on larger screens.
+
+| Destination | What you can do there |
+| --- | --- |
+| **Home** | Start the next Piano year session, pick up a particular lesson or piece, or try today’s workout. |
+| **Learn** | Follow Piano year or choose a Theory topic and try it in a real song. |
+| **Songs** | Choose a piece and arrangement. Switch between All songs, In progress, Favourites and My music. |
+| **Progress** | Review results, practice history and difficult bars. |
+
+### Working on a song
+
+- **Preview** plays a short excerpt of the selected arrangement.
+- **Practice** opens guided lessons for the selected arrangement. Use Listen to hear the full piece. The five featured arrangements have 27 separately written lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Note by note mode with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
+- **Free play** opens the full score on your piano. Tapping the song title does the same thing. Connect a microphone or MIDI for feedback. Without one, timed runs follow the music without saving a score.
+
+### Learning and review
+
+- **Learn → Theory** explains note names, interval spelling, triads, key signatures and listening with audible examples. Practise one octave up and down in all 12 keys with major, natural minor, harmonic minor and classical melodic minor scales or major and minor tonic arpeggios. The major forms link to the corresponding library scores. Progress shows first-try results by topic.
+- **Learn → Theory → Sight-reading** generates fresh 4/4 passages for either hand or both. Scan the score, then use Start run in Performance to check pitch and timing. **Level guide** groups nine skills under the same four levels as the library, from Beginner through Easy and Intermediate to Advanced. Each skill has a concept question, a related scale and a reading target. Aim for 90% notes and 80% on beat in three different fully checked scores at or above the suggested tempo for the chosen hand setting. The targets use recent practice history and allow replays.
+- **Home → Daily workout** offers a clean-bar goal, warm-up, slower timing work, recent trouble spots and a new piece. Phones show the main navigation below the content in portrait. The full-screen lesson and score have their own controls.
 
 ## Practising a song
 
@@ -37,7 +52,7 @@ Choose a mode in the blue strip below the music.
 
 | Mode | How to play |
 | --- | --- |
-| Learn | Work note by note. Open Results after the last note. |
+| Note by note | The score waits for the right notes. Open Results after the last note. |
 | Echo | Listen to a bar, then play it back. The microphone pauses during each demonstration. |
 | Memory | Play with the notation hidden. Listen reveals the score during playback. |
 | Smart | Start a three-pass loop on a difficult bar from a previous session for the selected hand. |

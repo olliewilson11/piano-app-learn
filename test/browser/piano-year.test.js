@@ -58,8 +58,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
     async (page, url, errors) => {
       page.setDefaultTimeout(9000);
       await page.goto(url + '/?test');
-      await click(page, 'Courses');
-      await click(page, 'Start piano year');
+      await click(page, 'Learn');
       await page.getByText(/C4 · Right hand · Thumb/).waitFor();
       await click(page, 'Show me');
       await page.getByText(/D4 · Right hand · Index/).waitFor();
@@ -75,8 +74,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
         .getByText(/Frère Jacques/)
         .waitFor();
       await page.reload();
-      await click(page, 'Courses');
-      await click(page, 'Continue piano year');
+      await click(page, 'Learn');
       await page.locator('.year-task.current').getByRole('button', { name: 'Hear passage' }).click();
       await click(page, 'Stop');
       await page.locator('.year-task.current').getByRole('button', { name: 'Practise' }).click();

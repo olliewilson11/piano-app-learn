@@ -9,6 +9,7 @@ test('a theory round leads to the matching bars, previews and resumes the same s
     async (page, url, errors) => {
       page.setDefaultTimeout(9000);
       await page.goto(url + '/?test');
+      await click(page, 'Learn');
       await click(page, 'Theory');
       await page.getByLabel('Theory topic').selectOption('Intervals');
       for (const [i, midi] of [62, 65, 65, 63, 60, 64, 72].entries()) {
@@ -102,11 +103,12 @@ test('old bookmarks open Piano year and every Theory topic links to a real passa
     page.setDefaultTimeout(7000);
     await page.goto(url + '/?test#syllabus');
     await page.getByText(/All 52 weeks/).waitFor();
-    for (const section of ['Courses', 'Progress']) {
+    for (const section of ['Learn', 'Progress']) {
       await click(page, section);
       assert.doesNotMatch(await page.locator('body').innerText(), /syllabus|48 lessons|144 playing/i);
-      assert.equal(await page.locator('.year-banner').count(), 1);
+      await page.getByText(/260 sessions/).first().waitFor();
     }
+    await click(page, 'Learn');
     await click(page, 'Theory');
     const transfer = page.locator('.song-transfer');
     const topic = page.getByLabel('Theory topic');
@@ -161,6 +163,7 @@ test('a saved independent attempt stays open after reload and ends at its own ex
           return { cue, hint, result };
         }, wrong);
       };
+      await click(page, 'Learn');
       await click(page, 'Theory');
       await click(page, 'Open lesson');
       const failed = await attempt(true);
@@ -169,6 +172,7 @@ test('a saved independent attempt stays open after reload and ends at its own ex
       assert.equal(failed.result.lesson, solo.id);
       await page.getByText(/89% accuracy.*Focus on bar 1/).waitFor();
       await page.reload();
+      await click(page, 'Learn');
       await click(page, 'Theory');
       await click(page, 'Open lesson');
       await page.getByText('Playing checkpoints · 2 / 3').waitFor();

@@ -183,7 +183,7 @@ export function skillPractice(slug, pieces, open, navigate, study, origin) {
       text(
         'small',
         piece
-          ? 'In Learn, play every step with at least ' +
+          ? 'In Note by note mode, play every step with at least ' +
               (stage.independent ? '90%' : '80%') +
               ' accuracy. Judge timing and tone by ear.'
           : 'If this score stays unavailable, reconnect and reload.',

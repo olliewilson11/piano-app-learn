@@ -1,5 +1,4 @@
 import { checkpoints } from './syllabus-data.js';
-import { el } from './dom.js';
 
 const courses = [
   [
@@ -247,62 +246,12 @@ function makeLessons(id, steps) {
 
   return lessons;
 }
+export function guidedCourse(id) {
+  const course = courses.find(([slug]) => id === slug || id.endsWith('/' + slug + '.musicxml'));
+  if (course) return { title: course[1], lessons: makeLessons(id, course[2]) };
+}
+
 export function findLesson(entry) {
   if (entry.lesson?.startsWith('syllabus#')) return checkpoints.find((l) => l.id === entry.lesson);
-  const course = courses.find(([slug]) => entry.id === slug || entry.id.endsWith('/' + slug + '.musicxml'));
-  return course && makeLessons(entry.id, course[2]).find((l) => l.id === entry.lesson);
-}
-export function courseList(index, open) {
-  const done = completions();
-  return el(
-    'div',
-    { className: 'courses' },
-    courses.flatMap(([slug, subtitle, steps]) => {
-      const match = [...index].find(([id]) => id === slug || id.endsWith('/' + slug + '.musicxml'));
-      if (!match) return [];
-      const [id, { p, v }] = match;
-      const lessons = makeLessons(id, steps);
-      const next = lessons.find((l) => !done[l.id]);
-      const count = lessons.filter((l) => done[l.id]).length;
-      const label = (textContent, tag = 'small') => el(tag, { textContent });
-      const panel = el(
-        'details',
-        {
-          className: 'course',
-          open:
-            (count > 0 && !!next) ||
-            (slug === 'starter' &&
-              Object.keys(done).every((id) => id.startsWith('year#') || id.startsWith('syllabus#'))),
-        },
-        [
-          el('summary', {}, [
-            el('img', { src: 'art/' + p.cover + '.webp', alt: '' }),
-            el('div', {}, [label(p.title, 'strong'), label(subtitle)]),
-            label(count + ' / ' + steps.length, 'b'),
-          ]),
-          ...lessons.map((l) =>
-            el('div', { className: 'chapter' }, [
-              el('div', {}, [
-                label(l.number + '. ' + l.title, 'strong'),
-                label(
-                  'Bar' +
-                    (l.start === l.end ? ' ' + l.start : 's ' + l.start + '–' + l.end) +
-                    ' · ' +
-                    l.hand +
-                    ' · ' +
-                    l.tip,
-                ),
-              ]),
-              el('button', {
-                className: l === next ? 'primary' : 'bar-button',
-                textContent: done[l.id] ? 'Replay' : l === next ? 'Start lesson' : 'Try',
-                onclick: () => open(p, v, false, null, l.hand, null, 52, l),
-              }),
-            ]),
-          ),
-        ],
-      );
-      return [panel];
-    }),
-  );
+  return guidedCourse(entry.id)?.lessons.find((l) => l.id === entry.lesson);
 }

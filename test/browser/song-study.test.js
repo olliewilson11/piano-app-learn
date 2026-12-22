@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withPage } from '../helpers/browser.js';
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
-test('preview follows the selected edition and Teach me prepares a playable passage', async () => {
+test('preview follows the selected edition and Practice prepares a playable passage', async () => {
   await withPage(async (page, url, errors) => {
     page.setDefaultTimeout(12000);
     await page.goto(url + '/?test');
-    await click(page, 'Library');
+    await click(page, 'Songs');
     await page.getByRole('searchbox').fill('Neon Tide');
     await page.evaluate(() => {
       window.started = 0;
@@ -22,7 +22,7 @@ test('preview follows the selected edition and Teach me prepares a playable pass
     assert.equal(await preview.textContent(), 'Stop');
     await page.getByLabel('Arrangement for Neon Tide').selectOption({ label: 'Beginner' });
     assert.equal(await preview.textContent(), 'Preview');
-    await click(page, 'Teach me Neon Tide');
+    await click(page, 'Practice Neon Tide');
     await click(page, 'Start lesson');
     await click(page, 'Start');
     await page.waitForFunction(() => window.__test);
@@ -36,7 +36,7 @@ test('preview follows the selected edition and Teach me prepares a playable pass
       )
         window.__test.verdict({ verdict: 'right', unchecked: [], missing: [], wrong: [] });
     });
-    await click(page, 'Pieces');
+    await click(page, 'Back to Songs');
     await click(page, 'Home');
     await click(page, 'Resume lesson');
     await page.waitForFunction(() => window.__test);
@@ -69,12 +69,11 @@ test('old daily sessions reopen as regular practice and leave song courses avail
     await click(page, 'Continue');
     await page.waitForFunction(() => window.__test && document.querySelector('.score svg'));
     assert.equal(await page.locator('.lesson-button, .lesson-panel[open]').count(), 0);
-    await click(page, 'Pieces');
-    await click(page, 'Courses');
-    await page.locator('.course[open]').waitFor();
+    await click(page, 'Back');
+    await click(page, 'Songs');
+    await click(page, 'Practice Ode to Joy');
+    await page.locator('.study-panel .chapter').first().waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(), /daily path|day 1/i);
-    await click(page, 'Browse songs');
-    await page.getByRole('heading', { name: 'Song library' }).waitFor();
     assert.deepEqual(errors, []);
   });
 });
@@ -88,13 +87,13 @@ async function serveEdition(page, url, edition) {
     });
   });
   await page.goto(url + '/?test');
-  await click(page, 'Library');
+  await click(page, 'Songs');
 }
 test('Pages lab has direct imports without a commercial prompt', async () => {
   await withPage(
     async (page, url) => {
       await page.goto(url + '/?test');
-      await click(page, 'Library');
+      await click(page, 'Songs');
       await click(page, 'My music');
       assert.doesNotMatch(await page.locator('body').innerText(), /Premium|upgrade/i);
       const picker = page.waitForEvent('filechooser', { timeout: 5000 });
@@ -117,7 +116,7 @@ test('private checkout can be cancelled, upgraded and reset without losing impor
       await click(page, 'Continue to checkout');
       await click(page, 'Confirm test upgrade');
       await page.reload();
-      await click(page, 'Library');
+      await click(page, 'Songs');
       const picker = page.waitForEvent('filechooser');
       await click(page, 'Add a piece');
       await (
@@ -127,7 +126,7 @@ test('private checkout can be cancelled, upgraded and reset without losing impor
         mimeType: 'audio/midi',
         buffer: Buffer.from('4d546864000000060000000100604d54726b0000000c00903c5060803c0000ff2f00', 'hex'),
       });
-      await click(page, 'Teach me saved');
+      await click(page, 'Practice saved');
       await page.keyboard.press('Escape');
       await click(page, 'Manage Premium');
       await click(page, 'Switch to Free');
@@ -168,7 +167,7 @@ test('Premium coach receives numerical summaries only with an invite and consent
       mimeType: 'audio/midi',
       buffer: Buffer.from('4d546864000000060000000100604d54726b0000000c00903c5060803c0000ff2f00', 'hex'),
     });
-    await click(page, 'Teach me private');
+    await click(page, 'Practice private');
     await page
       .getByText(/Practise the leaps slowly/)
       .first()
@@ -198,7 +197,7 @@ test('an opted-in learner can start before the model replies and keep playing th
     await page.getByRole('checkbox', { name: /Use AI/ }).check();
     try {
       await page.locator('input[type=file]').setInputFiles('pieces/starter.musicxml');
-      await click(page, 'Teach me starter');
+      await click(page, 'Practice starter');
       await click(page, 'Start lesson');
       await click(page, 'Start');
       await page.waitForFunction(() => window.__test);
@@ -209,8 +208,8 @@ test('an opted-in learner can start before the model replies and keep playing th
     await page.waitForFunction(() => performance.getEntriesByName('piano.coach.fallback').length);
     await page.evaluate(() => window.__test.verdict({ verdict: 'right', unchecked: [], wrong: [], missing: [] }));
     await click(page, 'Lesson');
-    await click(page, 'Pieces');
-    await click(page, 'Teach me starter');
+    await click(page, 'Back to Songs');
+    await click(page, 'Practice starter');
     await page.getByRole('button', { name: 'Start lesson' }).waitFor();
     assert.deepEqual(errors, []);
   });

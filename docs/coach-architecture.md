@@ -16,7 +16,7 @@ The fastest feedback has no network request. The device already has the score, t
 
 ## Working implementation
 
-The private pilot uses the existing same-origin POST /api/coach route. The client saves the local score before requesting the optional plan and can open Teach me independently of the response. The request contains five integers per bar for up to 256 bars. The model receives no score file, microphone audio, title or student identity. Numeric summaries can still be identifying. Keep consent per import and avoid request-body logging.
+The private pilot uses the existing same-origin POST /api/coach route. The client saves the local score before requesting the optional plan and can open Practice independently of the response. The request contains five integers per bar for up to 256 bars. The model receives no score file, microphone audio, title or student identity. Numeric summaries can still be identifying. Keep consent per import and avoid request-body logging.
 
 A validated plan arriving before first use may guide the arrangement and section sizes. If a learner has already opened the score, IndexedDB preserves the local arrangement and section boundaries. Late tips are available the next time the course opens. Deletion wins over a late response. A network failure leaves the local course available. Closing the page may interrupt an outstanding request. No automatic resubmission occurs.
 

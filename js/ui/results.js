@@ -1,6 +1,8 @@
 import { el } from './dom.js';
 import { weakBars } from '../store/history.js';
 
+// Keep the original mode ID for saved history and scoring.
+export const modeName = (value) => value === 'Learn' ? 'Note by note' : value;
 export const scoreText = (value) => (value == null ? '—' : value + '%');
 export function showResults(panel, result, practise, retry) {
   const bars = weakBars(result.errors);
@@ -9,7 +11,7 @@ export function showResults(panel, result, practise, retry) {
   panel.replaceChildren(
     el('div', {
       className: 'eyebrow',
-      textContent: result.mode + ' · ' + result.hand + ' · ' + result.bpm + ' BPM',
+      textContent: modeName(result.mode) + ' · ' + result.hand + ' · ' + result.bpm + ' BPM',
     }),
     el('h2', { textContent: result.title }),
     el('div', { className: 'metrics' }, [
@@ -28,7 +30,7 @@ export function showResults(panel, result, practise, retry) {
     }),
   );
   if (result.lessonPassed)
-    panel.append(el('strong', { textContent: 'Lesson complete · Return to Courses for the next step.' }));
+    panel.append(el('strong', { textContent: 'Lesson complete ✓' }));
   if (result.timing) {
     const { early, late, silent } = result.timing;
     panel.append(

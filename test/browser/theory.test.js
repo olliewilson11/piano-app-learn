@@ -8,6 +8,7 @@ test('Theory explains naming, teaches minor forms and saves a completed drill', 
     async (page, url, errors) => {
       page.setDefaultTimeout(9000);
       await page.goto(url + '/?test');
+      await click(page, 'Learn');
       await click(page, 'Theory');
       await page.getByText('Explore with sound').click();
       await page.getByText(/Its first C is C1/).waitFor();
@@ -42,6 +43,7 @@ test('level guide opens sight-reading in Performance and scores a timed run', as
   await withPage(async (page, url, errors) => {
     page.setDefaultTimeout(10000);
     await page.goto(url + '/?test');
+    await click(page, 'Learn');
     await click(page, 'Theory');
     await click(page, 'Level guide');
     await page.getByLabel('Practice level').selectOption('Easy');
@@ -58,7 +60,7 @@ test('level guide opens sight-reading in Performance and scores a timed run', as
     assert.equal(await page.getByLabel('Practice mode').inputValue(), 'Performance');
     assert.equal(await page.getByLabel('Playback tempo').inputValue(), '60');
     assert.doesNotMatch(await page.locator('.cue').textContent(), /Next/);
-    await click(page, 'Pieces');
+    await click(page, 'Back');
     await click(page, 'Sight-reading');
     await page.getByLabel('Practice level').selectOption('Beginner');
     await page.getByLabel('Reading skill').selectOption('Skips');
@@ -107,6 +109,7 @@ test('old reading targets carry over to the new levels and lead into the next sk
       });
       await page.goto(url + '/?test');
       await page.getByRole('heading', { name: 'Sight-reading · Easy · Two sharps' }).waitFor();
+      await click(page, 'Learn');
       await click(page, 'Theory');
       await click(page, 'Level guide');
       const level = page.getByLabel('Practice level');

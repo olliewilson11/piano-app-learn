@@ -3,7 +3,8 @@ import { getPiece } from '../store/db.js';
 import { ScoreView } from '../score/view.js';
 import { measures, arrange, versionID } from '../score/arrange.js';
 import { noteNames } from './note-names.js';
-import { completions } from './courses.js';
+import { historyLog } from '../store/history.js';
+import { completions, guidedCourse } from './courses.js';
 import { loadPiano, playSteps, primePlayback, stopPlayback } from '../audio/playback.js';
 
 export async function analyse(source) {
@@ -178,38 +179,78 @@ export function songTools(host, open) {
     try {
       const score = await readScore(p, v, true);
       if (token !== serial) return;
-      const lessons = studyLessons(score, p.plan);
-      const done = completions(),
-        next = lessons.find((l) => !done[l.id]);
-      const count = lessons.filter((l) => done[l.id]).length;
-      body.replaceChildren(
-        el('p', {
-          textContent:
-            (v.label || v.level || 'Original') +
-            ' · ' +
-            count +
-            ' / ' +
-            lessons.length +
-            ' complete · Play every step in Learn with 80% accuracy.',
-        }),
-        ...lessons.map((l) =>
-          el('div', { className: 'chapter' }, [
-            el('div', {}, [
-              el('strong', { textContent: l.number + '. ' + l.title }),
-              el('p', { textContent: 'Bars ' + l.start + '–' + l.end + ' · ' + l.hand + ' · ' + l.tip }),
+      const course = guidedCourse(score.id);
+      const done = completions();
+      const attempts = historyLog().filter((e) => e.lesson?.startsWith(score.id + '#'));
+      const last = attempts[0];
+      // Some returning learners have a score-generated path on an edition
+      // which also has written lessons. Keep the original IDs and both paths.
+      const hasAuto = attempts.some((e) => e.section) ||
+        Object.keys(done).some((id) => id.startsWith(score.id + '#auto'));
+      const path = el('select', { attrs: { 'aria-label': 'Lesson plan' } }, [
+        el('option', { value: 'written', textContent: course?.title || 'Guided lessons' }),
+        el('option', { value: 'auto', textContent: 'Section by section' }),
+      ]);
+      if (last?.section || (hasAuto && !last && !course?.lessons.some((l) => done[l.id]))) path.value = 'auto';
+      const chapters = el('div');
+      const listen = el('button', {
+        className: 'bar-button',
+        textContent: 'Listen',
+        onclick: () => {
+          primePlayback();
+          loadPiano();
+          dialog.close();
+          open(p, v, true, null, null, null, null, null, score);
+        },
+      });
+      const showLessons = () => {
+        const written = course && path.value === 'written';
+        const lessons = written ? course.lessons : studyLessons(score, p.plan);
+        const previous = attempts.find((e) => Boolean(e.section) === !written);
+        const resume = lessons.find((l) => l.id === previous?.lesson);
+        const next = (previous?.lessonPassed ? resume?.next : resume) || lessons.find((l) => !done[l.id]);
+        const count = lessons.filter((l) => done[l.id]).length;
+        chapters.replaceChildren(
+          el('p', {
+            textContent:
+              (v.label || v.level || 'Original') +
+              ' · ' +
+              count +
+              ' / ' +
+              lessons.length +
+              ' complete · Aim for 80% accuracy in Note by note mode.',
+          }),
+          ...lessons.map((l) =>
+            el('div', { className: 'chapter' }, [
+              el('div', {}, [
+                el('strong', { textContent: l.number + '. ' + l.title }),
+                el('p', {
+                    textContent: (l.start === l.end ? 'Bar ' + l.start : 'Bars ' + l.start + '–' + l.end) +
+                      ' · ' + l.hand + ' · ' + l.tip,
+                  }),
+              ]),
+              el('button', {
+                className: l === next ? 'primary' : 'bar-button',
+                textContent: l === next ? 'Start lesson' : done[l.id] ? 'Replay' : 'Try',
+                onclick: () => {
+                  dialog.close();
+                  open(p, v, false, null, l.hand, null, 52, l, score);
+                },
+              }),
             ]),
-            el('button', {
-              className: l === next ? 'primary' : 'bar-button',
-              textContent: l === next ? 'Start lesson' : done[l.id] ? 'Replay' : 'Try',
-              onclick: () => {
-                dialog.close();
-                open(p, v, false, null, l.hand, null, 52, l, score);
-              },
-            }),
-          ]),
-        ),
+          ),
+        );
+        chapters.querySelector('button.primary')?.scrollIntoView({ block: 'nearest' });
+      };
+      path.onchange = showLessons;
+      body.replaceChildren(
+        el('div', { className: 'study-heading' }, [
+          course && hasAuto ? path : el('strong', { textContent: course?.title || 'Guided song practice' }),
+          listen,
+        ]),
+        chapters,
       );
-      body.querySelector('button.primary')?.scrollIntoView({ block: 'nearest' });
+      showLessons();
     } catch {
       body.textContent = 'Could not prepare this course. Check the score or reconnect and try again.';
     }

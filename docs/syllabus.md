@@ -1,6 +1,6 @@
 # Theory exercises
 
-[Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) is the 52-week course. This reference describes the supporting exercise bank. Choose **Theory**, pick a topic and open the suggested song passage, or use the related lesson in a weekly session. An exercise returns to the topic or session where you started.
+[Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) is the 52-week course. This reference describes the supporting exercise bank. Choose **Learn → Theory**, pick a topic and open the suggested song passage, or use the related lesson in a weekly session. An exercise returns to the topic or session where you started.
 
 ## Skills by level
 
@@ -25,12 +25,12 @@ The numbers below identify the original exercises for reference. A two-bar study
 
 Each exercise has a hands-on warm-up, a concept question and three separately saved playing checkpoints. The bank contains 144 checkpoints using 35 pieces. The warm-ups are self-directed. Sing, clap or try the keys as instructed, then answer the question. A missed answer comes with an explanation.
 
-1. **Guided** lets you hear the assigned hand and bars before playing them in Learn. Read the prompt and aim for the musical goal as well as the correct notes. Skip the preview on a first sight-reading attempt.
+1. **Guided** lets you hear the assigned hand and bars before playing them in Note by note mode. Read the prompt and aim for the musical goal as well as the correct notes. Skip the preview on a first sight-reading attempt.
 2. **New song** asks you to use the same idea in different music. For example, after learning rising minor thirds in Skip to My Lou, you find descending ones in Lightly Row. Both stages require playing every step with at least 80% accuracy.
 3. **Independent** returns to the first piece, often over a longer span. The target rises to 90%. Read the score without playback, next-note prompts or automatic corrections. Revisit Guided whenever you need it.
 4. **Review** a completed passage using its checkpoint buttons. Results stay local to this browser and site.
 
-The player checks pitch attempts in Learn. A microphone can leave individual pitches in a chord unchecked. Use MIDI or the practice keyboard for those passages. Use Performance mode separately for timing. Listen for phrasing, pedal and balance yourself or ask a teacher. Stop if a stretch hurts.
+The player checks pitch attempts in Note by note mode. A microphone can leave individual pitches in a chord unchecked. Use MIDI or the practice keyboard for those passages. Use Performance mode separately for timing. Listen for phrasing, pedal and balance yourself or ask a teacher. Stop if a stretch hurts.
 
 ### Planning a session
 

@@ -7,7 +7,8 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 async function start(page, url) {
   page.setDefaultTimeout(6000);
   await page.goto(url + '/?test');
-  await click(page, 'Play song');
+  await click(page, 'Songs');
+  await click(page, 'Free play Ode to Joy');
   await page.waitForFunction(() => window.__test);
 }
 
@@ -26,12 +27,11 @@ test('a MIDI lesson records mistakes and lets the player return to the problem b
         keyboard.onmidimessage({ data: [144, n, 85], timeStamp: performance.now() });
     });
     assert.match(await page.locator('.cue').textContent(), /F4/);
-    await click(page, 'Pieces');
+    await click(page, 'Back');
     assert.equal(await page.evaluate(() => keyboard.onmidimessage), null);
     await click(page, 'Progress');
     await page.getByText(/67% notes/).waitFor();
     await click(page, 'Home');
-    await click(page, 'Daily workout');
     await click(page, 'Practise bar');
     await page.getByText('Loop: 0 of 3').waitFor();
     assert.deepEqual(errors, []);
@@ -80,16 +80,16 @@ test('echo demonstrates one bar, memory conceals the music and stopped runs are 
 test('advanced filters keep the arrangement and reset together', async () => {
   await withPage(async (page, url, errors) => {
     await page.goto(url + '/?test');
-    await click(page, 'Library');
+    await click(page, 'Songs');
     await click(page, 'More filters');
     await page.getByLabel('Technique', { exact: true }).selectOption('Melody only');
     await page.getByLabel('Length', { exact: true }).selectOption('9–16 bars');
     await page.getByLabel('Key signature', { exact: true }).selectOption('No sharps or flats');
     await page.getByRole('searchbox').fill('Silent Night');
     await page.getByText('Silent Night', { exact: true }).waitFor();
-    assert.deepEqual(await page.locator('.versions button').allTextContents(), ['Tune']);
+    assert.match(await page.locator('.level').innerText(), /Tune/);
     await click(page, 'Clear filters');
-    assert.equal(await page.locator('.versions button').count(), 3);
+    assert.equal(await page.locator('article select option').count(), 3);
     assert.deepEqual(errors, []);
   });
 });
@@ -111,7 +111,7 @@ test('free play preserves score aids and ignores keyboard settings from lessons'
       for (let i = 0; i < 5; i++)
         window.__test.verdict({ verdict: 'right', wrong: [], missing: [], unchecked: [] });
     });
-    await click(page, 'Pieces');
+    await click(page, 'Back');
     await click(page, 'Home');
     await click(page, 'Continue');
     await page.waitForFunction(() => window.__test);

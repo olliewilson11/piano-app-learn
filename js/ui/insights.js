@@ -1,3 +1,4 @@
+import { modeName } from './results.js';
 import { el } from './dom.js';
 import { noteName } from './note-names.js';
 import { aggregate } from '../practice/analytics.js';
@@ -64,7 +65,7 @@ export function insights(entries, previous, review) {
   );
   const mode = select(
     'All modes',
-    entries.map((e) => [e.mode, e.mode]),
+    entries.map((e) => [e.mode, modeName(e.mode)]),
   );
   const filters = el('div', { className: 'insight-filters' }, [period, piece, hand, mode]);
   function draw() {
@@ -82,7 +83,7 @@ export function insights(entries, previous, review) {
           'p',
           entries.length
             ? 'No sessions match these filters.'
-            : 'Play a few notes in Learn or finish a timed run to see your results here.',
+            : 'Play a song in Note by note mode or finish a timed run to see your results here.',
         ),
       );
       return;
@@ -181,7 +182,7 @@ export function insights(entries, previous, review) {
             'div',
             { className: 'week trend' },
             trend.map((e) =>
-              el('div', { title: e.title + ' · ' + e.mode + ' · ' + new Date(e.date).toLocaleDateString() }, [
+              el('div', { title: e.title + ' · ' + modeName(e.mode) + ' · ' + new Date(e.date).toLocaleDateString() }, [
                 text('small', e.accuracy + '%'),
                 el('div', { style: 'height:' + Math.max(2, e.accuracy) + 'px' }),
               ]),
