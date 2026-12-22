@@ -19,11 +19,13 @@ export function correction({ wrong, missing }) {
   return 'Leave out ' + noteNames(wrong) + '.';
 }
 
+// Keep deliberate choices for this tab even when storage is unavailable.
+let unsaved = {};
 export function coachSettings() {
   try {
-    return JSON.parse(localStorage.getItem('coach')) || {};
+    return { ...JSON.parse(localStorage.getItem('coach')), ...unsaved };
   } catch {
-    return {};
+    return { ...unsaved };
   }
 }
 
@@ -31,7 +33,10 @@ export function saveSetting(key, value) {
   // Save one deliberate change. Other defaults depend on the lesson and screen.
   try {
     localStorage.setItem('coach', JSON.stringify({ ...coachSettings(), [key]: value }));
-  } catch {}
+    unsaved = {};
+  } catch {
+    unsaved[key] = value;
+  }
 }
 
 // Keep the last actual attack visible until the next one. The score cue
@@ -61,6 +66,7 @@ export function pitchReadout() {
 export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   const options = {
     names: true,
+    autoMic: false,
     heard: true,
     follow: true,
     feedback: true,
@@ -86,6 +92,19 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
         'Tap a bar to practise it three times. Use Follow along for a steady beat that never waits.',
     }),
   ]);
+  const autoMic = el('input', { type: 'checkbox', checked: options.autoMic });
+  function rememberMic(enabled) {
+    if (options.autoMic === enabled) return;
+    options.autoMic = autoMic.checked = enabled;
+    saveSetting('autoMic', enabled);
+  }
+  autoMic.onchange = () => rememberMic(autoMic.checked);
+  panel.append(el('label', {}, [
+    el('span', {}, ['Use mic for new songs', el('small', {
+      textContent: 'Start listening when you open Free play or press Start in a lesson. Mic off also turns this off.',
+    })]),
+    autoMic,
+  ]));
   for (const [id, label, help] of [
     [
       'heard',
@@ -205,7 +224,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   };
   panel.append(el('label', {}, ['Strike sensitivity', sensitivity]));
   panel.append(el('button', { className: 'primary', textContent: 'Done', onclick: () => panel.close() }));
-  return { panel, options };
+  return { panel, options, rememberMic };
 }
 
 // Keep the target chord in view, including keys outside the middle octaves.

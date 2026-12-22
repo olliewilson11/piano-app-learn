@@ -45,7 +45,8 @@ async function song(page, url, guided = true) {
       await ended;
     };
   });
-  await click(page, guided ? 'Start with mic' : 'Allow microphone');
+  const remembered = await page.getByRole('button', { name: 'Start without mic' }).isVisible();
+  await click(page, guided ? (remembered ? 'Start' : 'Start with mic') : 'Allow microphone');
   await page.getByText('Stay quiet for a moment').waitFor();
   await page.getByText('Stay quiet for a moment').waitFor({ state: 'hidden' });
   return async (midi) => {

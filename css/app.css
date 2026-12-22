@@ -2558,6 +2558,7 @@ button.sound-check {
   border-radius: 11px;
   cursor: pointer;
 }
+.coach .sound-check { color:var(--teal-deep); justify-content:center; }
 .first-head .sound-check { color:white; border-color:#7292be; }
 .audio-prompt .bar-button { margin:10px 8px 0 0; }
 @media(max-width: 600px) {

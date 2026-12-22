@@ -3,26 +3,42 @@
 const CONSTRAINTS = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
 const RESUME_WAIT_MS = 3000;
 
+// Free play fetches and draws a score before it is ready to listen. Unlock
+// audio during the tap on iOS, without opening a microphone in the library.
+export function prepareMicContext() {
+  if (!navigator.mediaDevices?.getUserMedia || !globalThis.AudioContext) return null;
+  try {
+    const context = new AudioContext({ latencyHint: 'interactive' });
+    if (context.state !== 'running') context.resume().catch(() => {});
+    return context;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Open the microphone. Call it from a tap: a phone only lets sound start from one.
+ * Open the microphone from a tap or with an audio context prepared during one.
  * Resolves with { sampleRate, settings, onBlock(cb), onEnded(cb), close() }.
  *   onBlock  cb(Float32Array of 1024 samples) for every block heard. Returns an unsubscribe function.
  *   onEnded  cb() once if the microphone stops by itself: a call comes in, or the phone takes it away
  * Rejects with Error('mic-denied') when access is refused and Error('mic-unavailable') for anything else.
  */
-export async function openMic() {
-  if (!navigator.mediaDevices?.getUserMedia || !globalThis.AudioContext) throw new Error('mic-unavailable');
+export async function openMic(prepared = null) {
+  if (!navigator.mediaDevices?.getUserMedia || !globalThis.AudioContext) {
+    await prepared?.close().catch(() => {});
+    throw new Error('mic-unavailable');
+  }
+  const context = prepared || new AudioContext({ latencyHint: 'interactive' });
   const session = navigator.audioSession;
-  if (session) session.type = 'play-and-record';
-  const context = new AudioContext({ latencyHint: 'interactive' });   // made before any waiting, while the tap still counts
   let stream = null;
   const release = async () => {
     for (const track of stream?.getTracks() ?? []) track.stop();
-    await context.close().catch(() => {});
     if (session) session.type = 'playback';
+    await context.close().catch(() => {});
   };
 
   try {
+    if (session) session.type = 'play-and-record';
     stream = await navigator.mediaDevices.getUserMedia(CONSTRAINTS);
   } catch (error) {
     await release();

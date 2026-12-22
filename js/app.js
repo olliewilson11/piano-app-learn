@@ -12,9 +12,9 @@ let screen = null;
 let lastScore;
 history.scrollRestoration = 'manual';
 
-function enter(name, piece) {
+function enter(name, piece, preparedMic) {
   history.pushState({ screen: name, id: piece?.id, library: history.state.library }, '');
-  show(name, piece);
+  show(name, piece, preparedMic);
 }
 
 window.addEventListener('popstate', ({ state }) => {
@@ -29,12 +29,13 @@ const screens = {
     mountLibrary(host, {
       snapshot: destination?.snapshot,
       skillSlug: typeof destination === 'string' ? destination : undefined,
-      onOpen: (piece) => enter('player', piece),
+      onOpen: (piece, preparedMic) => enter('player', piece, preparedMic),
       onDiagnostics: () => enter('diagnostics'),
     }),
-  player: (piece) =>
+  player: (piece, preparedMic) =>
     mountPlayer(host, {
       piece,
+      preparedMic,
       testing,
       onBack: () => {
         // A checkpoint resumed from Home can return directly to its exercise.
@@ -62,7 +63,7 @@ const screens = {
   },
 };
 
-function show(name, detail) {
+function show(name, detail, preparedMic) {
   screen?.close();
   window.scrollTo(0, 0);
   if (name === 'player') {
@@ -70,7 +71,7 @@ function show(name, detail) {
     document.title = detail.title + ' · Piano Practice';
   }
   host.dataset.screen = name;
-  screen = screens[name](detail);
+  screen = screens[name](detail, preparedMic);
 }
 
 show('library');

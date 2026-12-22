@@ -29,14 +29,13 @@ const HANDS = [
 const FINISHED = 'That is the whole piece. Play the first note to go again.';
 const NOTHING = 'This hand has nothing to play in this piece.';
 const ON_TRUST = 'Grey notes are too low or overlap other tones. Check them by ear.';
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Fill `host` with the player for one piece: { id, title, source }.
  * testing: also offer window.__test.verdict(v), to feed verdicts without a microphone.
  * Returns { close() }.
  */
-export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = false }) {
+export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = false, preparedMic = null }) {
   const backText = piece.lesson?.yearWeek ? 'Piano year' : piece.lesson?.slug ? 'Exercise' : 'Back';
   const back = el('button', {
     type: 'button',
@@ -152,6 +151,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     textContent: 'Mic off',
     hidden: true,
     onclick: () => {
+      coach.rememberMic(false);
       stopMic();
       micButton.hidden = false;
       say('');
@@ -241,15 +241,17 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       } else actions.append(button('Finish exercise', onBack, true));
     }
     if (passed && lesson.next) actions.append(button('Next lesson', () => onNext(lesson.next), true));
-    actions.append(button(action, () => lessonDialog.close(), !actions.childElementCount));
+    const starting = action === 'Start' && !mic && !midi;
+    const withMic = starting && coach.options.autoMic;
+    const begin = () => lessonDialog.close();
+    const beginListening = () => {
+      begin();
+      startMic({ manual: !withMic });
+    };
+    actions.append(button(action, withMic ? beginListening : begin, !actions.childElementCount));
     if (reviewBar !== null) actions.append(button('Practise bar ' + (reviewBar + 1), () => practise(reviewBar)));
-    if (action === 'Start' && !mic && !midi)
-      actions.append(
-        button('Start with mic', () => {
-          lessonDialog.close();
-          startMic();
-        }),
-      );
+    if (starting)
+      actions.append(withMic ? button('Start without mic', begin) : button('Start with mic', beginListening));
     if (lesson.yearWeek ? !passed : !lesson.slug || !passed)
       actions.append(button(backText === 'Back' ? 'Back to ' + piece.returnTo : backText, onBack));
     directions.replaceChildren(
@@ -284,6 +286,11 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
             }),
           ]
         : []),
+      ...(starting ? [el('small', {
+        textContent: withMic
+          ? 'Start uses your mic. You can skip it for this lesson.'
+          : 'Start with mic remembers your choice for future songs.',
+      })] : []),
       actions,
     );
     lessonDialog.showModal();
@@ -339,6 +346,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     expecting = null;
   let opening = false,
     calibrating = false,
+    calibrationTimer,
     playing = false,
     closed = false;
   let loopJustCleared = false,
@@ -346,7 +354,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
 
   const intro = lessonKeys
     ? 'Play your piano with the mic or enable the keyboard in Coach.'
-    : 'Play on your piano. Connect the microphone or MIDI for feedback.';
+    : 'Allow the mic for this and future songs, or connect MIDI.';
   const say = (text) => {
     message.textContent = text;
   };
@@ -619,6 +627,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       }
       pressed.clear();
       midi = access;
+      coach.rememberMic(false);
       micButton.hidden = true;
       connect.textContent = 'Disconnect MIDI';
       function bind() {
@@ -1061,19 +1070,30 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       playFromHere(false, true);
   }
 
-  async function startMic() {
+  function releasePreparedMic() {
+    preparedMic?.close().catch(() => {});
+    preparedMic = null;
+  }
+
+  async function startMic({ manual = false } = {}) {
     if (mic || midi || run || opening || playing || closed || !session) return;
     stopPlayback();
     pressed.clear();
     opening = true;
     micButton.hidden = true;
+    refresh();
     say('Opening the microphone');
+    const context = preparedMic;
+    preparedMic = null;
     let opened;
     try {
-      opened = await openMic();
+      opened = await openMic(context);
     } catch (error) {
       opening = false;
       if (closed) return;
+      // A refusal must not keep prompting on every new song.
+      if (error.message === 'mic-denied') coach.rememberMic(false);
+      refresh();
       say(error.message === 'mic-denied' ? 'Microphone access is off' : 'The microphone could not be opened');
       micButton.textContent = 'Try again';
       micButton.hidden = false;
@@ -1085,6 +1105,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       return;
     }
     mic = opened;
+    if (manual) coach.rememberMic(true);
     refresh();
     const firstTime = !listener || listener.rate !== mic.sampleRate;
     if (firstTime) listener = new StepListener({ sampleRate: mic.sampleRate, tuneCents: tuningOffset() });
@@ -1092,45 +1113,54 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     mic.onBlock((block) => {
       if (opened !== mic) return;
       for (const event of listener.push(block)) if (event.type !== 'strike') acoustic(event);
+      if (calibrating && !listener.calibration) {
+        clearTimeout(calibrationTimer);
+        calibrating = false;
+        say(session.current ? '' : NOTHING);
+        refresh();
+      }
     });
-    mic.onEnded(() => {
-      if (run) endRun(false);
-      stopMic();
-      refresh();
-      say('The microphone stopped');
-      micButton.textContent = 'Try again';
-      micButton.hidden = false;
-    });
+    mic.onEnded(() => micStopped('The microphone stopped'));
     if (firstTime) {
-      await measureRoom();
+      measureRoom();
     } else {
       say(session.current ? '' : NOTHING);
       expectCurrent();
     }
   }
 
+  function micStopped(reason) {
+    if (run) endRun(false);
+    stopMic();
+    refresh();
+    say(reason);
+    micButton.textContent = 'Try again';
+    micButton.hidden = false;
+  }
+
   async function stopMic() {
     const open = mic;
     mic = null;
+    if (calibrating) {
+      clearTimeout(calibrationTimer);
+      calibrating = false;
+      listener = null;
+    }
     pauseDetection();
     resetReadout();
     if (open) await open.close();
   }
 
-  /** A second of quiet, so the listener knows the sound of the room. */
-  async function measureRoom() {
+  // The microphone can take a moment to start delivering samples. Only
+  // its block callback can tell when a full second has actually arrived.
+  function measureRoom() {
     if (!mic || calibrating) return;
     calibrating = true;
-    refresh();
     pauseDetection();
     listener.calibrate(CALIBRATE_S);
     say('Stay quiet for a moment');
-    await wait(CALIBRATE_S * 1000 + 250);
-    calibrating = false;
-    if (!closed && !playing) refresh();
-    if (closed || !mic) return;
-    say(session.current ? '' : NOTHING);
-    expectCurrent();
+    refresh();
+    calibrationTimer = setTimeout(() => micStopped('No audio from the microphone.'), 6000);
   }
 
   /**
@@ -1280,9 +1310,9 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   listen.addEventListener('click', () => playFromHere());
   remeasure.addEventListener('click', () => {
     if (mic) measureRoom();
-    else startMic();
+    else startMic({ manual: true });
   });
-  micButton.addEventListener('click', startMic);
+  micButton.addEventListener('click', () => startMic({ manual: true }));
   stopLoop.addEventListener('click', () => {
     resetHints();
     session.setLoop(null);
@@ -1299,6 +1329,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       steps = await view.load(piece.source);
     } catch {
       if (closed) return;
+      releasePreparedMic();
       micButton.hidden = true;
       say('This piece could not be opened.');
       return;
@@ -1330,14 +1361,20 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     }
     if (piece.reviewBar != null) practise(piece.reviewBar);
     if (lesson?.repair) practise(lesson.start - 1);
+    // Only a deliberate song selection supplies a prepared context.
+    // Do not start capture on browser history navigation or during playback.
+    if (preparedMic && (!coach.options.autoMic || !session.current || document.hidden || lesson || piece.autoplay))
+      releasePreparedMic();
     if (lesson) showLesson('Start');
     else if (piece.autoplay) playFromHere();
+    else if (preparedMic) startMic();
     if (testing) window.__test = { verdict: onVerdict };
   })();
 
   return {
     close() {
       closed = true;
+      releasePreparedMic();
       cancelMeasurement?.();
       if (run) cancelAnimationFrame(run.frame);
       run = null;

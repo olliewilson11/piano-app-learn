@@ -258,7 +258,10 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
     input.close();
     cancel();
     guide.replaceChildren(label('h2', 'Practice paused'));
-    desk.replaceChildren(button('Resume', () => start(index), 'primary'));
+    desk.replaceChildren(button('Resume', () => {
+      start(index);
+      input.restore();
+    }, 'primary'));
   }
   function dispose() {
     if (!active) return;
@@ -287,19 +290,19 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
     index = i;
     block = course.blocks[i];
     state = saved[i] ??= { round: 0, ms: 0, trouble: {}, misses: 0 };
-    if (!dialog.open) {
+    const opening = !dialog.open;
+    if (opening) {
       loadPiano();
       dialog.showModal();
       active = true;
       document.addEventListener('visibilitychange', hide);
     }
     last = performance.now();
-    if (!state.done) {
-      save();
-      if (state.checking || (state.round >= block.rounds.length && state.ms >= targetMs)) return quiz();
-      if (state.started || state.round) return turn();
-    }
-    intro();
+    if (!state.done) save();
+    if (!state.done && (state.checking || (state.round >= block.rounds.length && state.ms >= targetMs))) quiz();
+    else if (!state.done && (state.started || state.round)) turn();
+    else intro();
+    if (opening) input.restore();
   }
   function frame(title, step, extra = '') {
     cancel();

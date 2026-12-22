@@ -1,3 +1,5 @@
+import { prepareMicContext } from '../listen/mic.js';
+import { coachSettings } from './coach.js';
 import { soundButton } from './sound.js';
 import { commercial, premiumAccess, canImport, hasCoach, coachPlan } from './premium.js';
 import { editions, levels, versionID } from '../score/arrange.js';
@@ -262,8 +264,14 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       ? 'Premium ready. Choose Add a piece.'
       : 'Free plan active. Your saved music is still here.';
   });
-  function navigate(page, topic, { restored, startSession } = {}) {
+  let request = 0, preparedMic = null;
+  function cancelOpening() {
     request++;
+    preparedMic?.close().catch(() => {});
+    preparedMic = null;
+  }
+  function navigate(page, topic, { restored, startSession } = {}) {
+    cancelOpening();
     const replace = state.page === page;
     rememberPage();
     if (state.page === 'Piano year') stopPlayback();
@@ -286,7 +294,6 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       else session.querySelector('.year-task.current')?.scrollIntoView({ block: 'start' });
     }
   }
-  let request = 0;
   async function open(
     piece,
     version = piece,
@@ -298,9 +305,11 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     lesson = null,
     prepared = null,
   ) {
-    const sequence = ++request;
+    cancelOpening();
+    const sequence = request;
     if (state.page === 'Piano year') stopPlayback();
     study.stop();
+    if (!lesson && !autoplay && coachSettings().autoMic) preparedMic = prepareMicContext();
     message.textContent = 'Opening ' + piece.title;
     try {
       const restore = lesson?.id.includes('#auto') && !prepared;
@@ -318,6 +327,9 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       }
       if (closed || sequence !== request) return;
       rememberPage();
+      // Transfer ownership before onOpen closes this library.
+      const audio = preparedMic;
+      preparedMic = null;
       onOpen({
         returnTo: destination(state.page).name,
         sightReading: !lesson && reading && reviewBar === null,
@@ -330,8 +342,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
         bpm: bpm || piece.bpm,
         lesson,
         autoplay,
-      });
+      }, audio);
     } catch {
+      if (closed || sequence !== request) return;
+      cancelOpening();
       message.textContent = 'This piece needs a connection the first time it is opened.';
     }
   }
@@ -710,6 +724,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
   });
   return {
     close() {
+      cancelOpening();
       if (state.page === 'Piano year') stopPlayback();
       study.stop();
       window.removeEventListener('piano-coach-ready', coachReady);

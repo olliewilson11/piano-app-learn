@@ -41,6 +41,10 @@ The same four destinations appear at the bottom on phones in portrait and in the
 
 Guided lessons open with instructions. Choose **Start** to dismiss them or **Start with mic** to begin room measurement. **Lesson** pauses checking while you read the instructions again. **Resume** keeps your place. On a phone in landscape, the lesson toolbar starts hidden. Tap **Controls** to show it or **Hide controls** to give the score more room.
 
+After a successful **Allow microphone** or **Start with mic**, this browser remembers your input. Free play reconnects when the score opens. In lessons, **Start** uses the microphone and **Start without mic** skips it once. The first week exercises share the preference. The app releases the mic when you leave practice. Song previews and demonstrations do not enable it.
+
+**Mic off** stops listening and clears the preference. **Coach → Use mic for new songs** changes the default without interrupting the current song. Browser permission is separate. If Safari keeps asking, open the page menu on this site and set **Website Settings → Microphone → Allow** if you want to grant ongoing access.
+
 1. Open a piece. Start with **Right** to learn the melody. Choose **Listen** to hear the selected hand at the tempo shown, or **Hear note** to hear only the next step. Stop playback to return to your place.
 2. Choose **Allow microphone** and keep quiet during room measurement. On-screen keys are available in guided lessons and theory exercises. Use **Coach → Practice keyboard** to toggle them in a lesson. Tap each note of a chord in any order. When using the mic, the keyboard shows the targets and its touch input is disabled.
 3. **Coach** can show the next notes or reveal them after a mistake. **Explain mistakes** suggests a direction when there is exactly one wrong note and one missing note. **Repeat tricky bars** starts a loop after two mistakes on the same step. Tap a bar to start a loop manually. Play three clean passes or choose **Stop loop** to move on.

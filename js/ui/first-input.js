@@ -64,10 +64,10 @@ export function pianoInput(strike, message) {
     close();
     message(reason + ' Use the screen keys.');
   }
-  select.onchange = async () => {
-    const choice = select.value;
+  async function choose(choice) {
     close();
     select.value = choice;
+    if (choice !== 'mic') saveSetting('autoMic', false);
     const token = request;
     if (choice === 'touch') return message('Tap the keyboard below.');
     try {
@@ -92,6 +92,7 @@ export function pianoInput(strike, message) {
         const stream = await openMic();
         if (token !== request) return stream.close();
         mic = stream;
+        saveSetting('autoMic', true);
         listener = new StepListener({
           sampleRate: mic.sampleRate,
           tuneCents: 1200 * Math.log2((settings.tuning || 440) / 440),
@@ -118,9 +119,15 @@ export function pianoInput(strike, message) {
           }
         });
       }
-    } catch {
-      if (token === request) fallback('Could not connect.');
+    } catch (error) {
+      if (token !== request) return;
+      if (error.message === 'mic-denied') saveSetting('autoMic', false);
+      fallback(error.message === 'mic-denied' ? 'Microphone access is off.' : 'Could not connect.');
     }
-  };
-  return { select, monitor, expect, ignoreSpeaker, close };
+  }
+  select.onchange = () => choose(select.value);
+  function restore() {
+    if (coachSettings().autoMic && !document.hidden) choose('mic');
+  }
+  return { select, monitor, expect, ignoreSpeaker, close, restore };
 }
