@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="referrer" content="no-referrer">
+  <title>Listening lab · Piano Practice</title>
+  <link rel="icon" href="../icons/icon-180.png">
+  <link rel="stylesheet" href="lab.css">
+  <script type="module" src="lab.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a href="../"><span aria-hidden="true">‹</span> Piano Practice</a>
+      <span>Experiment</span>
+    </header>
+    <h1>Listening lab</h1>
+    <p class="intro">Can your phone hear both hands? Compare our usual listener with a piano model running on this device.</p>
+
+    <section id="setup">
+      <h2>Test this device</h2>
+      <p>The first test runs three sample chords silently. It uses no microphone and won’t affect your scores.</p>
+      <button id="load">Download &amp; test</button>
+      <progress hidden max="100" aria-label="Download progress"></progress>
+      <p id="status" role="status">About 86 MB from GitHub and jsDelivr on first use. Wi-Fi recommended.</p>
+      <button id="cancel" class="secondary" hidden>Cancel</button>
+    </section>
+
+    <div id="experiment" hidden>
+      <section id="results">
+        <div class="row"><h2>Device test</h2><b id="speed"></b></div>
+        <p id="timing"></p>
+        <details>
+          <summary>Compare sample chords</summary>
+          <div id="examples"></div>
+          <p id="latency"></p>
+        </details>
+      </section>
+
+      <section id="piano">
+        <h2>Try your piano</h2>
+        <p>Choose a chord. Play the bass with your left hand and the other three notes with your right.</p>
+        <div id="chords" role="group" aria-label="Chord"></div>
+        <div class="target"><span id="bass"></span><span id="treble"></span></div>
+        <button id="mic">Start microphone</button>
+        <p id="mic-status" role="status">Audio stays on this device. Stop anytime.</p>
+        <div class="reading"><span>Piano model</span><strong id="model">—</strong></div>
+        <div class="reading"><span>Usual listener</span><strong id="standard">—</strong></div>
+        <p id="live-speed" hidden></p>
+        <p class="small">The model listens for new notes across all 88 keys. The usual listener also knows the selected chord. Pause between chords to separate attempts.</p>
+      </section>
+      <button class="secondary" id="copy">Copy test results</button>
+      <p role="status" id="copied">Includes timings and the latest detected notes per chord. No audio.</p>
+      <textarea hidden readonly aria-label="Test results"></textarea>
+      <button id="finish" class="link">End test and free memory</button>
+    </div>
+
+    <footer>Online AMT · ONNX Runtime Web · <a href="licences.txt">Licences</a></footer>
+  </main>
+</body>
+</html>

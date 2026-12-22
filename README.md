@@ -52,6 +52,8 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 
 ### What did the microphone hear?
 
+The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) compares the practice listener and an on-device piano model. The first test downloads about 86 MB after you opt in. Audio stays on your device. See [test instructions and results](hearing-lab/README.md).
+
 **Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the week one exercises.
 
 For two-handed chords in **Note by note**, the microphone checks the notes on each staff together. Either hand can land first. If it can’t distinguish a hand from the other hand’s overtones, the marker waits without recording a mistake. Release the pedal and play the chord again with one hand a little ahead of the other. Individual notes that remain uncertain can stay grey even when the marker moves on. In timed modes the written beat still determines which notes belong together.
