@@ -2,6 +2,22 @@
 
 [Start the course](https://olliewilson11.github.io/piano-app-learn/#piano-year) or open **Courses → Start piano year**. This independent programme starts with finding middle C and ends with three two-handed performances. The level refers to the exact editions in this library. The Beethoven selection is a sixteen-bar arrangement of the theme.
 
+## Week one at the piano
+
+Open week 1 and choose **Start lesson**. Each day contains five guided skills, followed by song checks. Each skill has ten short turns. If you finish those quickly, the lesson continues with variations using the notes you missed. You can take the skill check early. The four-minute target per skill is a guide. There is no need to wait for a timer. Play at a comfortable pace, then use **Save & exit** between turns.
+
+| Day | What to try | Check at the piano |
+| --- | --- | --- |
+| 1 | Find the black-key pairs, place fingers 1–3, hear direction and try steps and skips | Find middle C with your hand starting in your lap. Play the opening of Frère Jacques. |
+| 2 | Tap a pulse, count through long sounds, join bars and switch tunes | Sound both Cs across the join without adding time. |
+| 3 | Map C–F to the treble staff, echo by ear and read a new line | Start Mary Had a Little Lamb on E and hold its seventh note for two beats. |
+| 4 | Recall shapes, repair a missed move and invent an answer | Play the original tune after your variation. |
+| 5 | Enter on a count-in, practise recovering and play a two-song set | Play both bars of Frère Jacques on the moving score. |
+
+The active time estimate uses intervals of up to 25 seconds between interactions, including demonstrations. Longer gaps and background time are excluded. Questions, recovery and song checks can take the total above 20 minutes. The estimate is local to this browser and excludes the separate score player. It cannot tell whether you spent a gap reading or playing.
+
+**Hear my take** plays back the notes you entered successfully with their spacing. It uses piano sounds and does not save a recording. For question marks in creative exercises, choose C, D or E using the screen keys or MIDI. The microphone checks specified pitches. Tap-pad exercises always use the large on-screen pad. The first week's reading and recall checks require 80%. Prior completed sessions keep their credit.
+
 ## Plan your week
 
 Try five sessions with two flexible rest or catch-up days. The 260 sessions allow about 119 hours and 10 minutes if you follow the suggested practice routines. This is a practice budget including preparation, repetitions and listening. The app does not enforce a timer, and playing the written notes once takes much less time. A beginner may need several weeks for one project.
@@ -21,7 +37,7 @@ Try five sessions with two flexible rest or catch-up days. The 260 sessions allo
 
 ## Using feedback
 
-Learn mode waits for notes and requires every step with at least 80% correct attempts. Unprompted reading and recall require 90%. Timed performances use separate pitch and rhythm goals at or above the weekly tempo. The timing measure counts attacks near their intended time. Chords count as one onset. Listen for note length, balance and pedal yourself. Neither the percentage nor the time spent measures posture, comfort or expressive control.
+Learn mode waits for notes and requires every step with at least 80% correct attempts. From week two onward, unprompted reading and recall require 90%. Timed performances use separate pitch and rhythm goals at or above the weekly tempo. The timing measure counts attacks near their intended time. Chords count as one onset. Listen for note length, balance and pedal yourself. Neither the percentage nor the time spent measures posture, comfort or expressive control.
 
 After a missed run choose the suggested bar. Play it three times cleanly in Learn, then return to the session and repeat the full timed run. The isolated practice does not pass the performance. For rhythm trouble, return to the session and use **Tap the rhythm**. The dots show attack spacing starting near the most troublesome bar. Tap once per attack. The first tap sets the start. Slow the replay down as needed.
 

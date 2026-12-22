@@ -18,7 +18,7 @@ export function correction({ wrong, missing }) {
   return 'Leave out ' + noteNames(wrong) + '.';
 }
 
-export function makeCoach(refresh, measure) {
+export function makeCoach(refresh, measure, showKeys = false) {
   const options = {
     names: true,
     feedback: true,
@@ -32,6 +32,7 @@ export function makeCoach(refresh, measure) {
   try {
     Object.assign(options, JSON.parse(localStorage.getItem('coach')));
   } catch {}
+  if (showKeys) options.keys = true;
   function save() {
     try {
       localStorage.setItem('coach', JSON.stringify(options));

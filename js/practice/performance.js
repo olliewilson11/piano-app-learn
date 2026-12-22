@@ -51,6 +51,7 @@ export function strike(event, notes, ms) {
 }
 
 export const percent = (n, total) => (total ? Math.round((100 * n) / total) : null);
+export const timingWindow = (bpm) => Math.min(150, 15000 / bpm);
 export function assess(events, bpm, extras = 0) {
   let correct = 0,
     total = extras,
@@ -60,7 +61,7 @@ export function assess(events, bpm, extras = 0) {
   const errors = {},
     bars = new Set(),
     intervals = [];
-  const tolerance = Math.min(150, 15000 / bpm);
+  const tolerance = timingWindow(bpm);
   let previous;
   for (const e of events) {
     const { bar } = e.step;

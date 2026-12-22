@@ -1,3 +1,5 @@
+import { moveHint } from '../practice/first-week.js';
+import { firstWeek } from './first-week.js';
 import { rhythmLab } from './year-rhythm.js';
 import { el } from './dom.js';
 import { syllabus } from './syllabus-data.js';
@@ -7,6 +9,7 @@ import {
   sessions,
   yearStudy,
   yearProgress,
+  workshopKey,
   finished,
   rememberSession,
   resumeSession,
@@ -168,7 +171,8 @@ function echoCard(task, after) {
         (midi > task.echo[pos] ? 'lower' : 'higher') +
         ' key for note ' +
         (pos + 1) +
-        '.';
+        '.' +
+        (task.yearWeek === 1 ? ' ' + moveHint(midi, task.echo[pos]) : '');
       return;
     }
     pos++;
@@ -245,48 +249,52 @@ export function pianoYear(topic, pieces, open, navigate, study) {
       ),
       tabs,
     ),
-    box(
-      'year-plan',
-      text('div', 'Session ' + (day + 1) + ' · about ' + week.minutes + ' min', 'eyebrow'),
-      text('h3', session.name),
-      ...(week.number === 1 && day === 0
-        ? [
+    week.number === 1
+      ? firstWeek(
+          day,
+          progress,
+          () => jump(session),
+          () => study?.stop(),
+        )
+      : box(
+          'year-plan',
+          text('div', 'Session ' + (day + 1) + ' · about ' + week.minutes + ' min', 'eyebrow'),
+          text('h3', session.name),
+          text('p', week.prompts[day]),
+          el('details', {}, [
+            text('summary', 'How to practise'),
+            text('p', sessionGuides[day]),
             text(
               'p',
-              'Look for two black keys together near the middle. The white key just to their left is middle C, called C4. D and E are the next two white keys to the right. Fingers are numbered from thumb (1) to little finger (5).',
+              'Allow 5 minutes to prepare, ' +
+                (week.minutes - 10) +
+                ' to work in small sections and 5 for a complete take. Use a piano with the mic, connect MIDI or enable Practice keyboard in Coach. Stop if you feel discomfort.',
             ),
-          ]
-        : []),
-      text('p', week.prompts[day]),
-      ...(day === 0 && week.number === 1
-        ? [
             text(
               'p',
-              'Tap Show me to follow the keys, then Practise to play the score. Use a piano or turn on Practice keyboard in Coach.',
+              'Read from left to right. The upper staff usually belongs to the right hand and the lower to the left. The yellow marker shows your place. BPM means beats per minute. Learn waits for each pitch. The performance measures pitch and timing after four count-in beats. Check tone, posture and note lengths yourself. Repeat sessions as needed.',
             ),
-          ]
-        : []),
-      el('details', {}, [
-        text('summary', 'How to practise'),
-        text('p', sessionGuides[day]),
-        text(
-          'p',
-          'Allow 5 minutes to prepare, ' +
-            (week.minutes - 10) +
-            ' to work in small sections and 5 for a complete take. Use a piano with the mic, connect MIDI or enable Practice keyboard in Coach. Stop if you feel discomfort.',
+          ]),
+          el('details', {}, [
+            text('summary', 'Related lesson · ' + lesson.title),
+            text('p', lesson.explanation),
+            button('Open related lesson', () => navigate('Syllabus', lesson.slug)),
+          ]),
         ),
-        text(
-          'p',
-          'Read from left to right. The upper staff usually belongs to the right hand and the lower to the left. The yellow marker shows your place. BPM means beats per minute. Learn waits for each pitch. The performance measures pitch and timing after four count-in beats. Check tone, posture and note lengths yourself. Repeat sessions as needed.',
-        ),
-      ]),
-      el('details', {}, [
-        text('summary', 'Related lesson · ' + lesson.title),
-        text('p', lesson.explanation),
-        button('Open related lesson', () => navigate('Syllabus', lesson.slug)),
-      ]),
-    ),
   ]);
+  if (week.number === 1) {
+    const focus = node.querySelector('.first-plan');
+    node.dispose = focus.dispose;
+
+    node.append(
+      text('h3', 'Song checks', 'first-checks'),
+      text(
+        'p',
+        'Play the score after your guided practice. Use the screen keys, Start with mic or Connect MIDI. Follow the upper row from left to right.',
+        'first-caption',
+      ),
+    );
+  }
   function addTask(task) {
     const result = progress[task.id];
     const active = task === current;
@@ -369,7 +377,9 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   const pending = sessions.find((s) => !finished(s, progress));
   const destination = next || pending;
   const footer = row();
-  if (!current)
+  if (!current && !finished(session, progress))
+    footer.append(text('strong', 'Song checks passed · Finish guided practice above.'));
+  if (finished(session, progress))
     footer.append(
       text(
         'strong',
@@ -381,11 +391,11 @@ export function pianoYear(topic, pieces, open, navigate, study) {
       button(
         next ? (day === 4 ? 'Next week' : 'Next session') : 'Return to unfinished work',
         () => jump(destination),
-        current ? 'bar-button' : 'primary',
+        finished(session, progress) ? 'primary' : 'bar-button',
       ),
     );
   node.append(footer);
-  if (day === 4 || week.number >= 50) {
+  if ((day === 4 && week.number > 1) || week.number >= 50) {
     const stage = box(
       'year-plan',
       text('h3', 'Final recital'),
@@ -417,6 +427,23 @@ export function yearReport(navigate) {
   const report = el('details', { className: 'year-report' }, [
     text('summary', 'Piano year · Skills and performance results'),
   ]);
+  const blocks = sessions
+    .slice(0, 5)
+    .flatMap((s) => data[workshopKey(s.day)]?.blocks || [])
+    .filter(Boolean);
+  if (blocks.length)
+    report.append(
+      text(
+        'p',
+        'Week 1 guided practice · ' +
+          blocks.filter((b) => b.done).length +
+          ' / 25 skills · ' +
+          Math.round(blocks.reduce((n, b) => n + b.ms, 0) / 60000) +
+          ' active min · ' +
+          blocks.reduce((n, b) => n + b.misses, 0) +
+          ' corrections',
+      ),
+    );
   const rows = [
     ['Technical studies', 'study'],
     ['Melody and coordination', 'start', 'layer', 'finish'],

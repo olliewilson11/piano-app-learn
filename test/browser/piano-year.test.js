@@ -66,9 +66,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
       await click(page, 'Stop study');
       await page.locator('.year-task.current').getByRole('button', { name: 'Practise' }).click();
       await click(page, 'Start');
-      await click(page, 'Coach');
-      await page.getByText('Practice keyboard').click();
-      await click(page, 'Done');
+      await page.getByRole('button', { name: 'C4', exact: true }).waitFor();
       for (const name of 'C4 D4 E4 D4 C4 C4 E4 C4'.split(' ')) await click(page, name);
       await click(page, 'Back to session');
       await page
@@ -84,7 +82,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
       await click(page, 'Start');
       for (const name of 'C4 D4 E4 C4'.split(' ')) await click(page, name);
       await click(page, 'Back to session');
-      await page.getByText('Session complete', { exact: true }).waitFor();
+      await page.getByText(/Finish guided practice above/).waitFor();
       await click(page, 'Next session');
       await page.locator('.year-tab').nth(2).click();
       await click(page, 'Hear pattern');
@@ -98,7 +96,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
       assert.equal(await page.getByRole('button', { name: 'Listen' }).count(), 0);
       await click(page, 'Piano year');
       await click(page, 'Progress');
-      await page.getByText('1 / 260 sessions', { exact: true }).waitFor();
+      await page.getByText('0 / 260 sessions', { exact: true }).waitFor();
       assert.deepEqual(errors, []);
     },
     { mobile: true },

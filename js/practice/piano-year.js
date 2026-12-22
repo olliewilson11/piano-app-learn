@@ -130,7 +130,15 @@ function tasks(week) {
   });
   const recallPiece = prior ? prior.main : { ...main, start: 1, end: 2 };
   return [
-    task(0, 'study', 'Technique', exercise, 'Play the study in even crotchets. ' + open),
+    task(
+      0,
+      'study',
+      'Technique',
+      exercise,
+      number === 1
+        ? 'Play one key at a time. The yellow mark waits for each note. Follow the top row from left to right. C4 is middle C. Use your thumb, index and middle finger.'
+        : 'Play the study in even crotchets. ' + open,
+    ),
     task(
       0,
       'start',
@@ -157,11 +165,13 @@ function tasks(week) {
       'read',
       'Sight-reading',
       { pieceId: reading.id, start: 1, end: reading.level.bars, hand },
-      'Scan the key, pulse and direction for twenty seconds before starting. ' +
-        signature +
-        ' ' +
-        reading.level.goal +
-        ' The player waits for pitches. Keep your own pulse.',
+      number === 1
+        ? 'Find C on its short line, D in the gap, E on the bottom line and F in the first space. Scan for the highest note. Count four per bar. The marker waits for you.'
+        : 'Scan the key, pulse and direction for twenty seconds before starting. ' +
+            signature +
+            ' ' +
+            reading.level.goal +
+            ' The player waits for pitches. Keep your own pulse.',
       reading.bpm,
       true,
     ),
@@ -198,7 +208,23 @@ export const sessions = weeks.flatMap((week) =>
   })),
 );
 export const yearTasks = new Map(weeks.flatMap((w) => w.tasks.map((t) => [t.id, t])));
-export const finished = (session, progress) => session.items.every((t) => progress[t.id]?.passed);
+export const workshopKey = (day) => 'first-week-' + day;
+export function finished(session, progress) {
+  if (!session.items.every((t) => progress[t.id]?.passed)) return false;
+  // Preserve completed score-only sessions earned before the workshops shipped.
+  return session.week.number !== 1 || progress[workshopKey(session.day)]?.passed !== false;
+}
+function workshopState(progress, day) {
+  const legacy = sessions[day].items.every((t) => progress[t.id]?.passed);
+  return (progress[workshopKey(day)] ??= { passed: legacy, blocks: [] });
+}
+export function saveWorkshop(day, index, state) {
+  const progress = yearProgress();
+  const course = workshopState(progress, day);
+  course.blocks[index] = state;
+  if (course.blocks.filter((b) => b?.done).length === 5) course.passed = true;
+  return writeProgress(progress);
+}
 export function concertPass(task, hand, bpm, score) {
   return (
     task.concert &&
@@ -218,6 +244,7 @@ export function yearProgress() {
 }
 export function saveYear(task, passed, { accuracy, rhythm, uncertain, bpm, errors, assisted } = {}) {
   const progress = yearProgress();
+  if (task.yearWeek === 1) workshopState(progress, task.day);
   const old = progress[task.id];
   const result = { accuracy, rhythm, uncertain, bpm, assisted };
   const weakest = Object.keys(errors || {}).sort((a, b) => errors[b] - errors[a])[0];
@@ -229,6 +256,9 @@ export function saveYear(task, passed, { accuracy, rhythm, uncertain, bpm, error
     last: { ...result, passed, bar: weakest === undefined ? null : Number(weakest) + 1 },
     pass: verified || (passed && !old?.verified) ? result : old?.pass,
   };
+  return writeProgress(progress);
+}
+function writeProgress(progress) {
   try {
     localStorage.setItem(key, JSON.stringify(progress));
     return true;

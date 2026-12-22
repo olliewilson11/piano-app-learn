@@ -6,6 +6,8 @@ The library has 147 songs and 24 technique exercises. There are 207 stored score
 
 ## Piano year
 
+Week one now includes [five guided beginner sessions](docs/piano-year.md#week-one-at-the-piano), each with five interactive skills, extra patterns based on mistakes and a song check.
+
 [Start Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) or choose **Courses → Start piano year**. The [52-week course](docs/piano-year.md) offers five sessions per week across four terms, starting from middle C. It combines 52 studies, ear patterns, sight-reading, tap-along rhythm practice, repertoire, recall and timed performances. The last three weeks present the library’s Intermediate editions of Paper Satellites, Für Elise · Theme and The Spa. Progress keeps year results separately from practice history and other courses, including a count of fully checked performances.
 
 ## Self-paced piano syllabus

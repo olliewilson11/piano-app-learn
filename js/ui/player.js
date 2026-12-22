@@ -1,3 +1,4 @@
+import { moveHint } from '../practice/first-week.js';
 import { concertPass, saveYear } from '../practice/piano-year.js';
 import { syllabus, stagesFor } from './syllabus-data.js';
 import { finishLesson } from './courses.js';
@@ -9,7 +10,7 @@ import { historyLog, record, weakBars } from '../store/history.js';
 import { timeline, nearest, strike, assess, percent } from '../practice/performance.js';
 import { showResults } from './results.js';
 import { el } from './dom.js';
-import { noteNames } from './note-names.js';
+import { noteName, noteNames } from './note-names.js';
 import { ScoreView } from '../score/view.js';
 import { Session } from '../practice/session.js';
 import { StepListener } from '../listen/stream.js';
@@ -96,20 +97,24 @@ export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing =
     if (stream !== mic) await stream.close();
     return hz;
   }
-  const coach = makeCoach(() => {
-    pressed.clear();
-    if (message.textContent === intro && coach.options.keys) say('');
-    if (!coach.options.feedback) feedback.textContent = '';
-    if (listener) {
-      listener.tuneCents = tuningOffset();
-      listener.sensitivity = coach.options.sensitivity;
-    }
-    view.magnify = coach.options.scale;
-    view.colourHands(coach.options.colours);
-    host.classList.toggle('night', !!coach.options.dark);
-    refresh();
-    view.fit();
-  }, measurePitch);
+  const coach = makeCoach(
+    () => {
+      pressed.clear();
+      if (message.textContent === intro && coach.options.keys) say('');
+      if (!coach.options.feedback) feedback.textContent = '';
+      if (listener) {
+        listener.tuneCents = tuningOffset();
+        listener.sensitivity = coach.options.sensitivity;
+      }
+      view.magnify = coach.options.scale;
+      view.colourHands(coach.options.colours);
+      host.classList.toggle('night', !!coach.options.dark);
+      refresh();
+      view.fit();
+    },
+    measurePitch,
+    piece.lesson?.yearWeek === 1,
+  );
   coach.panel.addEventListener('close', () => cancelMeasurement?.());
   const tuningOffset = () => 1200 * Math.log2(coach.options.tuning / 440);
   const settings = el('button', {
@@ -171,7 +176,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing =
   }
   const lesson = piece.lesson;
   const independent = !!lesson?.independent;
-  const target = independent ? 90 : 80;
+  const firstWeek = lesson?.yearWeek === 1;
+  const target = independent && !firstWeek ? 90 : 80;
   listen.hidden = independent;
   const directions = el('div', { className: 'directions' });
   const lessonDialog = el(
@@ -781,7 +787,34 @@ export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing =
         (score.rhythm ?? 0) +
         '% on time.';
       if (!passed && bpm < lesson.bpm) result += ' Return to the target tempo of ' + lesson.bpm + ' BPM.';
-      if (!passed && bar !== undefined)
+      if (!passed && firstWeek && bar !== undefined) {
+        const missed = events.findIndex(
+          (e) =>
+            e.step.bar === bar &&
+            (e.onset === null ||
+              !e.played.has(e.notes[0]) ||
+              e.extra ||
+              Math.abs(e.onset - e.time) > score.tolerance),
+        );
+        if (missed >= 0) {
+          const event = events[missed];
+          const key = noteName(event.notes[0]);
+          const issue = !event.played.has(event.notes[0])
+            ? 'was missing'
+            : event.extra
+              ? 'had an extra sound'
+              : event.onset < event.time
+                ? 'came early'
+                : 'came late';
+          result += ' Bar ' + (bar + 1) + ', beat ' + ((missed % 4) + 1) + ' · ' + key + ' ' + issue + '. ';
+          result +=
+            missed === 4
+              ? 'Let the thumb rise between the two Cs and press again on one.'
+              : missed === 0
+                ? 'Count four beats and bring your thumb down on the next beat.'
+                : 'Try just ' + noteName(events[missed - 1].notes[0]) + ' to ' + key + ', one beat apart.';
+        }
+      } else if (!passed && bar !== undefined)
         result +=
           ' Rehearse bar ' +
           (bar + 1) +
@@ -917,8 +950,16 @@ export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing =
     else {
       pressed.clear();
       misses++;
-      if (!independent && coach.options.feedback) feedback.textContent = correction(verdict);
-      if (!independent && coach.options.feedback && misses >= 2 && session.hand === 'both' && expectedCount > 1)
+      if (firstWeek && coach.options.feedback && verdict.missing.length)
+        feedback.textContent = moveHint(verdict.wrong[0], verdict.missing[0]);
+      else if (!independent && coach.options.feedback) feedback.textContent = correction(verdict);
+      if (
+        !independent &&
+        coach.options.feedback &&
+        misses >= 2 &&
+        session.hand === 'both' &&
+        expectedCount > 1
+      )
         feedback.textContent += ' Try each hand separately.';
       if (!independent && coach.options.repeat && misses >= 2 && !session.loop) {
         session.setLoop(barBefore);

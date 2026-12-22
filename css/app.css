@@ -2538,3 +2538,318 @@ nav button[aria-pressed='true']:after {
 .study-sequence {display:grid;grid-template-columns:repeat(8,1fr);gap:5px;font-size:14px;text-align:center;}
 .study-sequence span {padding:5px 0;border-radius:6px;background:white;}
 .study-sequence .sounding{background:#244ed3;color:white;}
+
+/* The first week opens a focused workspace above the session's score checks. */
+.first-plan .year-row {
+  margin: 16px 0 20px;
+}
+.first-plan .year-row strong,
+.first-caption {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.first-checks {
+  margin: 24px 0 4px;
+}
+.first-caption {
+  margin: 0 0 12px;
+}
+.skill-choice {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  text-align: left;
+  background: white;
+  border: 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  gap: 10px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.skill-choice b {
+  display: grid;
+  place-content: center;
+  background: #eff3fc;
+  color: #3158c2;
+  border-radius: 50%;
+  height: 36px;
+}
+.skill-choice[aria-current],
+.skill-choice:hover {
+  background: #eff5ff;
+}
+.skill-choice[aria-current] b {
+  color: white;
+  background: var(--teal);
+}
+.skill-choice small {
+  margin: 0;
+  font-weight: 500;
+}
+.first-studio {
+  width: min(640px, 100%);
+  max-width: 100%;
+  max-height: 96dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  color: var(--ink);
+  background: white;
+  overscroll-behavior: contain;
+}
+.first-studio::backdrop {
+  background: #0a193bc7;
+  backdrop-filter: blur(5px);
+}
+body:has(.first-studio[open]) {
+  overflow: hidden;
+}
+.first-head,
+.first-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.first-head {
+  padding: 10px 24px;
+  background: #142b51;
+  color: white;
+}
+.first-head .text-link {
+  color: white;
+  text-decoration: none;
+  font-size: 15px;
+}
+.first-head select {
+  font: inherit;
+  font-size: 14px;
+  color: white;
+  border-radius: 10px;
+  background: #274571;
+  border: 1px solid #7292be;
+  padding: 9px;
+}
+.studio-status:not(:empty) {
+  padding: 10px 24px;
+  font-size: 15px;
+  color: #154174;
+  background: #ebf4ff;
+}
+.first-stage {
+  padding: 22px 26px 26px;
+}
+.first-meta {
+  font-size: 14px;
+  color: #115d5c;
+  font-weight: 600;
+}
+.first-stage progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: #169c88;
+  margin: 8px 0 16px;
+}
+.first-stage h2 {
+  font-size: clamp(22px, 4vw, 28px);
+  margin: 0 0 8px;
+  letter-spacing: -0.6px;
+}
+.first-stage .first-cue {
+  color: var(--ink);
+  font-size: 17px;
+  margin: 0 0 15px;
+  line-height: 1.45;
+}
+.first-stage .first-feedback {
+  background: #ebf3ff;
+  color: #163f90;
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 550;
+  min-height: 50px;
+  margin: 12px 0;
+}
+.first-stage .first-feedback:empty {
+  display: none;
+}
+.first-stage .year-row {
+  margin: 14px 0 0;
+  gap: 9px;
+}
+.first-stage .text-link {
+  font-size: 14px;
+  margin-right: 10px;
+}
+.first-stage .keyboard {
+  height: clamp(100px, 20dvh, 174px);
+  max-width: 440px;
+}
+.first-stage .keyboard button {
+  padding: 0 0 10px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.first-stage .keyboard .white:not(.target) {
+  background: linear-gradient(white 85%, #edf0f6);
+}
+.first-stage .keyboard.unlabelled .white:not(.target) {
+  color: transparent;
+}
+.first-stage .keyboard .white:active {
+  background: #7be9ce;
+}
+.first-stage .first-pad {
+  width: 100%;
+  min-height: 108px;
+  font-size: 20px;
+}
+.first-pad:active {
+  background: #09866e;
+}
+.beat-strip {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  align-items: center;
+}
+.beat-strip span {
+  flex: 1 1 0;
+  max-width: 58px;
+  background: #f0f4fa;
+  border-radius: 9px;
+  min-width: 0;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 2.4;
+}
+.beat-strip .new-bar {
+  margin-left: 8px;
+  box-shadow: -5px 0 0 -3px #8090ad;
+}
+.beat-strip span.now {
+  color: white;
+  background: #315de9;
+}
+.beat-strip span.played {
+  background: #d0f6eb;
+  color: #095749;
+}
+.first-stage svg {
+  display: block;
+  max-width: 100%;
+  height: clamp(100px, 16dvh, 145px);
+  margin: 0 auto;
+}
+.beat-strip g.now {
+  color: #315de9;
+}
+.beat-strip g.played {
+  color: #0b8667;
+}
+.first-choices {
+  display: grid;
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .first-studio {
+    border-radius: 18px;
+    max-height: 100dvh;
+  }
+  .first-head {
+    padding: 6px 16px;
+  }
+  .first-stage {
+    padding: 16px;
+  }
+  .first-stage .first-cue,
+  .first-stage .first-feedback {
+    font-size: 15px;
+  }
+  .skill-choice {
+    padding: 9px 4px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .skill-choice small,
+  .first-meta {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .first-studio {
+    width: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .first-head {
+    padding: 0 16px;
+  }
+  .first-stage {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    gap: 6px 16px;
+    padding: 8px 16px;
+  }
+  .first-stage > * {
+    grid-column: 1;
+  }
+  .first-stage .beat-strip,
+  .first-stage .first-work,
+  .first-stage .year-row {
+    grid-column: 2;
+  }
+  .first-stage .beat-strip {
+    grid-row: 1 / span 3;
+  }
+  .first-stage .first-work {
+    grid-row: 4 / span 2;
+  }
+  .first-stage .year-row {
+    grid-row: 6 / span 2;
+  }
+  .first-stage .first-cue,
+  .first-stage .first-feedback,
+  .first-stage .year-row,
+  .first-stage progress {
+    margin: 0;
+    font-size: 14px;
+  }
+  .first-stage .keyboard {
+    height: 92px;
+  }
+}
+.first-pulse {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 14px;
+  color: #51688b;
+}
+.first-pulse b {
+  border-radius: 50%;
+  width: 26px;
+  line-height: 26px;
+  background: #edf2f9;
+  text-align: center;
+}
+.first-pulse .lit {
+  background: #087f6a;
+  color: white;
+}
+.first-checks {
+  scroll-margin-top: 124px;
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .first-stage .first-pulse {
+    grid-column: 1;
+    grid-row: 6;
+  }
+}

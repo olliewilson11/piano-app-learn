@@ -459,8 +459,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
     return el('article', { className: 'shelf-piece' }, [art, detail, heart]);
   }
   function render() {
+    // Late library results must not close a workshop or release its microphone.
+    if (state.page === 'Piano year' && overview.querySelector('.first-studio[open]')) return;
     study.stop();
-    if (overview.firstChild?.dispose && overview.dataset.page === state.page) {
+    if (overview.firstChild?.dispose && overview.dataset.page === state.page && state.page !== 'Piano year') {
       overview.firstChild.updatePieces?.([STARTER, ...songs, ...saved]);
       return;
     }
