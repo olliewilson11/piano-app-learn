@@ -16,7 +16,7 @@ import { ScoreView } from '../score/view.js';
 import { Session } from '../practice/session.js';
 import { StepListener } from '../listen/stream.js';
 import { openMic } from '../listen/mic.js';
-import { makeCoach, correction, drawKeys } from './coach.js';
+import { makeCoach, correction, drawKeys, pitchReadout } from './coach.js';
 import { loadPiano, tapPiano, tick, playSteps, stopPlayback, primePlayback } from '../audio/playback.js';
 import { getProgress, saveProgress } from '../store/db.js';
 
@@ -123,7 +123,10 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   const settings = el('button', {
     className: 'bar-button coach-button',
     textContent: 'Coach',
-    onclick: () => coach.panel.showModal(),
+    onclick: () => {
+      pauseDetection();
+      coach.panel.showModal();
+    },
   });
   const tempo = el(
     'select',
@@ -132,8 +135,10 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       el('option', { value: bpm, textContent: bpm + ' BPM', selected: bpm === 72 }),
     ),
   );
+  const readout = pitchReadout();
   const cue = el('strong', { className: 'cue' });
   const feedback = el('span', { className: 'feedback' });
+  const followHint = 'Miss a note? Retry it or keep playing.';
   const keys = el('div', { className: 'keyboard', hidden: true });
   const pressed = new Set();
   let misses = 0;
@@ -200,7 +205,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   const guide = el('div', { className: 'guide' }, [
     mode,
     go,
-    cue,
+    el('div', { className: 'pitch-cues' }, [cue, readout.node]),
     pedal,
     feedback,
     results,
@@ -219,8 +224,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   });
   function showLesson(action, result = '', passed = false, reviewBar = null) {
     // Pause judgement and discard pending strikes while reading the instructions.
-    expecting = null;
-    listener?.expect(null);
+    pauseDetection();
     const bars = lesson.start === lesson.end ? 'Bar ' + lesson.start : 'Bars ' + lesson.start + '–' + lesson.end;
     const hand = { right: 'Right hand', left: 'Left hand', both: 'Both hands' }[lesson.hand];
     const button = (textContent, onclick, primary = false) =>
@@ -285,12 +289,10 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     lessonDialog.showModal();
     lessonDialog.scrollTop = 0;
   }
-  lessonDialog.onclose = () => {
-    if (closed) return;
-    listener?.expect(null);
-    expecting = null;
-    expectCurrent();
-  };
+  for (const panel of [lessonDialog, coach.panel, summary])
+    panel.addEventListener('close', () => {
+      if (!closed) expectCurrent();
+    });
   const inLesson = (step) => !lesson || (step.bar >= lesson.start - 1 && step.bar < lesson.end);
   const player = el('div', { className: lesson ? 'player' : 'player controls-open' }, [
     el('div', {}, [
@@ -354,9 +356,22 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     saveProgress(piece.id, { cleanBars: session.cleanBars, hand: session.hand }).catch(() => {});
   };
 
+  let lastMiss = null;
+  function pauseDetection() {
+    lastMiss = null;
+    expecting = null;
+    listener?.expect(null);
+  }
+  function readoutSource() {
+    return coach.options.heard && !calibrating && !playing && (mic || midi) ? inputSource() : null;
+  }
+  function resetReadout() {
+    readout.reset(readoutSource());
+  }
   /** Tell the listener which step to wait for, but only when that has changed. */
   function expectCurrent() {
-    if (!listener || !mic || calibrating || playing || lessonDialog.open) return;
+    if (!listener || !mic || calibrating || playing || run || lessonDialog.open || coach.panel.open || summary.open)
+      return;
     const current = session.current;
     const wanted = current ? `${current.index}/${session.hand}` : 'nothing';
     if (wanted === expecting) return;
@@ -495,6 +510,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   function report() {
     if (!lastReport || playing || run) return;
     saveRound();
+    pauseDetection();
     showResults(summary, lastReport, practise, () => {
       session = new Session(steps.filter(inLesson), { hand: session.hand, cleanBars: session.cleanBars });
       resetHints();
@@ -507,6 +523,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   }
   function selectMode() {
     if (!session || run || playing) return;
+    pauseDetection();
+    resetReadout();
     const next = mode.value;
     mode.value = mode.dataset.previous || 'Learn';
     saveRound();
@@ -545,6 +563,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       const relative = ms - run.start;
       if (relative < -250) return;
       const e = nearest(run.events, relative);
+      if (midi) readout.show(notes);
       if (e) strike(e, notes, relative);
       else run.extras += notes.length;
       return;
@@ -552,6 +571,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (timed()) return;
     const wanted = session.current.notes;
     const wrong = notes.filter((n) => !wanted.includes(n) && !session.current.sounding.includes(n));
+    if (midi) readout.show([...new Set([...pressed, ...notes])], !independent && !!wrong.length);
     if (wrong.length) {
       onVerdict({
         verdict: 'wrong',
@@ -644,6 +664,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (!events.length) return;
     if (!mic) primePlayback();
     pressed.clear();
+    lastMiss = null;
+    resetReadout();
     view.clearAll();
     view.showLoop(null);
     const last = events.at(-1);
@@ -832,18 +854,42 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       showLesson(passed ? 'Play again' : 'Retry', result, passed, passed ? null : (bar ?? null));
     } else report();
   }
+  function canFollow() {
+    return coach.options.follow && mode.value === 'Learn' && !independent && !lesson?.repair &&
+      !session.loop && !session.checking && !session.resting;
+  }
+
   function acoustic(v) {
+    if (closed || !mic || playing || calibrating || coach.panel.open || summary.open || lessonDialog.open) return;
+    if (v.type === 'unclear') {
+      lastMiss = null;
+      readout.show([]);
+      return;
+    }
     if (!run) {
-      if (!timed()) {
-        const heard =
-          session.current?.notes.filter((n) => !v.missing.includes(n) && !v.unchecked.includes(n)) || [];
+      if (timed() || !session.current) return;
+      const follow = canFollow();
+      const match = follow && session.followMiss(lastMiss, v, !!lesson);
+      readout.show(v.heard, !independent && !match && v.verdict === 'wrong');
+      if (match) {
+        // The old verdict concerned the held marker. Grade only the
+        // exact new pitches matched by followMiss, never the omitted step.
+        const matched = { verdict: 'right', wrong: [], missing: [], unchecked: [] };
+        if (match === 'pair' || match === 'replay') analytics.reassignExtras(lastMiss.wrong);
+        if (match === 'pair') onVerdict(matched);
+        onVerdict(matched);
+        if (!session.resting && !session.checking && coach.options.feedback)
+          feedback.textContent = match === 'replay' ? 'Following your restart.' : 'Kept going after a miss.';
+      } else {
         onVerdict(v);
-        flash([...heard, ...v.wrong]);
+        lastMiss = follow && v.verdict === 'wrong' && !session.loop ? v : null;
       }
+      flash(v.heard);
       return;
     }
     const ms = (v.strike - run.offset) * 1000;
     if (ms < -250) return;
+    readout.show(v.heard);
     const event = nearest(run.events, ms);
     if (!event) {
       run.extras += v.wrong.length;
@@ -854,7 +900,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     for (const n of event.notes) if (!v.unchecked.includes(n)) event.hidden.delete(n);
     const heard = [...event.notes.filter((n) => !v.missing.includes(n) && !v.unchecked.includes(n)), ...v.wrong];
     strike(event, heard, ms);
-    flash(heard);
+    flash(v.heard);
   }
 
   function tapKey(note) {
@@ -864,6 +910,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   }
 
   function resetHints() {
+    lastMiss = null;
     pressed.clear();
     misses = 0;
     feedback.textContent = '';
@@ -876,7 +923,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       (playing ||
         (!['Memory', 'Performance'].includes(mode.value) &&
           ((coach.options.names && !mastered) || (misses > 0 && coach.options.feedback))));
-    cue.textContent = 'Bar ' + (bar + 1) + (show ? (playing ? ' · Playing ' : ' · Next ') + noteNames(notes) : '');
+    const action = playing ? 'Playing' : session.checking ? 'Check' : 'Next';
+    cue.textContent = 'Bar ' + (bar + 1) + (show ? ' · ' + action + ' ' + noteNames(notes) : '');
     if (show && coach.options.chords && chordName(notes)) cue.textContent += ' · ' + chordName(notes);
     if (show && coach.options.fingers && fingers(piece, notes, session.hand))
       cue.textContent += ' · ' + fingers(piece, notes, session.hand);
@@ -907,6 +955,11 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     const current = session.current,
       loop = session.loop;
     guide.hidden = !current;
+    if (readout.source !== readoutSource()) resetReadout();
+    if (!feedback.textContent || feedback.textContent === followHint) {
+      const following = mic && !playing && !calibrating && canFollow() && coach.options.feedback;
+      feedback.textContent = following ? followHint : '';
+    }
     if (current) showCue(current.notes, barOf(current));
     else keys.hidden = true;
     listen.disabled = !current || calibrating || opening;
@@ -968,7 +1021,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
         expectedCount > 1
       )
         feedback.textContent += ' Try each hand separately.';
-      if (!independent && coach.options.repeat && misses >= 2 && !session.loop) {
+      if (!independent && coach.options.repeat && misses >= 2 && !session.loop && !session.checking) {
         session.setLoop(barBefore);
         view.clearBar(barBefore);
         misses = 0;
@@ -981,18 +1034,19 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (played) noteAccent(view.notes.get(played.key)?.heads[0]?.head);
     for (const bar of result.clearBars) view.clearBar(bar); // a loop starting again, or a repeat going back
     loopJustCleared = result.loopCleared;
-    if (verdict.verdict === 'right')
+    if (session.checking && result.moved) {
+      feedback.textContent = 'Play the missed notes to finish.';
+      say('');
+    } else if (verdict.verdict === 'right')
       say(
         result.finished && lesson ? '' : result.finished ? FINISHED : verdict.unchecked.length > 0 ? ON_TRUST : '',
       );
-    else
-      say(
-        independent
-          ? 'Try again.'
-          : verdict.wrong.length > 0
-            ? `Heard: ${noteNames(verdict.wrong)}`
-            : `Not heard: ${noteNames(verdict.missing)}`,
-      );
+    else if (independent) say('Try again.');
+    else if (mic && feedback.textContent) say('');
+    else if (mic && canFollow()) say('Retry or keep playing.');
+    else if (!verdict.wrong.length) say(`Not heard: ${noteNames(verdict.missing)}`);
+    else if (mic || midi || !coach.options.heard) say('Try again.');
+    else say(`Heard: ${noteNames(verdict.wrong)}`);
     refresh();
     if (result.moved && (barOf(session.current) !== barBefore || result.clearBars.length > 0 || result.finished))
       save(); // after every bar
@@ -1036,7 +1090,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (firstTime) listener = new StepListener({ sampleRate: mic.sampleRate, tuneCents: tuningOffset() });
     listener.sensitivity = coach.options.sensitivity;
     mic.onBlock((block) => {
-      for (const event of listener.push(block)) if (event.type === 'verdict') acoustic(event);
+      if (opened !== mic) return;
+      for (const event of listener.push(block)) if (event.type !== 'strike') acoustic(event);
     });
     mic.onEnded(() => {
       if (run) endRun(false);
@@ -1057,8 +1112,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   async function stopMic() {
     const open = mic;
     mic = null;
-    expecting = null;
-    listener?.expect(null);
+    pauseDetection();
+    resetReadout();
     if (open) await open.close();
   }
 
@@ -1067,8 +1122,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (!mic || calibrating) return;
     calibrating = true;
     refresh();
-    expecting = null;
-    listener.expect(null);
+    pauseDetection();
     listener.calibrate(CALIBRATE_S);
     say('Stay quiet for a moment');
     await wait(CALIBRATE_S * 1000 + 250);
@@ -1159,6 +1213,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     lastReport = null;
     results.hidden = true;
     resetHints();
+    pauseDetection();
+    resetReadout();
     session.setHand(hand);
     view.setHand(hand);
     loopJustCleared = false;
@@ -1172,11 +1228,13 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     const bar = view.barAt(event.clientX, event.clientY);
     if (bar === null) return;
     resetHints();
+    pauseDetection();
+    resetReadout();
     if (session.loop?.bar === bar) {
       session.setLoop(null); // a second tap on the looped bar lets it go
     } else {
       session.setLoop(bar);
-      if (session.loop?.bar !== bar) return; // the chosen hand has nothing to play in that bar
+      if (session.loop?.bar !== bar) return refresh(); // the chosen hand has nothing to play in that bar
       view.clearBar(bar);
     }
     loopJustCleared = false;
@@ -1196,6 +1254,10 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   }
   const onVisible = () => {
     if (document.hidden && run) endRun(false);
+    if (document.hidden) {
+      pauseDetection();
+      resetReadout();
+    } else expectCurrent();
     if (document.visibilityState === 'visible' && !closed) keepAwake();
   };
   const onResize = () => {

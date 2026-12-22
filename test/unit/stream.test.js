@@ -39,17 +39,18 @@ function listen(samples, steps) {
   listener.calibrate(1.0);
   let index = 0;
   listener.expect(steps[0] ?? null);
-  const strikes = [], verdicts = [];
+  const strikes = [], verdicts = [], unclear = [];
   for (let pos = 0; pos + BLOCK <= samples.length; pos += BLOCK) {
     for (const event of listener.push(samples.subarray(pos, pos + BLOCK))) {
       if (event.type === 'strike') strikes.push(event);
+      if (event.type === 'unclear') unclear.push(event);
       if (event.type === 'verdict') {
         verdicts.push(event);
         if (event.verdict === 'right') { index++; listener.expect(steps[index] ?? null); }
       }
     }
   }
-  return { strikes, verdicts };
+  return { strikes, verdicts, unclear };
 }
 const step = (notes, sounding = []) => ({ notes, sounding });
 const chordAt = (midis, at) => midis.map((midi) => ({ midi, at }));
@@ -233,4 +234,25 @@ test('a sharp release of G4 does not count as a strike before C4', () => {
   const { strikes, verdicts } = listen(samples.map((s, i) => s + next[i]), [step([67]), step([60])]);
   assert.ok(!strikes.some(s => s.t > 2.45 && s.t < 2.53));
   assert.deepEqual(verdicts.map(v => v.verdict), ['right', 'right']);
+});
+
+test('a quick retry after an incorrect key remains a separate attack', () => {
+  const notes = [{ midi: 62, at: 1.6 }, { midi: 60, at: 1.88 }];
+  const { verdicts } = listen(room(2.7, { notes }), [step([60])]);
+  assert.deepEqual(verdicts.map((v) => [v.verdict, v.heard]), [['wrong', [62]], ['right', [60]]]);
+});
+
+test('heard notes include a late chord member and exclude an old ringing note', () => {
+  const notes = [{ midi: 50, at: 1.6, decay: 0.6 }, { midi: 64, at: 2.2 }, { midi: 67, at: 2.37 }];
+  const { verdicts } = listen(room(3.1, { notes }), [step([50]), step([64, 67])]);
+  assert.deepEqual(verdicts.map((v) => v.heard), [[50], [64, 67]]);
+});
+
+test('a pitchless release preserves the last note, a later knock says unclear without scoring a mistake', () => {
+  const notes = [{ midi: 64, at: 1.5, decay: 5 }];
+  const clicks = [{ at: 1.84 }, { at: 2.7 }];
+  const { verdicts, unclear } = listen(room(3.4, { notes, clicks }), [step([64]), step([65])]);
+  assert.deepEqual(verdicts.map(v => v.heard), [[64]]);
+  assert.equal(unclear.length, 1);
+  assert.ok(Math.abs(unclear[0].strike - 2.7) < 0.04);
 });

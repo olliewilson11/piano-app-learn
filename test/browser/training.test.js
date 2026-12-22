@@ -27,6 +27,7 @@ test('a MIDI lesson records mistakes and lets the player return to the problem b
         keyboard.onmidimessage({ data: [144, n, 85], timeStamp: performance.now() });
     });
     assert.match(await page.locator('.cue').textContent(), /F4/);
+    assert.equal(await page.locator('.heard').textContent(), 'MIDI E4');
     await click(page, 'Back');
     assert.equal(await page.evaluate(() => keyboard.onmidimessage), null);
     await click(page, 'Progress');

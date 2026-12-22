@@ -202,7 +202,7 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
       'div',
       { className: 'mode-tips' },
       [
-        [modeName('Learn'), 'The score waits for the right notes.'],
+        [modeName('Learn'), 'Play at your pace. With the mic, retry a miss or keep playing.'],
         ['Echo', 'Hear one bar, then play it back.'],
         ['Follow along', 'Keep up with a moving marker and note cues.'],
         ['Performance', 'Play to the beat without note hints.'],

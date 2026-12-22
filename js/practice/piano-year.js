@@ -136,7 +136,7 @@ function tasks(week) {
       'Technique',
       exercise,
       number === 1
-        ? 'Play one key at a time. The yellow mark waits for each note. Follow the top row from left to right. C4 is middle C. Use your thumb, index and middle finger.'
+        ? 'Play one key at a time. The yellow mark shows where to play. Follow the top row from left to right. C4 is middle C. Use your thumb, index and middle finger.'
         : 'Play the study in even crotchets. ' + open,
     ),
     task(

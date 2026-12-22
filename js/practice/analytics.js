@@ -5,6 +5,14 @@ export function practiceStats() {
   const stats = { activeMs: 0, attempts: 0, correct: 0, longest: 0, missed: {}, extra: {} };
   return {
     stats,
+    // A second strike can identify the previous keys as part of the
+    // music. Keep the missed target without also counting those keys as extras.
+    reassignExtras(notes) {
+      for (const note of notes) {
+        if (stats.extra[note] > 1) stats.extra[note]--;
+        else delete stats.extra[note];
+      }
+    },
     add(verdict, now) {
       if (last !== null && now - last <= 12000) stats.activeMs += Math.round(now - last);
       last = now;

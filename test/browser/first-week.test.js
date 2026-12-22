@@ -166,6 +166,12 @@ test('a screen key followed by a piano note keeps microphone access and ignores 
       assert.equal(await studio.getByText('Next turn', { exact: true }).count(), 0);
       await page.evaluate(() => pianoSound());
       await studio.getByText('Next turn', { exact: true }).waitFor();
+      assert.equal(await studio.locator('.heard').textContent(), 'Heard D4');
+      await click('Hide heard notes');
+      assert.equal(await studio.locator('.heard').isVisible(), false);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('coach')).heard), false);
+      await click('Show heard notes');
+      assert.equal(await studio.locator('.heard').textContent(), 'Heard —');
       await click('Save & exit');
       assert.deepEqual(errors, []);
     },

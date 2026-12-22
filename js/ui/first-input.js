@@ -1,5 +1,6 @@
 import { openMic } from '../listen/mic.js';
 import { StepListener } from '../listen/stream.js';
+import { coachSettings, pitchReadout, saveSetting } from './coach.js';
 import { el } from './dom.js';
 
 // The current turn owns the expected note. Drop pending strikes during
@@ -10,6 +11,22 @@ export function pianoInput(strike, message) {
     el('option', { textContent: 'Microphone', value: 'mic' }),
     el('option', { textContent: 'MIDI piano', value: 'midi' }),
   ]);
+  const settings = coachSettings();
+  const heard = pitchReadout();
+  const toggle = el('button', { className: 'text-link' });
+  const monitor = el('div', { className: 'input-monitor', hidden: true }, [heard.node, toggle]);
+  function showMonitor() {
+    monitor.hidden = !mic && !device;
+    const visible = settings.heard !== false;
+    heard.reset(visible ? (device ? 'MIDI' : 'Microphone') : null);
+    toggle.textContent = visible ? 'Hide' : 'Show heard notes';
+    toggle.setAttribute('aria-label', visible ? 'Hide heard notes' : 'Show heard notes');
+  }
+  toggle.onclick = () => {
+    settings.heard = settings.heard === false;
+    saveSetting('heard', settings.heard);
+    showMonitor();
+  };
   let request = 0,
     mic,
     device,
@@ -41,6 +58,7 @@ export function pianoInput(strike, message) {
     mic?.close();
     mic = device = listener = null;
     select.value = 'touch';
+    monitor.hidden = true;
   }
   function fallback(reason) {
     close();
@@ -62,26 +80,39 @@ export function pianoInput(strike, message) {
           if (device?.state === 'disconnected') fallback('MIDI piano disconnected.');
         };
         device.onmidimessage = ({ data, timeStamp }) => {
-          if ((data[0] & 240) === 144 && data[2] > 0) strike(data[1], timeStamp);
+          if ((data[0] & 240) === 144 && data[2] > 0) {
+            if (expected) heard.show([data[1]], data[1] !== expected);
+            strike(data[1], timeStamp);
+          }
         };
+        showMonitor();
         message('Connected to ' + device.name + '.');
       } else {
         message('Stay quiet while we measure the room.');
         const stream = await openMic();
         if (token !== request) return stream.close();
         mic = stream;
-        listener = new StepListener({ sampleRate: mic.sampleRate });
+        listener = new StepListener({
+          sampleRate: mic.sampleRate,
+          tuneCents: 1200 * Math.log2((settings.tuning || 440) / 440),
+        });
+        listener.sensitivity = settings.sensitivity || 1;
         listener.calibrate();
         mic.onEnded(() => fallback('Microphone stopped.'));
         mic.onBlock((block) => {
           for (const event of listener.push(block)) {
+            if (event.type === 'unclear') heard.show([]);
             if (event.type !== 'verdict' || !expected) continue;
-            const note = event.verdict === 'right' && !event.unchecked.length ? expected : event.wrong[0];
+            heard.show(event.heard, event.verdict === 'wrong');
+            const detected = event.heard.length === 1 ? event.heard[0] : null;
+            const different = event.wrong[0] ?? (detected !== expected ? detected : null);
+            const note = event.verdict === 'right' && !event.unchecked.length ? expected : different;
             if (note != null) strike(note, performance.now() - (event.t - event.strike) * 1000);
             else message('I could not hear a clear note. Release the key and try again.');
           }
           if (!ready && !listener.calibration) {
             ready = true;
+            showMonitor();
             expect(expected);
             message('Listening for one piano key at a time.');
           }
@@ -91,5 +122,5 @@ export function pianoInput(strike, message) {
       if (token === request) fallback('Could not connect.');
     }
   };
-  return { select, expect, ignoreSpeaker, close };
+  return { select, monitor, expect, ignoreSpeaker, close };
 }

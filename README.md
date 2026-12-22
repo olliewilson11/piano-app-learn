@@ -46,13 +46,21 @@ Guided lessons open with instructions. Choose **Start** to dismiss them or **Sta
 3. **Coach** can show the next notes or reveal them after a mistake. **Explain mistakes** suggests a direction when there is exactly one wrong note and one missing note. **Repeat tricky bars** starts a loop after two mistakes on the same step. Tap a bar to start a loop manually. Play three clean passes or choose **Stop loop** to move on.
 4. If the piano uses a different concert pitch, set **Piano tuning** in **Coach**. It changes the microphone reference and the playback pitch together.
 
+### What did the microphone hear?
+
+**Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the week one exercises.
+
+**Coach → Follow my playing** is on by default for microphone practice in **Note by note**. After a miss, retry the highlighted note or carry on. The marker can catch up by one missed step. Playing two distinct notes from a recent phrase can also bring the marker back. It looks for a unique match within six earlier steps in this bar or the previous one, with no more than 2.5 seconds between strikes. If the match is ambiguous the marker waits.
+
+The miss still counts in Results. Guided lessons bring you back to missed steps at the end. Turn following off to wait for every note. Loops, independent checks, individual week one exercises, MIDI and screen keys keep their own checks. Timed modes keep moving to the beat. Both settings are saved on this device. The matching runs locally and does not store recordings.
+
 ## Practice modes
 
 Choose a mode in the blue strip below the music.
 
 | Mode | How to play |
 | --- | --- |
-| Note by note | The score waits for the right notes. Open Results after the last note. |
+| Note by note | Play at your own pace. With the mic you can retry a miss or carry on. Open Results after the last note. |
 | Echo | Listen to a bar, then play it back. The microphone pauses during each demonstration. |
 | Memory | Play with the notation hidden. Listen reveals the score during playback. |
 | Smart | Start a three-pass loop on a difficult bar from a previous session for the selected hand. |

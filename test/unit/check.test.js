@@ -171,3 +171,27 @@ test('C2 is verified directly or from multiple harmonics, never just its octave'
   const filtered = partials.map((v, i) => v - fundamental[i]);
   assert.equal(checkStep(look(filtered), [36]).verdict, 'right');
 });
+
+test('heard pitches are fresh attacks and can differ from the requested and missing notes', () => {
+  const wrong = checkStep(look(chord([60, 64, 67])), [60, 63, 67]);
+  assert.deepEqual(wrong.heard, [60, 64, 67]);
+  assert.deepEqual(checkStep(look(chord([72])), [60]).heard, [72], 'do not invent a lower octave');
+  assert.deepEqual(checkStep(look(chord([48, 64])), [48, 60, 64]).heard, [48, 64]);
+  assert.deepEqual(checkStep({ ...look(chord([60, 64])), pre: spectrum(chord([60]), RATE) }, [60, 64]).heard, [64]);
+  assert.deepEqual(checkStep(look(chord([62], { overtones: [0.7, 0.57, 0.53] })), [60]).heard, [62]);
+});
+
+test('a strong seventh partial of E4 does not add a spurious D7 to the detected pitches', () => {
+  const samples = chord([64], { overtones: [0.6, 0.4, 0, 0, 0, 0.27] });
+  const result = checkStep(look(samples), [60]);
+  assert.deepEqual(result.heard, [64]);
+  assert.deepEqual(result.wrong, [64]);
+});
+
+test('a decaying wrong key is identified by the fundamental even if the octave lasts longer', () => {
+  const now = spectrum(chord([65], { overtones: [0.7] }), RATE);
+  const later = spectrum(chord([65], { amp: 0.06, overtones: [2] }), RATE);
+  const result = checkStep({ now, later }, [64]);
+  assert.deepEqual(result.wrong, [65]);
+  assert.deepEqual(result.heard, [65]);
+});

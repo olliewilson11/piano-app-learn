@@ -12,6 +12,7 @@ const FRAME = 2048;        // strike-detection frame, in samples
 const HOP_S = 0.010;
 const MIN_GAP_S = 0.120;   // shortest time between two strikes
 const QUICK_S = 0.250;     // this soon after an accepted strike, a strike is believed only when it is right
+const RELEASE_S = 0.5;     // a release with no new pitch must not erase the last reading
 const RING_S = 2.0;
 const CALIBRATION_HOP_S = 0.035;
 const FLUX_HISTORY = 1000; // 10 s of frames
@@ -30,6 +31,7 @@ export class StepListener {
     this.flux = [];                                   // recent { v, t }, newest last
     this.lastStrike = -Infinity;
     this.lastRightStrike = -Infinity;
+    this.lastPitchStrike = -Infinity;
     this.settledUntil = -Infinity;                    // end of the sound the last verdict was based on
     this.pending = [];                                // strikes waiting for their looks
     this.expected = null;
@@ -56,7 +58,7 @@ export class StepListener {
     if (!step) this.pending = [];                    // strikes heard so far are not for whatever comes next
   }
 
-  /** Feed a block of mono samples. Returns the events it completed: strikes and verdicts. */
+  /** Feed a block of mono samples. Returns strikes, pitched verdicts and unclear attacks. */
   push(block) {
     const events = [];
     const size = this.ring.length;
@@ -158,7 +160,10 @@ export class StepListener {
         p.now = spectrum(now, this.rate);
         p.pre = before ? spectrum(before, this.rate) : null;
         const first = checkStep({ now: p.now, pre: p.pre, noise: this.noise }, expected.notes, options);
-        if (!first) continue;                                   // nothing new and pitched: not a strike worth judging
+        if (!first) {
+          this._unclear(events, p);
+          continue;
+        }
         if (first.verdict === 'right') { this._emit(events, p, first); continue; }
         if (!this.targetAt && p.s - this.lastRightStrike < QUICK_S) continue;      // too soon after an accepted strike to call it wrong
         p.stage = 2; p.first = first; p.step = expected;
@@ -172,19 +177,38 @@ export class StepListener {
       if (!second) continue;
       const later = spectrum(second, this.rate);
       const persisting = checkStep({ now: p.now, pre: p.pre, later, noise: this.noise }, expected.notes, options);
-      if (!persisting) continue;                                 // a knock beside notes that only ring on
+      if (!persisting) {
+        this._unclear(events, p);
+        continue;
+      }
       const lateLook = checkStep({ now: later, pre: p.pre, noise: this.noise }, expected.notes, options);
       const missing = p.first.missing.filter((note) => !lateLook || lateLook.missing.includes(note) || lateLook.unchecked.includes(note));
+      // A second attack outside the first window may be a retry. Do not
+      // fold it into the missed note and then discard its own verdict.
+      const separate = !this.targetAt && this.pending.some((q) =>
+        q.s >= p.s + LOOK1_S + SLICE_S && q.s < p.s + LOOK2_S + SLICE_S);
+      const absent = separate ? p.first.missing : missing;
+      const lateNotes = p.first.missing.filter((n) => !absent.includes(n) && lateLook?.heard.includes(n));
+      const heard = [...new Set([...persisting.heard, ...lateNotes])].sort((a, b) => a - b);
       const wrong = persisting.wrong;
-      this._emit(events, p, { verdict: missing.length === 0 && wrong.length === 0 ? 'right' : 'wrong',
-                              missing, wrong, unchecked: p.first.unchecked });
+      if (absent.length && !heard.length) {
+        this._unclear(events, p);
+        continue;
+      }
+      this._emit(events, p, { verdict: absent.length === 0 && wrong.length === 0 ? 'right' : 'wrong',
+                              heard, missing: absent, wrong, unchecked: p.first.unchecked });
     }
     this.pending = keep;
   }
 
+  _unclear(events, p) {
+    if (p.s - this.lastPitchStrike >= RELEASE_S) events.push({ type: 'unclear', strike: p.s });
+  }
+
   _emit(events, p, verdict) {
+    if (verdict.heard.length) this.lastPitchStrike = p.s;
     if (verdict.verdict === 'right') this.lastRightStrike = p.s;
-    this.settledUntil = p.s + (p.stage === 2 ? LOOK2_S : LOOK1_S) + SLICE_S;
+    this.settledUntil = p.s + (p.stage === 2 && verdict.verdict === 'right' ? LOOK2_S : LOOK1_S) + SLICE_S;
     events.push({ type: 'verdict', t: this.count / this.rate, strike: p.s, ...verdict });
   }
 }

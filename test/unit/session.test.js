@@ -405,3 +405,82 @@ test('an entirely unverified strike cannot move the marker or earn a clean bar',
   assert.equal(session.onVerdict(right()).moved, true);
   assert.equal(session.loop.clean, 1);
 });
+
+function missAt(note, strike) {
+  return { ...wrong([72], [note]), heard: [note], strike };
+}
+
+test('following skips one missed step for this hand and checks just that note at lesson end', () => {
+  const s = new Session(STEPS, { hand: 'right' });
+  play(s, 1);
+  const miss = missAt(73, 1);
+  s.onVerdict(miss);
+  assert.equal(s.followMiss(miss, missAt(76, 1.8), true), 'ahead');
+  assert.equal(s.current.index, 3);
+  assert.equal(play(s, 3).finished, false);
+  assert.deepEqual(s.cleanBars, [1]);
+  assert.equal(s.checking, true);
+  assert.equal(s.current.index, 1);
+  assert.equal(s.followMiss(miss, missAt(76, 2), true), null);
+  assert.equal(play(s, 1).finished, true);
+  assert.equal(s.checking, false);
+  assert.deepEqual(s.cleanBars, [1]);
+});
+
+test('two neighbouring notes can catch up when a strike went completely unheard', () => {
+  const s = new Session(STEPS, { hand: 'right' });
+  const miss = missAt(74, 1);
+  s.onVerdict(miss);
+  assert.equal(s.followMiss(miss, missAt(76, 1.45)), 'pair');
+  assert.equal(s.current.index, 1);
+  play(s, 2);
+  assert.equal(s.current.index, 4);
+  assert.deepEqual(s.cleanBars, []);
+  assert.equal(play(s, 2).finished, true);
+});
+
+test('two distinct earlier notes can restart a nearby phrase across a bar line', () => {
+  const s = new Session(STEPS, { hand: 'right' });
+  play(s, 3);
+  const miss = missAt(72, 1);
+  s.onVerdict(miss);
+  assert.equal(s.followMiss(miss, missAt(74, 1.55), true), 'replay');
+  assert.equal(s.current.index, 1);
+  play(s, 1);
+  assert.equal(s.current.index, 3);
+  assert.equal(play(s, 3).finished, true);
+});
+
+test('a retry, weak evidence, partial chord, long pause or loop keeps the current step', () => {
+  const s = new Session(STEPS);
+  const miss = missAt(66, 1);
+  s.onVerdict(miss);
+  for (const next of [
+    { ...right(), heard: [48, 72], strike: 2 },
+    { ...missAt(74, 2), heard: [] },
+    { ...missAt(74, 2), unchecked: [48] },
+    { ...missAt(74, 2), heard: [74, 77] },
+    { ...missAt(74, 2), wrong: [74, 77] },
+    missAt(72, 2),
+    missAt(74, 4),
+    missAt(74, 1),
+  ]) assert.equal(s.followMiss(miss, next), null);
+  assert.equal(s.current.index, 0);
+  assert.equal(s.followMiss(missAt(74, 1), missAt(74, 2)), null);
+  s.setLoop(0);
+  s.onVerdict(miss);
+  assert.equal(s.followMiss(miss, missAt(74, 2)), null);
+  assert.equal(s.current.index, 0);
+});
+
+test('ambiguous replay and forward matches do not move the score', () => {
+  const steps = [72, 74, 76, 74, 79].map((midi, index) => ({
+    bar: 0, t: index, index, notes: [note(midi, 0, String(index))], sounding: [],
+  }));
+  const s = new Session(steps);
+  play(s, 2);
+  const miss = missAt(72, 1);
+  s.onVerdict(miss);
+  assert.equal(s.followMiss(miss, missAt(74, 2)), null);
+  assert.equal(s.current.index, 2);
+});

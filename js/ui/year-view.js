@@ -259,7 +259,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
             ),
             text(
               'p',
-              'Read from left to right. The upper staff usually belongs to the right hand and the lower to the left. The yellow marker shows your place. BPM means beats per minute. Note by note waits for each pitch. The performance measures pitch and timing after four count-in beats. Check tone, posture and note lengths yourself. Repeat sessions as needed.',
+              'Read from left to right. The upper staff usually belongs to the right hand and the lower to the left. The yellow marker shows your place. BPM means beats per minute. In Note by note you set the pace. With the mic you can retry a miss or keep playing. The performance measures pitch and timing after four count-in beats. Check tone, posture and note lengths yourself. Repeat sessions as needed.',
             ),
           ]),
           el('details', {}, [
@@ -282,7 +282,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
       text(
         'p',
         'Follow the top row from left to right. The yellow marker shows where you are. ' +
-          (day === 4 ? 'Count four beats, then play in time.' : 'Take your time. The music waits for each note.'),
+          (day === 4 ? 'Count four beats, then play in time.' : 'Take your time. Play one note at a time.'),
         'first-caption',
       ),
     );

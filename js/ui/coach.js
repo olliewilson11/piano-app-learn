@@ -19,9 +19,50 @@ export function correction({ wrong, missing }) {
   return 'Leave out ' + noteNames(wrong) + '.';
 }
 
+export function coachSettings() {
+  try {
+    return JSON.parse(localStorage.getItem('coach')) || {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSetting(key, value) {
+  // Save one deliberate change. Other defaults depend on the lesson and screen.
+  try {
+    localStorage.setItem('coach', JSON.stringify({ ...coachSettings(), [key]: value }));
+  } catch {}
+}
+
+// Keep the last actual attack visible until the next one. The score cue
+// may already be pointing at a different key by the time the player looks.
+export function pitchReadout() {
+  const label = el('span');
+  const value = el('strong');
+  const node = el('span', { className: 'heard', hidden: true }, [label, value]);
+  let source = null;
+  function reset(input) {
+    source = input;
+    node.hidden = !source;
+    label.textContent = source === 'MIDI' ? 'MIDI ' : 'Heard ';
+    value.textContent = '—';
+    node.dataset.state = 'idle';
+  }
+  function show(notes, mismatch = false) {
+    if (node.hidden) return;
+    value.textContent = notes.length ? noteNames(notes) : 'Unclear';
+    node.dataset.state = !notes.length ? 'unclear' : mismatch ? 'different' : 'detected';
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      value.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 160 });
+  }
+  return { node, reset, show, get source() { return source; } };
+}
+
 export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   const options = {
     names: true,
+    heard: true,
+    follow: true,
     feedback: true,
     repeat: false,
     // Keep the score readable when a lesson opens on a phone held sideways.
@@ -31,19 +72,10 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     sensitivity: 1,
     metronome: true,
   };
-  try {
-    Object.assign(options, JSON.parse(localStorage.getItem('coach')));
-  } catch {}
+  Object.assign(options, coachSettings());
   if (firstWeek) options.keys = true;
   function save(setting) {
-    // Only a deliberate change should save a layout-dependent keyboard default.
-    let saved = {};
-    try {
-      saved = JSON.parse(localStorage.getItem('coach')) || {};
-    } catch {}
-    try {
-      localStorage.setItem('coach', JSON.stringify({ ...saved, [setting]: options[setting] }));
-    } catch {}
+    saveSetting(setting, options[setting]);
     refresh();
   }
   const panel = el('dialog', { className: 'coach', attrs: { 'aria-label': 'Practice coach' } }, [
@@ -51,10 +83,20 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     soundButton(),
     el('p', {
       textContent:
-        'Play at your own pace. The marker waits for the right notes. Tap any bar to practise it three times in a row.',
+        'Tap a bar to practise it three times. Use Follow along for a steady beat that never waits.',
     }),
   ]);
   for (const [id, label, help] of [
+    [
+      'heard',
+      'Show heard notes',
+      'Compare the last note from your mic or MIDI piano with the next note on the score. “Unclear” means the mic couldn’t identify the pitch.',
+    ],
+    [
+      'follow',
+      'Follow my playing',
+      'In Note by note, the mic can follow you past a miss or back to a short replay. Lessons check missed notes at the end. Turn off to wait for every note.',
+    ],
     ['fade', 'Fade hints', 'Hide note names in clean bars until you miss a note.'],
     ['labels', 'Names on the score', 'Show the next notes below the current bar.'],
     ['chords', 'Chord names', 'Name common triads and seventh chords as you play.'],

@@ -2,10 +2,14 @@
 import { pickPeaks, levelAt } from './spectrum.js';
 
 const LOWEST_CHECKED = 36; // C2, the bottom of the recorded piano samples.
-const OVERTONE_INTERVALS = [12, 19, 24, 28, 31]; // semitones from a note to its 2nd..6th overtone
+const OVERTONE_INTERVALS = [12, 19, 24, 28, 31]; // strong partials that can mask a scored note
+// Higher partials can also be loud enough to look like extra keys. In
+// particular the seventh partial of E4 on the sample piano reads as D7.
+const PARTIALS = Array.from({ length: 11 }, (_, i) => Math.round(12 * Math.log2(i + 2)));
 const PRESENT = 10 ** (-30 / 20);                // an expected note must reach this, relative to the loudest peak
 const LOUD = 10 ** (-15 / 20);                   // only peaks this strong can be wrong notes
 const ROSE = 10 ** (6 / 20);                     // new sound: 6 dB above what was there before the strike
+const DECAY = 10 ** (-18 / 20);                  // retain fading fundamentals over the next 140 ms
 const CLEAR_OF_NOISE = 10;                       // the loudest peak must stand 20 dB above the room noise
 const FMIN = 60, FMAX = 5000;
 
@@ -32,7 +36,7 @@ export function hiddenNotes(expected, sounding = []) {
  *   noise  room-noise profile on the same bins as `now` (optional)
  * Returns null when nothing was played: no new pitched sound that stands clear of the room,
  * or only a faint one beside notes that ring on from before. Otherwise
- * { verdict: 'right' | 'wrong', missing, wrong, unchecked } with MIDI numbers.
+ * { verdict: 'right' | 'wrong', missing, wrong, unchecked, heard } with MIDI numbers.
  */
 export function checkStep({ now, pre = null, later = null, noise = null }, expected, { tuneCents = 0, sounding = [] } = {}) {
   const { peaks, top } = pickPeaks(now, noise, { fmin: FMIN, fmax: FMAX });
@@ -74,20 +78,35 @@ export function checkStep({ now, pre = null, later = null, noise = null }, expec
     const c = cents(f, h * f0);
     return c >= -30 && c <= 30 + 0.5 * h * h;   // overtones of real strings run slightly sharp
   });
-  const heard = new Set();
+  // The display and score follower need actual attacks. A pitch on the
+  // page, an unverified octave or a key still ringing is not a new attack.
+  // Include soft verified chord members as well as independent loud peaks.
+  const attacks = new Set(checked.filter((n) => heardAs(n).some(isNew)));
+  const extras = new Set();
   for (const p of peaks) {
-    if (p.a < top * LOUD || explained(p.f) || !isNew(p)) continue;
-    if (later && p.a > levelAt(later, p.f) * ROSE) continue;   // gone again already: a knock
-    heard.add(midiOf(p.f));
+    if (p.a < top * LOUD || !isNew(p)) continue;
+    const midi = midiOf(p.f);
+    const tuned = Math.abs(cents(p.f, freqOf(midi))) <= 30;
+    // A short piano note can lose its fundamental faster than its octave.
+    // Keep a pitched, still audible decay when the requested key is absent.
+    // Beside a correct key keep the stricter knock rejection.
+    const minimum = missing.length && tuned ? DECAY : 1 / ROSE;
+    if (later && levelAt(later, p.f) < p.a * minimum) continue;
+    if (tuned) attacks.add(midi);
+    if (!explained(p.f)) extras.add(midi);
   }
   // Report the key that was pressed, not its overtones.
-  const wrong = [...heard].filter((note) => !OVERTONE_INTERVALS.some((i) => heard.has(note - i))).sort((a, b) => a - b);
+  const fundamentals = (notes) => [...notes]
+    .filter((note) => !PARTIALS.some((i) => notes.has(note - i)))
+    .sort((a, b) => a - b);
+  const wrong = fundamentals(extras);
 
   // Notes that only ring on from before are not this step being played.
   if (pre && checked.length > 0 && !struck && missing.length === 0 && wrong.length === 0) return null;
 
   return {
     verdict: missing.length === 0 && wrong.length === 0 ? 'right' : 'wrong',
+    heard: fundamentals(attacks),
     missing,
     wrong,
     unchecked: [...hidden].sort((a, b) => a - b),

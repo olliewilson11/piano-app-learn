@@ -186,7 +186,7 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
   const guide = box('first-guide');
   const desk = box('first-desk');
   const stage = box('first-stage', guide, desk);
-  dialog.append(box('studio-header', top, meta, meter), notice, stage);
+  dialog.append(box('studio-header', top, meta, meter), box('input-line', notice, input.monitor), stage);
   let index,
     block,
     state,

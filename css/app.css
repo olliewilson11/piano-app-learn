@@ -2965,3 +2965,37 @@ details[open]:is(.year-map, .year-report) > summary:before,
 :is(.year-map, .first-plan, .year-plan, .theory, .syllabus) details[open] > summary:before {
   transform: rotate(45deg);
 }
+
+/* The microphone reports the previous attack beside the moving score cue.
+   Stack the two inside the existing control height on small screens. */
+.pitch-cues { min-width:0; display:flex; align-items:center; gap:12px; }
+.heard {
+  display:inline-flex;
+  align-items:baseline;
+  gap:5px;
+  padding:4px 10px;
+  font-size:13px;
+  font-weight:550;
+  line-height:1.2;
+  background:#d5f6ed;
+  color:#105e54;
+  border-radius:9px;
+  font-variant-numeric:tabular-nums;
+}
+.heard strong { font-size:1.04em; overflow-wrap:anywhere; }
+.heard[data-state=idle], .heard[data-state=unclear] { color:#474d65; background:#e3e7f1; }
+.heard[data-state=different] { color:#833e06; background:#ffebc9; }
+.input-line { display:flex; align-items:center; justify-content:space-between; background:#ebf4ff; }
+.input-monitor { display:flex; align-items:center; gap:8px; padding-inline:var(--inset); margin-left:auto; }
+.input-monitor button { font-size:13px; white-space:nowrap; }
+.input-line:has(.input-monitor:not([hidden])) .studio-status { font-size:12px; padding-right:0; }
+@media (max-width: 1000px), (max-height: 520px) {
+  .pitch-cues { flex-direction:column; align-items:flex-start; gap:2px; margin-right:auto; }
+  .pitch-cues .heard { padding:2px 7px; font-size:12px; border-radius:6px; }
+  .pitch-cues .cue { line-height:1.22; }
+}
+@media (max-width: 750px) {
+  .guide .pitch-cues { flex:1 1 92px; }
+  .guide select { padding-inline:5px; }
+  .input-monitor { padding-left:6px; }
+}

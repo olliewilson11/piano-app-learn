@@ -1,27 +1,27 @@
 // The microphone check: what the phone hears, and a ten-second recording to send to the builder.
 import { openMic } from '../listen/mic.js';
-import { spectrum, pickPeaks } from '../listen/spectrum.js';
+import { spectrum } from '../listen/spectrum.js';
+import { checkStep } from '../listen/check.js';
+import { coachSettings } from './coach.js';
 import { encodeWav } from '../listen/wav.js';
 import { noteNames } from './note-names.js';
 import { el } from './dom.js';
 
 const CLIP_SECONDS = 10;
 const SLICE_S = 0.139;                 // the same length of sound the listener looks at
-const LOUD = 10 ** (-15 / 20);
 const QUIET = 0.003;                   // about 50 dB below full scale: nothing worth naming
-const OVERTONES = [12, 19, 24, 28, 31];
 const SETTINGS_SHOWN = ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'channelCount', 'sampleRate', 'latency'];
 
-/** The keys that seem to be sounding in a slice of sound, as MIDI numbers. */
-function heard(samples, sampleRate) {
-  const { peaks, top } = pickPeaks(spectrum(samples, sampleRate));
-  if (top < QUIET) return [];
-  const loud = new Set(peaks.filter((p) => p.a >= top * LOUD).map((p) => Math.round(69 + 12 * Math.log2(p.f / 440))));
-  return [...loud].filter((midi) => !OVERTONES.some((interval) => loud.has(midi - interval)));
+// Use the same tuning and overtone rejection as the player, with no score target.
+function heard(samples, sampleRate, tuneCents) {
+  const now = spectrum(samples, sampleRate);
+  if (!now.mag.some((level) => level >= QUIET)) return [];
+  return checkStep({ now }, [], { tuneCents })?.heard ?? [];
 }
 
 /** Fill `host` with the microphone check. Returns { close() }, which lets go of the microphone. */
 export function mountDiagnostics(host) {
+  const tuneCents = 1200 * Math.log2((coachSettings().tuning || 440) / 440);
   const status = el('p', { className: 'diag-status' });
   status.setAttribute('role', 'status');
   const hint = el('p', { className: 'diag-hint', hidden: true });
@@ -73,7 +73,7 @@ export function mountDiagnostics(host) {
     squares = 0; counted = 0;
     const slice = new Float32Array(recent.length);
     for (let i = 0; i < slice.length; i++) slice[i] = recent[(recentAt + i) % recent.length];
-    facts.notes.textContent = noteNames(heard(slice, mic.sampleRate));
+    facts.notes.textContent = noteNames(heard(slice, mic.sampleRate, tuneCents));
   }
 
   function finishClip() {

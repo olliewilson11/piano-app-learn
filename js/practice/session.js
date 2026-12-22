@@ -20,6 +20,8 @@ export class Session {
       const before = steps[i - 1];
       this.visits.push(i === 0 ? 0 : this.visits[i - 1] + (step.bar !== before.bar || step.t <= before.t ? 1 : 0));
     });
+    this.toCheck = new Set();       // omitted positions to verify before finishing a guided lesson
+    this.checking = false;
     this.looping = null;            // { bar, clean } while a bar is looped
     this.slipped = false;           // a wrong verdict since this pass of the bar began
     this.resting = false;           // the piece was just finished: waiting at the top to be started again
@@ -55,6 +57,8 @@ export class Session {
 
   /** Choose a hand. The current bar starts again; after the end of the piece, the piece does. */
   setHand(hand) {
+    this.toCheck.clear();
+    this.checking = false;
     const first = this.pos < 0 ? 0 : this.visits.indexOf(this.visits[this.pos]);
     if (hand !== this.hand) this.clean.clear();
     this.hand = hand;
@@ -73,10 +77,65 @@ export class Session {
     if (bar === null) { this.looping = null; return; }
     const start = this._barStart(bar);
     if (start < 0) return;
+    this.toCheck.clear();
+    this.checking = false;
     this.looping = { bar, clean: 0 };
     this.slipped = false;
     this.resting = false;
     this.pos = start;
+  }
+
+  /**
+   * A first miss has already been marked. If the next microphone strike
+   * unambiguously belongs nearby, position the marker before grading it.
+   * A normal retry always wins. Never search outside this hand or passage.
+   */
+  followMiss(previous, now, checkLater = false) {
+    if (!this.slipped || this.looping || this.resting || this.checking || !previous ||
+        now.verdict !== 'wrong' || previous.verdict !== 'wrong' ||
+        !(now.strike > previous.strike && now.strike - previous.strike <= 2.5) ||
+        !now.heard?.length || !previous.heard?.length || now.unchecked.length || previous.unchecked.length)
+      return null;
+    // Do not award a match if the detector also flagged a conflicting
+    // pitch too far out of tune to identify in the readout.
+    if ([previous, now].some((v) => v.wrong.some((n) => !v.heard.includes(n)))) return null;
+    const matches = (pos, heard) => {
+      if (pos < 0) return false;
+      const notes = ascending(this._mine(this.steps[pos]).map((n) => n.midi));
+      return notes.length === heard.length && notes.every((n, i) => n === heard[i]);
+    };
+    // Do not interpret a partial chord or a repeated key as a jump.
+    const current = this.current.notes;
+    if (now.heard.every((n) => current.includes(n)) || previous.heard.join() === now.heard.join()) return null;
+    const next = this._from(this.pos + 1);
+    const after = next < 0 ? -1 : this._from(next + 1);
+    const ahead = matches(next, now.heard);
+    const pair = matches(next, previous.heard) && matches(after, now.heard);
+    const replays = [];
+    // A restart needs two distinct notes in order, within the last six
+    // playable steps of this bar or the previous bar.
+    let second = this.pos;
+    let count = 0;
+    for (let i = this.pos - 1; i >= 0 && count < 6 && this.visits[this.pos] - this.visits[i] <= 1; i--) {
+      if (!this._mine(this.steps[i]).length) continue;
+      if (second !== this.pos && matches(i, previous.heard) && matches(second, now.heard)) replays.push(second);
+      second = i;
+      count++;
+    }
+    if (Number(ahead) + Number(pair) + replays.length !== 1) return null;
+    const from = this.pos;
+    if (replays.length) {
+      this.pos = replays[0];
+      // The replay is only a fragment. It cannot earn a clean bar.
+      this.slipped = true;
+      return 'replay';
+    }
+    if (checkLater) this.toCheck.add(from);
+    this.pos = next;
+    this.slipped = this.visits[from] === this.visits[next];
+    // "pair" means the mic missed an attack entirely and the following
+    // two strikes match the next two steps. Both must be graded in order.
+    return pair ? 'pair' : 'ahead';
   }
 
   /**
@@ -115,9 +174,10 @@ export class Session {
 
     result.marks = mine.map((n) => ({ key: n.key, state: verdict.unchecked.includes(n.midi) ? 'unchecked' : 'right' }));
     result.moved = true;
+    this.toCheck.delete(this.pos);
     const visit = this.visits[this.pos];
-    let next = this._from(this.pos + 1);
-    if (next < 0 || this.visits[next] !== visit) {            // that was the last step of the bar, this time through
+    let next = this.checking ? -1 : this._from(this.pos + 1);
+    if (!this.checking && (next < 0 || this.visits[next] !== visit)) {            // that was the last step of the bar, this time through
       const cleanPass = !this.slipped;
       this.slipped = false;
       if (cleanPass) this.clean.add(step.bar);
@@ -136,7 +196,13 @@ export class Session {
       // A repeat sign sends the music back: the bars about to be played again start with a clean sheet.
       if (!again && next >= 0 && this.steps[next].bar <= step.bar) result.clearBars = this._barsFrom(next, step.bar);
     }
-    if (next < 0) {                                           // the end of the piece: back to the top, and wait there
+    if (next < 0 && this.toCheck.size) {
+      this.checking = true;
+      this.slipped = true;
+      next = this.toCheck.values().next().value;
+    } else if (next < 0) {
+      this.checking = false;
+      this.slipped = false;
       result.finished = true;
       this.resting = true;
       this.stale = true;

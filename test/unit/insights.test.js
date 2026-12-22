@@ -49,3 +49,13 @@ test('MIDI running status, simultaneous notes, meter, staff split and malformed 
   assert.throws(() => readMidi(bytes(header + track.slice(0, -4))));
   assert.throws(() => readMidi(bytes(header + '00'.repeat(50))));
 });
+
+test('recognising a replay removes only the latest extra keys and keeps the missed target', () => {
+  const log = practiceStats();
+  log.add({ verdict: 'wrong', wrong: [65], missing: [64], unchecked: [] }, 100);
+  log.add({ verdict: 'wrong', wrong: [65, 67], missing: [64], unchecked: [] }, 1200);
+  log.reassignExtras([65, 67]);
+  assert.deepEqual(log.stats.extra, { 65: 1 });
+  assert.deepEqual(log.stats.missed, { 64: 2 });
+  assert.equal(log.stats.correct, 0);
+});
