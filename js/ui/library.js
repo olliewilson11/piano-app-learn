@@ -25,14 +25,11 @@ const PIECES_URL = new URL('../../pieces/', import.meta.url);
 const ACCEPT = '.musicxml,.xml,.mxl,.mid,.midi';
 const UNREADABLE = 'This file could not be read as sheet music';
 const state = {
-  page:
-    location.hash === '#piano-year'
-      ? 'Piano year'
-      : location.hash === '#syllabus'
-        ? 'Syllabus'
-        : location.hash === '#courses'
-          ? 'Courses'
-          : 'Home',
+  page: ['#piano-year', '#syllabus'].includes(location.hash)
+    ? 'Piano year'
+    : location.hash === '#courses' ? 'Courses' : 'Home',
+  topic: undefined,
+  origin: null,
   difficulty: '',
   genre: '',
   signature: '',
@@ -53,20 +50,29 @@ const button = (label, glyph, onclick, className = '') =>
 const selected = (node, value) => node.setAttribute('aria-pressed', String(value));
 const normalise = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSession }) {
-  if (syllabusSlug) Object.assign(state, { page: 'Syllabus', topic: syllabusSlug, top: 0 });
-  if (yearSession) Object.assign(state, { page: 'Piano year', topic: yearSession, top: 0 });
+export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot }) {
+  if (snapshot) Object.assign(state, snapshot);
+  if (skillSlug) Object.assign(state, { page: 'Skill', topic: skillSlug, top: 0 });
+  history.replaceState({ library: state }, '');
+  // Remember the exact list, scroll position, or lesson to return to. Only
+  // navigation state goes into browser history, never the score or recording.
+  function rememberPage() {
+    if (overview.firstChild?.getTopic) state.topic = overview.firstChild.getTopic();
+    state.top = window.scrollY;
+    history.replaceState({ library: state }, '');
+  }
   let closed = false,
     saved = [],
     songs = [],
     loaded = false;
   const nav = el(
     'nav',
-    {},
+    { attrs: { 'aria-label': 'Main' } },
     [
       ['Home', 'home'],
+      ['Courses', 'courses'],
       ['Library', 'library'],
-
+      ['Theory', 'theory'],
       ['Progress', 'progress'],
     ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
   );
@@ -80,7 +86,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
     ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
   );
   const brand = el('h1', { className: 'brand' }, [el('span', { className: 'logo' }), 'Piano Practice']);
-  const check = button('Microphone check', 'mic', onDiagnostics, 'check');
+  const check = button('Microphone check', 'mic', () => {
+    rememberPage();
+    onDiagnostics();
+  }, 'check');
   const hero = el('section', { className: 'hero' }, [
     el('div', { className: 'eyebrow' }, [icon('star'), 'Featured piece']),
     el('h2', { textContent: STARTER.title }),
@@ -252,7 +261,16 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
   });
   function navigate(page, topic) {
     request++;
+    const replace = state.page === page;
+    rememberPage();
     if (state.page === 'Piano year') stopPlayback();
+    if (replace && state.page === 'Theory') {
+      window.scrollTo(0, 0);
+      return;
+    }
+    state.origin = page === 'Skill' && ['Theory', 'Piano year'].includes(state.page)
+      ? { page: state.page, topic: overview.firstChild?.getTopic?.() || state.topic }
+      : null;
     Object.assign(state, {
       page,
       topic,
@@ -264,6 +282,8 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
       length: '',
       top: 0,
     });
+    if (replace) history.replaceState({ library: state }, '');
+    else history.pushState({ library: state }, '');
     search.value = '';
     message.textContent = '';
     render();
@@ -300,8 +320,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
         hand = lesson.hand;
       }
       if (closed || sequence !== request) return;
-      if (state.page === 'Theory') state.topic = overview.firstChild.getTopic();
-      state.top = window.scrollY;
+      rememberPage();
       onOpen({
         sightReading: !lesson && reading && reviewBar === null,
         id: full.id,
@@ -473,7 +492,6 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
     }
     overview.firstChild?.dispose?.();
     overview.dataset.page = state.page;
-    hero.hidden = state.page !== 'Library';
     hint.hidden = state.page !== 'My music';
     studio.hidden = hint.hidden || !commercial;
     add.classList.toggle('locked', !canImport());
@@ -500,15 +518,22 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
     if (hint.hidden) consent.checked = false;
     heading.textContent = state.page === 'Library' ? 'Song library' : state.page;
     const inLibrary = ['Library', 'My music', 'Favourites'].includes(state.page);
-    const section =
-      inLibrary || state.page === 'Keyboard' ? 'Library' : state.page === 'Progress' ? 'Progress' : 'Home';
-    for (const b of nav.children) selected(b, b.textContent === section);
+    const parent = state.page === 'Skill' ? state.origin?.page || 'Theory' : state.page;
+    const section = inLibrary || parent === 'Keyboard' ? 'Library'
+      : parent === 'Piano year' ? 'Courses' : parent === 'Practice' ? 'Home' : parent;
+    document.title = state.page + ' · Piano Practice';
+    for (const b of nav.children) {
+      const active = b.textContent === section;
+      selected(b, active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    }
     for (const b of extra.children) selected(b, b.textContent === state.page);
     overview.hidden = inLibrary;
     overview.nextElementSibling.hidden = !inLibrary;
     if (!inLibrary) {
       overview.replaceChildren(
-        ...dashboard(state.page, [STARTER, ...songs, ...saved], open, navigate, state.topic, study),
+        ...dashboard(state.page, [STARTER, ...songs, ...saved], open, navigate, state.topic, study, state.origin),
       );
       return;
     }
@@ -526,6 +551,8 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
     clear.hidden = !state.difficulty && !state.genre && !advanced;
     for (const b of layouts.children) selected(b, b.getAttribute('aria-label') === state.layout + ' view');
     categories.hidden = !hint.hidden;
+    // Keep the results and their Preview / Teach me controls near the search.
+    hero.hidden = state.page !== 'Library' || !!state.query.trim() || !clear.hidden;
     const results = [...saved, ...songs, STARTER].filter((p) => {
       if (state.page === 'Favourites' && !favourites.has(idOf(p))) return false;
       if (state.page === 'My music' && (!p.id || p.file)) return false;
@@ -657,23 +684,14 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
     if (closed) return;
     loaded = true;
     render();
-    if (
-      (location.hash === '#syllabus' && state.page === 'Syllabus') ||
-      (location.hash === '#piano-year' && state.page === 'Piano year')
-    ) {
-      history.replaceState(null, '', location.pathname + location.search);
-    } else if (location.hash === '#courses' && state.page === 'Courses') {
-      const first = overview.querySelector('.course');
-      if (first) {
-        first.open = true;
-        first.scrollIntoView({ block: 'start' });
-      }
-      history.replaceState(null, '', location.pathname + location.search);
-    } else if (state.top) window.scrollTo(0, state.top);
+    if (['#piano-year', '#syllabus', '#courses'].includes(location.hash))
+      history.replaceState(history.state, '', location.pathname + location.search);
+    if (state.top) window.scrollTo(0, state.top);
     state.top = 0;
   });
   return {
     close() {
+      if (state.page === 'Piano year') stopPlayback();
       study.stop();
       window.removeEventListener('piano-coach-ready', coachReady);
       overview.firstChild?.dispose?.();

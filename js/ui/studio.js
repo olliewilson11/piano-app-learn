@@ -1,3 +1,4 @@
+import { keyAccent } from './notes.js';
 import { el } from './dom.js';
 import { drawKeys } from './coach.js';
 import { noteName, noteNames } from './note-names.js';
@@ -38,6 +39,7 @@ export function pianoKeyboard() {
       if (latch) return;
     }
     voices.set(n, playKey(n, v, { key }));
+    keyAccent(keys, n);
     update();
   }
   function reset() {

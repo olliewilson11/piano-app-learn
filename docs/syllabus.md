@@ -1,10 +1,10 @@
-# Piano syllabus
+# Theory exercises
 
-[Open the syllabus](https://olliewilson11.github.io/piano-app-learn/#syllabus) or choose Courses on the home screen. The syllabus and individual song courses share the library. Each keeps its own checkpoints.
+[Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) is the 52-week course. This reference describes the supporting exercise bank. Choose **Theory**, pick a topic and open the suggested song passage, or use the related lesson in a weekly session. An exercise returns to the topic or session where you started.
 
-## Choosing a starting point
+## Skills by level
 
-Open **All lessons** to see all four levels. A returning player can try the last lesson in a level first. If the melody feels comfortable but the hands drift apart, go back to the coordination lessons. If the notes are hard to identify, practise the related Theory topic. The four levels describe the focus of the exercises. A two-bar study in a challenging piece can be easier than playing that entire piece.
+The numbers below identify the original exercises for reference. A two-bar study in a challenging piece can be easier than playing that entire piece.
 
 | Level | Lessons | Unit | What to listen for |
 | --- | --- | --- | --- |
@@ -21,14 +21,14 @@ Open **All lessons** to see all four levels. A returning player can try the last
 | Advanced | 41–44 | Harmony and tone | Hear sevenths, project one voice and test pedal changes against the harmony. |
 | Advanced | 45–48 | Interpretation and performance | Plan contrasts and recovery points. Perform Neon Tide from beginning to end. |
 
-## Working through a lesson
+## Working through an exercise
 
-Each of the 48 lessons has a hands-on warm-up, a concept question and three separately saved playing checkpoints. Across the syllabus there are 144 checkpoints using 35 pieces. The warm-ups are self-directed. Sing, clap or try the keys as instructed, then answer the question. A missed answer comes with an explanation.
+Each exercise has a hands-on warm-up, a concept question and three separately saved playing checkpoints. The bank contains 144 checkpoints using 35 pieces. The warm-ups are self-directed. Sing, clap or try the keys as instructed, then answer the question. A missed answer comes with an explanation.
 
 1. **Guided** lets you hear the assigned hand and bars before playing them in Learn. Read the prompt and aim for the musical goal as well as the correct notes. Skip the preview on a first sight-reading attempt.
 2. **New song** asks you to use the same idea in different music. For example, after learning rising minor thirds in Skip to My Lou, you find descending ones in Lightly Row. Both stages require playing every step with at least 80% accuracy.
 3. **Independent** returns to the first piece, often over a longer span. The target rises to 90%. Read the score without playback, next-note prompts or automatic corrections. Revisit Guided whenever you need it.
-4. **Review** is optional. Courses and Progress suggest up to three of your oldest independent passes after a week. Replay one without previewing it. A pass refreshes the date. You can return to your current lesson at any time. Progress is local to this browser and site.
+4. **Review** a completed passage using its checkpoint buttons. Results stay local to this browser and site.
 
 The player checks pitch attempts in Learn. A microphone can leave individual pitches in a chord unchecked. Use MIDI or the practice keyboard for those passages. Use Performance mode separately for timing. Listen for phrasing, pedal and balance yourself or ask a teacher. Stop if a stretch hurts.
 

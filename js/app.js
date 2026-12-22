@@ -9,33 +9,51 @@ import { mountDiagnostics } from './ui/diagnostics.js';
 const host = document.getElementById('app');
 const testing = new URLSearchParams(location.search).has('test');
 let screen = null;
+let lastScore;
+history.scrollRestoration = 'manual';
+
+function enter(name, piece) {
+  history.pushState({ screen: name, id: piece?.id, library: history.state.library }, '');
+  show(name, piece);
+}
+
+window.addEventListener('popstate', ({ state }) => {
+  if (state?.screen === 'diagnostics') return show('diagnostics');
+  if (state?.screen === 'player' && lastScore && lastScore.id === state.id)
+    return show('player', { ...lastScore, autoplay: false });
+  show('library', { snapshot: state?.library });
+});
 
 const screens = {
   library: (destination) =>
     mountLibrary(host, {
-      syllabusSlug: typeof destination === 'string' ? destination : undefined,
-      yearSession: destination?.yearSession,
-      onOpen: (piece) => show('player', piece),
-      onDiagnostics: () => show('diagnostics'),
+      snapshot: destination?.snapshot,
+      skillSlug: typeof destination === 'string' ? destination : undefined,
+      onOpen: (piece) => enter('player', piece),
+      onDiagnostics: () => enter('diagnostics'),
     }),
   player: (piece) =>
     mountPlayer(host, {
       piece,
       testing,
-      onBack: () =>
-        show(
-          'library',
-          piece.lesson?.yearWeek
-            ? { yearSession: piece.lesson.yearWeek + '-' + piece.lesson.day }
-            : piece.lesson?.slug && piece.lesson.id,
-        ),
-      onSyllabus: (slug) => show('library', slug),
+      onBack: () => {
+        // A checkpoint resumed from Home can return directly to its exercise.
+        const { lesson } = piece;
+        if (lesson?.slug && history.state.library.page !== 'Skill') return show('library', lesson.id);
+        if (lesson?.yearWeek && history.state.library.page !== 'Piano year') {
+          return show('library', {
+            snapshot: { page: 'Piano year', topic: lesson.yearWeek + '-' + lesson.day, top: 0 },
+          });
+        }
+        history.back();
+      },
+      onSkill: (slug) => show('library', slug),
       onNext: (lesson) => show('player', { ...piece, lesson, hand: lesson.hand }),
     }),
   diagnostics: () => {
     const back = el('button', { type: 'button', className: 'back', textContent: 'Home' });
     const body = el('div');
-    back.addEventListener('click', () => show('library'));
+    back.addEventListener('click', () => history.back());
     host.replaceChildren(el('div', { className: 'page' }, [back, body]));
     return mountDiagnostics(body);
   },
@@ -44,6 +62,10 @@ const screens = {
 function show(name, detail) {
   screen?.close();
   window.scrollTo(0, 0);
+  if (name === 'player') {
+    lastScore = detail;
+    document.title = detail.title + ' · Piano Practice';
+  }
   host.dataset.screen = name;
   screen = screens[name](detail);
 }

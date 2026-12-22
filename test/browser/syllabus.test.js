@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withPage } from '../helpers/browser.js';
-import { syllabus, checkpoints } from '../../js/ui/syllabus-data.js';
+import { checkpoints } from '../../js/ui/syllabus-data.js';
 
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
 test('a theory round leads to the matching bars, previews and resumes the same skill', async () => {
@@ -35,7 +35,9 @@ test('a theory round leads to the matching bars, previews and resumes the same s
       await page.evaluate(() =>
         window.__test.verdict({ verdict: 'right', unchecked: [], missing: [], wrong: [] }),
       );
-      await click(page, 'Syllabus');
+      await click(page, 'Exercise');
+      await click(page, 'Back to theory');
+      assert.equal(await page.getByLabel('Theory topic').inputValue(), 'Intervals');
       await page.reload();
       await click(page, 'Continue practice');
       await page.getByText(/Skip to My Lou · Bars 1–3 · Right hand/).waitFor();
@@ -45,14 +47,19 @@ test('a theory round leads to the matching bars, previews and resumes the same s
   );
 });
 
-test('the full syllabus opens the intended bars and saves all 144 checkpoints', { timeout: 200000 }, async () => {
+test('standalone skill drills open the intended bars and save all 144 checkpoints', { timeout: 200000 }, async () => {
   await withPage(async (page, url, errors) => {
     page.setDefaultTimeout(9000);
     await page.goto(url + '/?test');
-    await click(page, 'Courses');
-    await click(page, 'Start syllabus');
+    // Exercise all the content independently, including skills not currently
+    // suggested by a Theory topic. No course index is exposed to the player.
     for (const l of checkpoints) {
       if (l.stage === 'Guided') {
+        await page.evaluate((topic) => {
+          const state = { library: { ...history.state.library, page: 'Skill', topic } };
+          history.replaceState(state, '');
+          dispatchEvent(new PopStateEvent('popstate', { state }));
+        }, l.slug);
         await page.getByRole('heading', { name: l.question, exact: true }).waitFor();
         await click(page, l.options[0]);
       }
@@ -81,31 +88,25 @@ test('the full syllabus opens the intended bars and saves all 144 checkpoints', 
       assert.equal(result.bars, l.end - l.start + 1, l.title);
       if (l.stage === 'Guided') await click(page, 'New song');
       else if (!l.independent) await click(page, 'Independent check');
-      else if (l.number < syllabus.length) await click(page, 'Next lesson');
+      else {
+        await click(page, 'Finish exercise');
+        await page.getByText('Lesson complete ✓', { exact: true }).waitFor();
+      }
     }
-    await click(page, 'Review syllabus');
-    await page.getByText('All lessons · 48 / 48').waitFor();
-    await click(page, 'Courses');
-    await page.getByText('Syllabus complete').waitFor();
     assert.deepEqual(errors, []);
   });
 });
 
-test('every Theory topic and reading skill links to a real passage, and a direct syllabus link resumes', async () => {
+test('old bookmarks open Piano year and every Theory topic links to a real passage', async () => {
   await withPage(async (page, url, errors) => {
     page.setDefaultTimeout(7000);
     await page.goto(url + '/?test#syllabus');
-    await page.getByText('All lessons · 0 / 48').click();
-    await page.locator('.syllabus-outline summary').filter({ hasText: 'Advanced' }).click();
-    await click(page, '48. Perform Neon Tide');
-    await page
-      .locator('.syllabus-song')
-      .getByText(/Neon Tide · Bars 1–16/)
-      .waitFor();
-    await page.reload();
-    await click(page, 'Courses');
-    await click(page, 'Continue syllabus');
-    await page.getByRole('heading', { name: '48. Perform Neon Tide' }).waitFor();
+    await page.getByText(/All 52 weeks/).waitFor();
+    for (const section of ['Courses', 'Progress']) {
+      await click(page, section);
+      assert.doesNotMatch(await page.locator('body').innerText(), /syllabus|48 lessons|144 playing/i);
+      assert.equal(await page.locator('.year-banner').count(), 1);
+    }
     await click(page, 'Theory');
     const transfer = page.locator('.song-transfer');
     const topic = page.getByLabel('Theory topic');
@@ -135,7 +136,7 @@ test('every Theory topic and reading skill links to a real passage, and a direct
   });
 });
 
-test('an independent attempt below 90% stays open after reload and a later review preserves the current lesson', async () => {
+test('a saved independent attempt stays open after reload and ends at its own exercise', async () => {
   await withPage(
     async (page, url, errors) => {
       page.setDefaultTimeout(8000);
@@ -160,32 +161,23 @@ test('an independent attempt below 90% stays open after reload and a later revie
           return { cue, hint, result };
         }, wrong);
       };
-      await click(page, 'Courses');
-      await click(page, 'Start syllabus');
+      await click(page, 'Theory');
+      await click(page, 'Open lesson');
       const failed = await attempt(true);
       assert.doesNotMatch(failed.cue + failed.hint, /C4|Next/);
       assert.equal(failed.result.lessonPassed, false);
       assert.equal(failed.result.lesson, solo.id);
       await page.getByText(/89% accuracy.*Focus on bar 1/).waitFor();
       await page.reload();
-      await click(page, 'Courses');
-      await click(page, 'Continue syllabus');
+      await click(page, 'Theory');
+      await click(page, 'Open lesson');
       await page.getByText('Playing checkpoints · 2 / 3').waitFor();
       assert.equal((await attempt(false)).result.lessonPassed, true);
-      await click(page, 'Next lesson');
-      await page.getByRole('heading', { name: '2. Keep four steady beats' }).waitFor();
-      await page.evaluate((id) => {
-        const key = 'song-lessons-v1';
-        const done = JSON.parse(localStorage.getItem(key));
-        done[id] -= 8 * 86400000;
-        localStorage.setItem(key, JSON.stringify(done));
-      }, solo.id);
-      await click(page, 'Courses');
-      await page.locator('.syllabus-review button').click();
-      await page.locator('.syllabus-stages [aria-pressed=true]').filter({ hasText: 'Independent' }).waitFor();
-      await click(page, 'Courses');
-      await click(page, 'Continue syllabus');
-      await page.getByRole('heading', { name: '2. Keep four steady beats' }).waitFor();
+      await click(page, 'Finish exercise');
+      await page.getByText('Lesson complete ✓', { exact: true }).waitFor();
+      assert.equal(await page.getByText('Next lesson', { exact: true }).count(), 0);
+      await click(page, 'Back to theory');
+      await page.getByLabel('Theory topic').waitFor();
       assert.deepEqual(errors, []);
     },
     { mobile: true },

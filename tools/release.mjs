@@ -47,6 +47,8 @@ for (const path of readdirSync('samples').sort())
 for (const path of readdirSync('art').sort())
   if (path.endsWith('woff2'))
     track('art/' + path, 'Inter', 'Inter Project Authors', 'OFL · vendor/LICENSE-inter.txt');
+  else if (['stage.webp', 'keys.webp', 'favourite.webp', 'tempo.webp', 'tune.webp'].includes(path))
+    track('art/' + path, path, 'tools/render-home.py', 'Original Blender geometry · review before release');
   else track('art/' + path, path, 'Generated for Piano Practice', 'Check generation terms and marks');
 for (const path of readdirSync('icons').sort())
   track('icons/' + path, path, 'docs/icon-source.svg', 'Check branding');

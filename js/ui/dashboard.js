@@ -2,7 +2,7 @@ import { pianoYear, yearEntry, yearReport } from './year-view.js';
 import { yearStudy, yearTasks } from '../practice/piano-year.js';
 import { editions, versionID } from '../score/arrange.js';
 import { pianoKeyboard } from './studio.js';
-import { syllabusEntry, syllabusPage } from './syllabus.js';
+import { skillPractice } from './syllabus.js';
 import { theory, theoryLog } from './theory.js';
 import { readingPiece } from '../score/theory.js';
 import { courseList, findLesson } from './courses.js';
@@ -12,18 +12,18 @@ import { historyLog, weakBars } from '../store/history.js';
 import { scoreText } from './results.js';
 
 const heading = (textContent) => el('h2', { textContent });
-function row(title, subtitle, label, onclick, cover = 2) {
+function row(title, subtitle, label, onclick, cover = 2, titleTag = 'strong') {
   return el('div', { className: 'task' }, [
     el('img', { src: 'art/' + cover + '.webp', alt: '' }),
-    el('div', {}, [el('strong', { textContent: title }), el('small', { textContent: subtitle })]),
+    el('div', {}, [el(titleTag, { textContent: title }), el('small', { textContent: subtitle })]),
     el('button', { className: 'bar-button', textContent: label, onclick }),
   ]);
 }
-export function dashboard(page, pieces, open, navigate, topic, study) {
+export function dashboard(page, pieces, open, navigate, topic, study, origin) {
   if (page === 'Piano year') return [pianoYear(topic, pieces, open, navigate, study)];
   if (page === 'Keyboard') return [pianoKeyboard()];
   if (page === 'Theory') return [theory(topic, pieces, open, navigate)];
-  if (page === 'Syllabus') return [syllabusPage(topic, pieces, open, navigate, study)];
+  if (page === 'Skill') return [skillPractice(topic, pieces, open, navigate, study, origin)];
   const index = new Map();
   for (const p of pieces) for (const v of editions(p)) index.set(versionID(p, v), { p, v });
   const entries = historyLog().flatMap((e) => {
@@ -64,7 +64,7 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
       if (current?.yearWeek && e.lesson.includes('-repair-'))
         return navigate('Piano year', current.yearWeek + '-' + current.day);
       if (current?.yearWeek && resumeBar !== null && e.lessonPassed) return navigate('Piano year');
-      if (current?.slug && resumeBar !== null && e.lessonPassed) return navigate('Syllabus');
+      if (current?.slug && resumeBar !== null && e.lessonPassed) return navigate('Skill', current.slug);
       const lesson = resumeBar !== null && e.lessonPassed && current?.next ? current.next : current;
       if (lesson)
         return open(
@@ -89,7 +89,7 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
         taskFor(e)
           ? 'Piano year · Week ' + taskFor(e).yearWeek
           : e.lesson?.startsWith('syllabus#')
-            ? 'Piano syllabus'
+            ? 'Theory practice'
             : songLesson(e)
               ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
               : '',
@@ -129,10 +129,9 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
   if (page === 'Courses') {
     return [
       yearEntry(navigate),
-      syllabusEntry(navigate),
-      heading('Learn any song'),
+      heading('Learn a song'),
       el('div', { className: 'daily' }, [
-        el('strong', { textContent: 'Pick a song and level, then choose Teach me.' }),
+        el('strong', { textContent: 'Choose a song and level, then tap Teach me for guided practice.' }),
         el('button', { className: 'bar-button', textContent: 'Browse songs', onclick: () => navigate('Library') }),
       ]),
       ...latest
@@ -150,10 +149,10 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
             index.get(e.id).p.cover,
           ),
         ),
-      heading('Featured courses'),
+      heading('Guided pieces'),
       el('p', {
         textContent:
-          'Listen first, then play the selected bars in Learn. Finish every step with 80% accuracy to pass.',
+          'Listen to each passage, then play it in Learn mode. Aim for 80% accuracy.',
       }),
       courseList(index, open),
     ];
@@ -161,10 +160,9 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
   if (page === 'Progress')
     return [
       heading('Your progress'),
-      yearEntry(navigate),
-      ...yearReport(navigate),
-      syllabusEntry(navigate),
       stats,
+      yearEntry(navigate, 'summary'),
+      ...yearReport(navigate),
       ...(theoryRows.length ? [heading('Theory results'), ...theoryRows] : []),
       ...(mastered.length ? [heading('Perfect performances'), ...mastered.map(previous)] : []),
       insights(entries, previous, (e, bar) => {
@@ -259,41 +257,38 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
     ];
   const lead = recent ? index.get(recent.id).p : starter;
   return [
-    heading('What would you like to do?'),
+    yearEntry(navigate, 'home'),
+    heading('Quick play'),
     el(
       'div',
       { className: 'front-menu' },
       [
-        ['Courses', 'Piano year and song lessons', 2],
-        ['Free play', 'Pick a song from the library', 4, 'Library'],
-        ['Theory', 'Scales, listening and sight-reading', 1],
-        ['Practice', 'Work on your tricky bars', 7],
-      ].map(([name, description, cover, destination = name]) =>
+        ['Free play', 'Browse songs', 'tune', 'Library'],
+        ['Practice', 'Daily workout', 'tempo'],
+        ['Keyboard', 'Play by ear', 'keys'],
+        ['Favourites', 'Saved pieces', 'favourite'],
+      ].map(([name, description, art, destination = name]) =>
         el('button', { onclick: () => navigate(destination), attrs: { 'aria-label': name } }, [
-          el('img', { alt: '', src: 'art/' + cover + '.webp' }),
+          el('img', { alt: '', src: 'art/' + art + '.webp' }),
           el('strong', { textContent: name }),
           el('small', { textContent: description }),
         ]),
       ),
     ),
-    el('section', { className: 'hero' }, [
-      el('div', {
-        className: 'eyebrow',
-        textContent: recent ? 'Pick up where you left off' : 'Welcome to your piano',
-      }),
-      heading(recent?.title || starter.title),
-      el('div', { className: 'composer', textContent: lead.by || 'My music' }),
-      el('div', { className: 'hero-actions' }, [
-        el('button', {
-          className: 'primary',
-          textContent: recent ? 'Continue practice' : 'Start practice',
-          onclick: () =>
-            recent ? resume(recent, false, recent.resumeBar ?? (songLesson(recent) ? 0 : null)) : open(starter),
-        }),
+    el('div', { className: 'home-detail' }, [
+      el('section', {}, [
+        heading(recent ? 'Continue playing' : 'Try a piece'),
+        row(
+          recent?.title || starter.title,
+          lead.by || 'My music',
+          recent ? 'Continue practice' : 'Start practice',
+          () => recent ? resume(recent, false, recent.resumeBar ?? (songLesson(recent) ? 0 : null)) : open(starter),
+          lead.cover,
+          'h3',
+        ),
       ]),
+      el('section', {}, [heading('Last seven days'), stats]),
     ]),
-    heading('Last seven days'),
-    stats,
-    ...(recent ? [heading('Recently played'), ...latest.slice(0, 3).map(previous)] : []),
+    ...(latest.length > 1 ? [heading('Recently played'), ...latest.slice(1, 4).map(previous)] : []),
   ];
 }

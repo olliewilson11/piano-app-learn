@@ -1,6 +1,7 @@
+import { noteAccent } from './notes.js';
 import { moveHint } from '../practice/first-week.js';
 import { concertPass, saveYear } from '../practice/piano-year.js';
-import { syllabus, stagesFor } from './syllabus-data.js';
+import { stagesFor } from './syllabus-data.js';
 import { finishLesson } from './courses.js';
 import { practiceStats, timingStats } from '../practice/analytics.js';
 import { estimateA4 } from '../listen/tuning.js';
@@ -35,8 +36,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * testing: also offer window.__test.verdict(v), to feed verdicts without a microphone.
  * Returns { close() }.
  */
-export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing = false }) {
-  const backText = piece.lesson?.yearWeek ? 'Piano year' : piece.lesson?.slug ? 'Syllabus' : 'Pieces';
+export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = false }) {
+  const backText = piece.lesson?.yearWeek ? 'Piano year' : piece.lesson?.slug ? 'Exercise' : 'Pieces';
   const back = el('button', {
     type: 'button',
     className: 'back',
@@ -222,17 +223,13 @@ export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing =
     const actions = el('div', { className: 'lesson-actions' });
     if (passed && lesson.yearWeek) actions.append(button('Back to session', onBack, true));
     if (passed && lesson.slug) {
-      const next = syllabus[lesson.number];
       if (!independent) {
         const stages = stagesFor(lesson);
         const nextStage = stages[stages.findIndex((stage) => stage.id === lesson.id) + 1];
         actions.append(
-          button(nextStage.independent ? 'Independent check' : 'New song', () => onSyllabus(nextStage.id), true),
+          button(nextStage.independent ? 'Independent check' : 'New song', () => onSkill(nextStage.id), true),
         );
-      } else
-        actions.append(
-          button(next ? 'Next lesson' : 'Review syllabus', next ? () => onSyllabus(next.slug) : onBack, true),
-        );
+      } else actions.append(button('Finish exercise', onBack, true));
     }
     if (passed && lesson.next) actions.append(button('Next lesson', () => onNext(lesson.next), true));
     actions.append(button(action, () => lessonDialog.close(), !actions.childElementCount));
@@ -244,17 +241,13 @@ export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing =
           startMic();
         }),
       );
-    if (lesson.yearWeek ? !passed : !lesson.slug || !passed || (independent && lesson.number < lesson.total))
+    if (lesson.yearWeek ? !passed : !lesson.slug || !passed)
       actions.append(button(backText, onBack));
     directions.replaceChildren(
       el('div', {
         className: 'lesson-meta',
         textContent:
-          (lesson.yearWeek ? 'Week ' : '') +
-          lesson.number +
-          '/' +
-          lesson.total +
-          ' · ' +
+          (lesson.slug ? '' : (lesson.yearWeek ? 'Week ' : '') + lesson.number + '/' + lesson.total + ' · ') +
           piece.title +
           ' · ' +
           bars +
@@ -970,6 +963,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSyllabus, testing =
     }
     if (result.clearAll) view.clearAll(); // a new time through the piece starts with a clean sheet
     for (const { key, state } of result.marks) view.mark(key, state);
+    const played = result.marks.find((mark) => mark.state === 'right');
+    if (played) noteAccent(view.notes.get(played.key)?.heads[0]?.head);
     for (const bar of result.clearBars) view.clearBar(bar); // a loop starting again, or a repeat going back
     loopJustCleared = result.loopCleared;
     if (verdict.verdict === 'right')

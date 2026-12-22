@@ -57,10 +57,10 @@ test('Free play opens the song library with keyboard access alongside theory and
     page.setDefaultTimeout(7000);
     await page.goto(url + '/?test');
     assert.deepEqual(await page.locator('.front-menu strong').allTextContents(), [
-      'Courses',
       'Free play',
-      'Theory',
       'Practice',
+      'Keyboard',
+      'Favourites',
     ]);
     await click(page, 'Free play');
     await page.getByRole('heading', { name: 'Song library' }).waitFor();

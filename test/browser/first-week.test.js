@@ -63,7 +63,7 @@ test('every guided turn works at the written pulse, including entry, creation an
         await page.locator('.year-tab').nth(day).click();
         await page.getByText('Start lesson', { exact: true }).click();
         const result = await page.evaluate(async (day) => {
-          const { days, pitches, extraRound } = await import('/js/practice/first-week.js');
+          const { days, pitches, extraRound, beatMs } = await import('/js/practice/first-week.js');
           const root = document.querySelector('.first-studio');
           const find = (name) => [...root.querySelectorAll('button')].find((b) => b.textContent === name);
           function click(name) {
@@ -83,6 +83,8 @@ test('every guided turn works at the written pulse, including entry, creation an
                 if (mode === 'entry') {
                   let beats = 0;
                   window.setTimeout = (callback, ms) => {
+                    // Advance only the four count-in beats, leaving the audio watchdog on real time.
+                    if (ms !== beatMs) return timer(callback, ms);
                     if (beats++ < 4) {
                       now += ms;
                       callback();

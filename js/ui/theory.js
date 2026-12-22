@@ -1,3 +1,4 @@
+import { keyAccent } from './notes.js';
 import { songTransfer } from './syllabus.js';
 import { el } from './dom.js';
 import { drawKeys } from './coach.js';
@@ -232,6 +233,7 @@ function quiz(topic, transfer) {
         if (!ear) feedback.textContent = reason || tip;
         return;
       }
+      keyAccent(keys, n);
       keys.querySelector('[data-midi="' + n + '"]').classList.add('pressed');
       pos++;
       message.textContent = 'Correct · ' + names.slice(0, pos).join(' ');
@@ -314,6 +316,7 @@ function techniquePractice(topic, pieces, open, exercise, transfer) {
         return;
       }
       for (const k of keys.children) k.classList.toggle('pressed', +k.dataset.midi === n);
+      keyAccent(keys, n);
       if (clean) correct++;
       clean = true;
       progress.value = ++index;

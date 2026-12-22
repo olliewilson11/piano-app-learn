@@ -1,3 +1,4 @@
+import { keyAccent } from './notes.js';
 import { soundButton } from './sound.js';
 import { el } from './dom.js';
 import { timingWindow } from '../practice/performance.js';
@@ -302,6 +303,7 @@ export function firstWeek(day, progress, reload, stop) {
       const test = piano((n) => {
         engage();
         tapPiano(n);
+        keyAccent(test, n);
         const letter = tones.find((k) => pitches[k] === n);
         notice.textContent = letter
           ? noteName(n) + ' · Right ' + fingers[finger(letter) - 1]
@@ -520,6 +522,7 @@ export function firstWeek(day, progress, reload, stop) {
         return;
       }
       if (!times.length && timed && !entry) pulse(t, notes.length);
+      if (!pad) keyAccent(keys, n);
       recorded.push(n);
       times.push(t);
       if (!pad)

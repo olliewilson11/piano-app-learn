@@ -8,21 +8,19 @@ The library has 147 songs and 24 technique exercises. There are 207 stored score
 
 Week one now includes [five guided beginner sessions](docs/piano-year.md#week-one-at-the-piano), each with five interactive skills, extra patterns based on mistakes and a song check.
 
-[Start Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) or choose **Courses → Start piano year**. The [52-week course](docs/piano-year.md) offers five sessions per week across four terms, starting from middle C. It combines 52 studies, ear patterns, sight-reading, tap-along rhythm practice, repertoire, recall and timed performances. The last three weeks present the library’s Intermediate editions of Paper Satellites, Für Elise · Theme and The Spa. Progress keeps year results separately from practice history and other courses, including a count of fully checked performances.
+[Start Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) or choose **Courses → Start piano year**. The [52-week course](docs/piano-year.md) offers five sessions per week across four terms, starting from middle C. It combines 52 studies, ear patterns, sight-reading, tap-along rhythm practice, repertoire, recall and timed performances. The last three weeks present the library’s Intermediate editions of Paper Satellites, Für Elise · Theme and The Spa. Progress keeps year results separately from practice history and individual song lessons, including a count of fully checked performances.
 
-## Self-paced piano syllabus
+## Applying theory
 
-Open **Courses → Start syllabus** for 48 guided lessons in 12 units. **All lessons** lets you choose a starting point. Each lesson has a warm-up, a concept check and three playable checkpoints. Learn the idea in one piece, transfer it to another, then return to the first score without prompts. The first two stages require 80% accuracy in Learn and the last requires 90%. Courses and Progress resume from this browser and suggest optional reviews after a week. The [syllabus guide](docs/syllabus.md) lists the sequence and musical goals.
-
-Theory also suggests a specific song passage for each topic and reading skill. Some exercises transfer the pattern to a different key in the original score. The song course, syllabus and generated reading assessments track progress separately.
+**Theory → Try it in a song** links each topic and sight-reading skill to a passage. Open the exercise for a warm-up, a concept check and three playing checkpoints. Related exercises are also available within Piano year. Each exercise retains its own results in this browser. See the [exercise guide](docs/syllabus.md) for the skills and musical goals.
 
 ## Home
 
-- **Courses** offers every song through Browse songs. Select an arrangement, press Preview for an opening excerpt or Teach me for short, score-derived lessons. The five featured courses have 27 separately written lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Learn with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
+- **Courses** offers every song through Browse songs. Select an arrangement, press Preview for an opening excerpt or Teach me for short, score-derived lessons. The five guided pieces have 27 separately written lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Learn with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
 - **Free play** opens the song library. Pick a song and arrangement, or choose **Keyboard** beside Favourites and My music for a sampled two-octave keyboard with octave shifts, MIDI input and common chord labels. Hold notes lets you build chords with one finger.
 - **Theory** explains note names, interval spelling, triads, key signatures and listening with audible examples. Practise one octave up and down in all 12 keys with major, natural minor, harmonic minor and classical melodic minor scales or major and minor tonic arpeggios. The major forms link to the corresponding library scores. Progress shows first-try results by topic.
 - **Theory → Sight-reading** generates fresh 4/4 passages for either hand or both. Scan the score, then use Start run in Performance to check pitch and timing. **Level guide** groups nine skills under the same four levels as the library, from Beginner through Easy and Intermediate to Advanced. Each skill has a concept question, a related scale and a reading target. Aim for 90% notes and 80% on beat in three different fully checked scores at or above the suggested tempo for the chosen hand setting. The targets use recent practice history and allow replays.
-- **Practice** offers a daily clean-bar goal, warm-up, slower timing work, recent trouble spots and a new piece. Library and Progress remain in the header.
+- **Practice** offers a daily clean-bar goal, warm-up, slower timing work, recent trouble spots and a new piece. Phones show the main navigation below the content in portrait. The full-screen lesson and score have their own controls.
 
 ## Practising a song
 
@@ -116,4 +114,4 @@ Tests that replay recordings of a real piano look for them in `test/local/`, whi
 
 - The 16 local MP3 samples are from **Salamander Grand Piano** by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), from the [Tone.js MP3 distribution](https://tonejs.github.io/audio/salamander/). The player chooses the closest sampled pitch, adjusts its playback rate and releases it at the written duration. A synthesizer covers unavailable samples.
 - Inter by the Inter Project Authors is bundled as a Latin variable font under the SIL Open Font License. See `vendor/LICENSE-inter.txt`.
-- Cover illustrations and the banner were generated for this app.
+- The cover illustrations were generated for this app. The home keyboard and shortcut illustrations are original Blender renders served as WebP images. Note effects respect reduced motion.

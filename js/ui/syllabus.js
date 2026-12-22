@@ -1,7 +1,6 @@
 import { el } from './dom.js';
 import { completions } from './courses.js';
 import { syllabus, stagesFor, checkpoints, complete } from './syllabus-data.js';
-import { levels } from '../score/arrange.js';
 
 const text = (tag, textContent, className = '') => el(tag, { textContent, className });
 const action = (textContent, onclick, className = 'bar-button') =>
@@ -10,7 +9,6 @@ const line = (...nodes) => el('div', { className: 'syllabus-actions' }, nodes);
 const bars = (l) => (l.start === l.end ? 'Bar ' + l.start : 'Bars ' + l.start + '–' + l.end);
 const passage = (p, l) =>
   p.title + ' · ' + bars(l) + ' · ' + (l.hand === 'both' ? 'both hands' : l.hand + ' hand');
-const positionKey = 'piano-syllabus-current';
 const checkKey = 'piano-syllabus-checks';
 function read(key) {
   try {
@@ -24,56 +22,6 @@ function save(key, value) {
     localStorage.setItem(key, value);
   } catch {}
 }
-function current(done) {
-  const slug = read(positionKey);
-  const last = syllabus.find((l) => l.slug === slug);
-  if (last && !complete(last, done)) return last;
-  const pending = (l) => !complete(l, done);
-  return syllabus.slice(last?.number || 0).find(pending) || syllabus.find(pending) || syllabus[0];
-}
-function progress(value, max) {
-  return el('progress', { value, max, attrs: { 'aria-label': 'Syllabus lessons complete' } });
-}
-export function syllabusEntry(navigate) {
-  const done = completions();
-  const lesson = current(done);
-  const count = syllabus.filter((l) => complete(l, done)).length;
-  const weekAgo = Date.now() - 7 * 86400000;
-  const reviews = checkpoints
-    .filter((stage) => stage.independent && done[stage.id] && done[stage.id] <= weekAgo)
-    .sort((a, b) => done[a.id] - done[b.id]);
-  return el('section', { className: 'syllabus-intro' }, [
-    el('div', {}, [
-      text('div', 'Piano syllabus', 'eyebrow'),
-      text('h2', count === syllabus.length ? 'Syllabus complete' : lesson.title),
-      text('p', lesson.level + ' · ' + lesson.unit),
-      line(progress(count, syllabus.length), text('strong', count + ' / ' + syllabus.length + ' lessons')),
-      text(
-        'small',
-        checkpoints.filter((stage) => done[stage.id]).length + ' / ' + checkpoints.length + ' playing checkpoints',
-      ),
-    ]),
-    action(
-      count === syllabus.length
-        ? 'Review syllabus'
-        : count || read(positionKey)
-          ? 'Continue syllabus'
-          : 'Start syllabus',
-      () => navigate('Syllabus', lesson.slug),
-      'primary',
-    ),
-    ...(reviews.length
-      ? [
-          el('div', { className: 'syllabus-review' }, [
-            text('strong', 'Play from memory or read again'),
-            text('p', 'You last passed these independent checks at least a week ago. Try one before listening.'),
-            line(...reviews.slice(0, 3).map((stage) => action(stage.title, () => navigate('Syllabus', stage.id)))),
-          ]),
-        ]
-      : []),
-  ]);
-}
-
 const readingLinks = [
   'pulse',
   'thirds',
@@ -122,7 +70,7 @@ export function songTransfer(pieces, navigate) {
     const p = pieces.find((piece) => piece.file === stage.file);
     const done = complete(l, earned);
     const buttons = line(
-      action(done ? 'Review lesson' : 'Open lesson', () => navigate('Syllabus', l.slug), 'primary'),
+      action(done ? 'Review lesson' : 'Open lesson', () => navigate('Skill', l.slug), 'primary'),
     );
     if (choices.length > 1)
       buttons.append(
@@ -150,41 +98,14 @@ export function songTransfer(pieces, navigate) {
   return { node, suggest, draw, reveal: () => node.scrollIntoView({ block: 'nearest' }) };
 }
 
-export function syllabusPage(slug, pieces, open, navigate, study) {
+export function skillPractice(slug, pieces, open, navigate, study, origin) {
   const done = completions();
   const requested = checkpoints.find((stage) => stage.id === slug);
-  const l = syllabus.find((item) => item.slug === (requested?.slug || slug)) || current(done);
-  if (!complete(l, done)) save(positionKey, l.slug);
+  const l = syllabus.find((item) => item.slug === (requested?.slug || slug)) || syllabus[0];
   const stages = stagesFor(l);
-  const count = syllabus.filter((row) => complete(row, done)).length;
-  const outline = el('details', { className: 'syllabus-outline' }, [
-    text('summary', 'All lessons · ' + count + ' / ' + syllabus.length),
-  ]);
-  for (const level of levels) {
-    const group = syllabus.filter((item) => item.level === level);
-    const panel = el('details', { open: l.level === level }, [
-      text('summary', level + ' · ' + group.filter((row) => complete(row, done)).length + ' / ' + group.length),
-    ]);
-    let previous;
-    for (const lesson of group) {
-      if (lesson.unit !== previous) panel.append(text('h4', lesson.unit));
-      previous = lesson.unit;
-      const item = action(
-        (complete(lesson, done) ? '✓ ' : '') +
-          lesson.number +
-          '. ' +
-          lesson.title +
-          (done[lesson.id] && !complete(lesson, done)
-            ? ' · ' + stagesFor(lesson).filter((stage) => done[stage.id]).length + '/3'
-            : ''),
-        () => navigate('Syllabus', lesson.slug),
-        'outline-item',
-      );
-      if (lesson === l) item.setAttribute('aria-current', 'step');
-      panel.append(item);
-    }
-    outline.append(panel);
-  }
+  const back = action(origin?.page === 'Piano year' ? 'Back to session' : 'Back to theory', () =>
+    navigate(origin?.page || 'Theory', origin?.topic),
+  );
 
   let checks = {};
   try {
@@ -268,9 +189,6 @@ export function syllabusPage(slug, pieces, open, navigate, study) {
           : 'If this score stays unavailable, reconnect and reload.',
       ),
     );
-    const next = syllabus[l.number];
-    if (complete(l, done) && next)
-      music.append(action('Next · ' + next.title, () => navigate('Syllabus', next.slug), 'bar-button next-skill'));
   }
   if (checks[l.id] || done[l.id]) correct();
   drawStage(selected);
@@ -284,15 +202,10 @@ export function syllabusPage(slug, pieces, open, navigate, study) {
     feedback,
   ]);
   return el('section', { className: 'syllabus' }, [
-    line(
-      action('Courses', () => navigate('Courses')),
-      action('Theory', () => navigate('Theory')),
-      progress(count, syllabus.length),
-    ),
-    outline,
+    back,
     el('article', {}, [
       text('div', l.level + ' · ' + l.unit, 'eyebrow'),
-      text('h2', l.number + '. ' + l.title),
+      text('h2', l.title),
       studyNotes,
     ]),
     music,

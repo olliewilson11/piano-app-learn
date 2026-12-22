@@ -1,3 +1,4 @@
+import { keyAccent } from './notes.js';
 import { moveHint } from '../practice/first-week.js';
 import { firstWeek } from './first-week.js';
 import { rhythmLab } from './year-rhythm.js';
@@ -29,37 +30,31 @@ const meter = (value, max, label) => el('progress', { value, max, attrs: { 'aria
 const count = (list, progress) => list.filter((s) => finished(s, progress)).length;
 const byWeek = (w) => sessions.filter((s) => s.week === w);
 
-export function yearEntry(navigate) {
+export function yearEntry(navigate, variant = 'course') {
   const progress = yearProgress();
   const session = resumeSession(progress);
   const total = count(sessions, progress);
   const done = total === sessions.length;
   const started = Object.keys(progress).length > 0;
-  return el('section', { className: 'year-banner' }, [
-    text('div', 'Piano year  /  52 weeks', 'eyebrow'),
-    text(
-      'h2',
-      done
-        ? 'Piano year complete'
-        : started
-          ? 'Week ' + session.week.number + ' · ' + session.week.title
-          : 'From first notes to recital',
-    ),
-    text(
-      'p',
-      started && !done
-        ? 'Session ' + (session.day + 1) + ' · ' + session.name + ' · ' + session.week.minutes + ' min'
-        : 'Five sessions a week. Work towards three intermediate performances at your own pace.',
-    ),
+  const { week } = session;
+  const home = variant === 'home';
+  return el('section', { className: 'year-banner year-' + variant }, [
+    el('img', { className: 'stage-art', src: 'art/stage.webp', alt: '' }),
+    text('div', 'Piano year  ·  ' + (home ? 'Week ' + week.number + ' of 52' : '52 weeks'), 'eyebrow'),
+    text('h2', done ? 'Piano year complete' : home ? week.title : started
+      ? 'Week ' + week.number + ' · ' + week.title : 'From first notes to recital'),
+    text('p', (home || started) && !done
+      ? 'Session ' + (session.day + 1) + ' of 5 · ' + session.name + ' · ' + week.minutes + ' min'
+      : 'Five sessions a week, from middle C to three intermediate performances.'),
     row(
       button(
         done ? 'Review year' : started ? 'Continue piano year' : 'Start piano year',
         () => navigate('Piano year', session.id),
         'primary',
       ),
-      text('strong', total + ' / 260 sessions'),
+      ...(!home ? [text('strong', total + ' / 260 sessions')] : []),
     ),
-    meter(total, sessions.length, 'Piano year sessions complete'),
+    ...(!home ? [meter(total, sessions.length, 'Piano year sessions complete')] : []),
   ]);
 }
 
@@ -175,6 +170,7 @@ function echoCard(task, after) {
         (task.yearWeek === 1 ? ' ' + moveHint(midi, task.echo[pos]) : '');
       return;
     }
+    keyAccent(keys, midi);
     pos++;
     feedback.textContent = pos + ' / ' + task.echo.length + ' notes';
     if (pos === task.echo.length) {
@@ -231,7 +227,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   const next = sessions[sessions.indexOf(session) + 1];
   const node = el('section', { className: 'piano-year' }, [
     row(
-      button('Courses', () => navigate('Courses')),
+      button('All courses', () => navigate('Courses')),
       roadmap(session, progress, jump),
     ),
     box(
@@ -278,10 +274,11 @@ export function pianoYear(topic, pieces, open, navigate, study) {
           el('details', {}, [
             text('summary', 'Related lesson · ' + lesson.title),
             text('p', lesson.explanation),
-            button('Open related lesson', () => navigate('Syllabus', lesson.slug)),
+            button('Open related lesson', () => navigate('Skill', lesson.slug)),
           ]),
         ),
   ]);
+  node.getTopic = () => session.id;
   if (week.number === 1) {
     const focus = node.querySelector('.first-plan');
     node.dispose = focus.dispose;

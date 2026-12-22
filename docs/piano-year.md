@@ -43,7 +43,7 @@ After a missed run choose the suggested bar. Play it three times cleanly in Lear
 
 Allow the microphone and let the room measurement finish before playing. For a digital piano, MIDI is the most reliable way to measure all the notes in a chord. The on-screen keyboard is available in Coach and appears automatically in timed runs without another input. A microphone may leave pitches unchecked. A passing score on checked pitches earns session credit, with a separate flag until a fully checked performance. Use an acoustic or digital piano regularly for physical technique. Ask a teacher to assess movement and sound if possible. Stop if anything hurts.
 
-**Progress → Piano year** shows completion by activity, the latest performance scores and the number of fully checked passes. A failed retry preserves previous credit. Use **All 52 weeks** to revisit any project. Each task is saved locally in this browser on this site. Clearing site data removes it. The 48-lesson syllabus and individual song courses keep their own progress. Open library scores online once before relying on offline playback.
+**Progress → Piano year** shows completion by activity, the latest performance scores and the number of fully checked passes. A failed retry preserves previous credit. Use **All 52 weeks** to revisit any project. Each task is saved locally in this browser on this site. Clearing site data removes it. Individual song lessons and related Theory exercises keep their own results. Open library scores online once before relying on offline playback.
 
 ## Recital goals
 
