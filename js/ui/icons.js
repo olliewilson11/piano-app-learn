@@ -1,6 +1,7 @@
 import { el } from './dom.js';
 
 const paths = {
+  speaker: 'M3 9h4l6-5v16l-6-5H3ZM16 8q4 4 0 8m3-11q7 7 0 14',
   home: 'M3 10 12 2l9 8v11h-6v-7H9v7H3Z',
   progress: 'M4 20V12M11 20V4M18 20V8',
   library: 'M3 4v16M8 4v16M13 4v16M17 5l4 14',

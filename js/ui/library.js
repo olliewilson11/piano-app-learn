@@ -1,3 +1,4 @@
+import { soundButton } from './sound.js';
 import { commercial, premiumAccess, canImport, hasCoach, coachPlan } from './premium.js';
 import { editions, levels, versionID } from '../score/arrange.js';
 import { readScore, songTools, studyLessons } from './song-study.js';
@@ -209,7 +210,11 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSe
     textContent: 'The library could not be loaded. Check the connection and try again.',
   });
   host.replaceChildren(
-    el('header', { className: 'mast' }, [el('div', { className: 'wrap' }, [brand, nav, check])]),
+    el('header', { className: 'mast' }, [
+      el('div', { className: 'wrap' }, [
+        brand, nav, el('div', { className: 'audio-tools' }, [soundButton(), check]),
+      ]),
+    ]),
     el('div', { className: 'wrap library' }, [
       overview,
       el('div', { className: 'catalogue' }, [

@@ -18,6 +18,22 @@ let context = null,
   wave = null;
 const samples = new Map();
 let loading;
+let speakerMode = false;
+try {
+  speakerMode = localStorage.getItem('piano-audio-output') === 'media';
+} catch {}
+
+export function mediaSelected() {
+  return speakerMode;
+}
+
+export function selectMedia(value) {
+  stopPlayback();
+  speakerMode = value;
+  try {
+    localStorage.setItem('piano-audio-output', value ? 'media' : 'direct');
+  } catch {}
+}
 
 // Salamander Grand Piano, pitched from the nearest recorded key.
 export function loadPiano() {
@@ -52,7 +68,7 @@ function audio() {
 
 // The speaker route belongs to the engine. Callers only choose what to play.
 function usesMedia(ctx) {
-  return prefersMedia() || ctx.state !== 'running';
+  return speakerMode || ctx.state !== 'running';
 }
 
 function resume(ctx) {
@@ -64,8 +80,8 @@ function resume(ctx) {
  * from inside a tap, and playSteps may be reached after a wait.
  */
 export function primePlayback() {
-  prepareOutput();
-  if (prefersMedia()) primeMedia();
+  const ctx = prepareOutput();
+  if (speakerMode || (prefersMedia() && ctx.state !== 'running')) primeMedia();
 }
 
 function prepareOutput() {
@@ -76,7 +92,9 @@ function prepareOutput() {
     // Older Safari versions don't allow the page to select a session type.
   }
   const ctx = audio();
-  if (!prefersMedia() && ctx.state !== 'running') ctx.resume().catch(() => {});
+  // iOS needs resume() inside the gesture, before fetching scores, stopping
+  // the microphone or rendering anything. Retry after lock-screen interruptions.
+  if (!speakerMode && ctx.state !== 'running') ctx.resume().catch(() => {});
   return ctx;
 }
 
@@ -198,12 +216,20 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
     }
   }
 
-  const ctx = audio();
-  if (!prefersMedia() && ctx.state !== 'running') {
-    await resume(ctx);
+  const ctx = prepareOutput();
+  if (!speakerMode && ctx.state !== 'running') {
+    await Promise.race([resume(ctx), new Promise((resolve) => setTimeout(resolve, 180))]);
     if (request !== generation) return;
   }
-  if (usesMedia(ctx)) {
+  // Some interrupted iOS contexts report running while their clock is frozen.
+  let frozen = false;
+  if (prefersMedia() && !usesMedia(ctx)) {
+    const before = ctx.currentTime;
+    await new Promise((resolve) => setTimeout(resolve, 85));
+    if (request !== generation) return;
+    frozen = ctx.currentTime === before;
+  }
+  if (frozen || usesMedia(ctx)) {
     const job = new AbortController();
     mediaJob = job;
     let shown = 0;
@@ -232,7 +258,7 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
       return;
     } catch (error) {
       if (request !== generation) return;
-      if (shown) throw error;
+      if (shown || frozen) throw error;
       if (ctx.state !== 'running') {
         await resume(ctx);
         if (request !== generation) return;
@@ -287,11 +313,14 @@ export async function playSteps(steps, { hand = 'both', bpm = 72, tuning = 440, 
     current = playing;
     handOver();
     // A wall-clock timer can fire before the audio thread has rendered the release.
+    let lastClock = -1;
     const complete = () => {
       if (current !== playing) return;
       const remaining = end + 0.05 - ctx.currentTime;
-      if (remaining > 0 && ctx.state === 'running') later(Math.min(remaining, 0.1), complete);
-      else finish(0);
+      if (remaining > 0 && ctx.state === 'running' && ctx.currentTime !== lastClock) {
+        lastClock = ctx.currentTime;
+        later(Math.min(remaining, 0.1), complete);
+      } else finish(0);
     };
     later(end - ctx.currentTime + 0.05, complete);
   });

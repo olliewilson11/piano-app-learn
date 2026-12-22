@@ -33,7 +33,8 @@ async function openOnPhone(page, baseUrl) {
           const bytes = await (await fetch(url)).arrayBuffer();
           const data = new Int16Array(bytes, 44);
           // Exclude the silent clip used to unlock Safari and record actual starts.
-          if (data.some((n) => Math.abs(n) > 100)) clips.push({ audio: this, data, seconds: data.length / 24000 });
+          if (data.some((n) => Math.abs(n) > 100))
+            clips.push({ audio: this, data, seconds: data.length / 24000 });
         })
         .catch(() => {});
       return playing;
@@ -228,6 +229,67 @@ test('practice keyboard, Hear note, Echo and timed metronome play through the ph
       assert.ok((await hear(page, 'Start run')) < 0.1);
       await page.waitForFunction(() => clips.filter((c) => c.seconds < 0.1).length >= 2);
       await tap(page, 'End run');
+      assert.deepEqual(errors, []);
+    },
+    { mobile: true },
+  );
+});
+
+test('iPhone lessons and sound check use live audio and remember the alternative across screens', async () => {
+  await withPage(
+    async (page, url, errors) => {
+      page.setDefaultTimeout(7000);
+      await page.addInitScript(() => {
+        window.probes = [];
+        const connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (target, ...args) {
+          if (this.context instanceof AudioContext && target === this.context.destination) {
+            const probe = this.context.createAnalyser();
+            connect.call(this, probe);
+            probes.push(probe);
+          }
+          return connect.call(this, target, ...args);
+        };
+        window.signal = () =>
+          probes.some((probe) => {
+            const data = new Float32Array(probe.fftSize);
+            probe.getFloatTimeDomainData(data);
+            return data.some((n) => Math.abs(n) > 0.002);
+          });
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          window.lastAudio = this;
+          return play.call(this);
+        };
+      });
+      await page.goto(url + '/?test#piano-year');
+      await page.getByText(/Frère Jacques · 40 BPM/).waitFor();
+      await tap(page, 'Start lesson');
+      const lesson = page.locator('.first-studio');
+      const hearDirect = async (name) => {
+        await page.evaluate(() => {
+          probes = [];
+        });
+        await lesson.getByRole('button', { name, exact: true }).tap();
+        await page.waitForFunction(() => signal());
+      };
+      await hearDirect('C4');
+      await tap(page, 'Try it');
+      await hearDirect('Show me');
+      await page.waitForFunction(() => !document.querySelector('.first-stage .year-row button').disabled);
+      await hearDirect('C4');
+      await hearDirect('Hear my take');
+      await hearDirect('Sound check');
+      await tap(page, 'Try media audio');
+      await page.waitForFunction(() => lastAudio?.currentTime > 0.15 && !lastAudio.paused);
+      await page.reload();
+      await tap(page, 'Theory');
+      await tap(page, 'C4');
+      await page.waitForFunction(() => lastAudio?.currentTime > 0.08 && !lastAudio.paused);
+      await tap(page, 'Sound check');
+      await tap(page, 'Try direct audio');
+      await page.waitForFunction(() => signal());
+      await tap(page, 'Done');
       assert.deepEqual(errors, []);
     },
     { mobile: true },

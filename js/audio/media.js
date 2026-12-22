@@ -1,5 +1,5 @@
-// iOS can advance the Web Audio clock without sending it to the media speaker.
-// Play rendered music through the same media element we start inside the tap.
+// Alternative output for suspended Web Audio and devices with silent direct
+// output. Use the same media element that was unlocked inside the tap.
 import { encodeWav } from '../listen/wav.js';
 
 const RATE = 24000;
@@ -73,11 +73,18 @@ export async function playMedia({ duration, render, update, signal }) {
     const data = await next;
     if (signal.aborted) return;
     const url = wav(data);
-    let frame, dialog, cancel;
+    let frame, dialog, cancel, watchdog;
     try {
       const finished = await new Promise((resolve, reject) => {
         cancel = () => resolve(false);
         signal.addEventListener('abort', cancel, { once: true });
+        // A decoder may stall without rejecting play() or firing an error.
+        let position = -1;
+        watchdog = setInterval(() => {
+          if (dialog?.open || document.hidden) return;
+          if (position === audio.currentTime) reject(new Error('Piano audio stalled'));
+          position = audio.currentTime;
+        }, 1500);
         audio.onended = () => resolve(true);
         audio.onerror = () => reject(new Error('Cannot play the piano recording'));
         audio.onplaying = () => {
@@ -102,6 +109,7 @@ export async function playMedia({ duration, render, update, signal }) {
       if (!finished) return;
       update(Math.min(duration, start + CHUNK));
     } finally {
+      clearInterval(watchdog);
       signal.removeEventListener('abort', cancel);
       cancelAnimationFrame(frame);
       dialog?.remove();

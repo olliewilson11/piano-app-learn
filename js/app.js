@@ -1,3 +1,5 @@
+import { primePlayback } from './audio/playback.js';
+import { prefersMedia } from './audio/media.js';
 // Screen switching: the list of pieces, the player and the microphone check.
 import { el } from './ui/dom.js';
 import { mountLibrary } from './ui/library.js';
@@ -47,6 +49,24 @@ function show(name, detail) {
 }
 
 show('library');
+
+// Unlock the shared piano on an actual iPhone gesture. Re-arm after returning
+// from the lock screen. No note or microphone starts on page load.
+if (prefersMedia()) {
+  const unlock = () => {
+    primePlayback();
+    document.removeEventListener('touchend', unlock, true);
+    document.removeEventListener('click', unlock, true);
+  };
+  const arm = () => {
+    document.addEventListener('touchend', unlock, { capture: true, passive: true });
+    document.addEventListener('click', unlock, true);
+  };
+  arm();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) arm();
+  });
+}
 
 // Keep the app's files on the device, so it opens from the home screen with no connection.
 if (!testing && 'serviceWorker' in navigator) {

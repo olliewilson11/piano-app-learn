@@ -42,6 +42,7 @@ const FILES = [
   'js/ui/diagnostics.js',
   'js/ui/dom.js',
   'js/ui/icons.js',
+  'js/ui/sound.js',
   'js/ui/coach.js',
   'js/listen/tuning.js',
   'js/ui/hints.js',

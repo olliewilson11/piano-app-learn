@@ -1,3 +1,4 @@
+import { soundButton } from './sound.js';
 import { el } from './dom.js';
 import { noteName, noteNames } from './note-names.js';
 
@@ -41,6 +42,7 @@ export function makeCoach(refresh, measure, showKeys = false) {
   }
   const panel = el('dialog', { className: 'coach', attrs: { 'aria-label': 'Practice coach' } }, [
     el('h2', { textContent: 'Practice coach' }),
+    soundButton(),
     el('p', {
       textContent:
         'Play at your own pace. The marker waits for the right notes. Tap any bar to practise it three times in a row.',

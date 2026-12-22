@@ -1,7 +1,8 @@
+import { soundButton } from './sound.js';
 import { el } from './dom.js';
 import { timingWindow } from '../practice/performance.js';
 import { pianoInput } from './first-input.js';
-import { primePlayback, playSteps, stopPlayback, tapPiano } from '../audio/playback.js';
+import { loadPiano, primePlayback, playSteps, stopPlayback, tapPiano } from '../audio/playback.js';
 import {
   days,
   finger,
@@ -152,6 +153,12 @@ export function firstWeek(day, progress, reload, stop) {
   const top = box(
     'first-head',
     button('Save & exit', () => dialog.close(), 'text-link'),
+    soundButton(() => {
+      if (input.select.value === 'mic') {
+        input.close();
+        notice.textContent = 'Microphone paused for sound check. Select Microphone to listen again.';
+      }
+    }),
     input.select,
   );
   const stage = box('first-stage');
@@ -244,6 +251,7 @@ export function firstWeek(day, progress, reload, stop) {
     block = course.blocks[i];
     state = saved[i] ??= { round: 0, ms: 0, trouble: {}, misses: 0 };
     if (!dialog.open) {
+      loadPiano();
       dialog.showModal();
       active = true;
       document.addEventListener('visibilitychange', hide);

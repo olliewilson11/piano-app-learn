@@ -2853,3 +2853,31 @@ body:has(.first-studio[open]) {
     grid-row: 6;
   }
 }
+
+.audio-tools, button.sound-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+button.sound-check {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid #dfe3ec;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.first-head .sound-check { color:white; border-color:#7292be; }
+.audio-prompt .bar-button { margin:10px 8px 0 0; }
+@media(max-width: 600px) {
+  .audio-tools .check { font-size:0; gap:0; min-height:40px; padding:0 12px; }
+  .mast .audio-tools .icon { width:18px; height:18px; }
+  .first-head .sound-check { padding:0 8px; }
+  .first-head .sound-check .icon { display:none; }
+}
+@media(max-width: 370px) {
+  .first-head .sound-check, .audio-tools .sound-check { font-size:0; gap:0; }
+  .first-head .sound-check .icon { display:block; width:18px; }
+}
