@@ -9,13 +9,18 @@ const testing = new URLSearchParams(location.search).has('test');
 let screen = null;
 
 const screens = {
-  library: () =>
-    mountLibrary(host, { onOpen: (piece) => show('player', piece), onDiagnostics: () => show('diagnostics') }),
+  library: (syllabusSlug) =>
+    mountLibrary(host, {
+      syllabusSlug,
+      onOpen: (piece) => show('player', piece),
+      onDiagnostics: () => show('diagnostics'),
+    }),
   player: (piece) =>
     mountPlayer(host, {
       piece,
       testing,
-      onBack: () => show('library'),
+      onBack: () => show('library', piece.lesson?.slug && piece.lesson.id),
+      onSyllabus: (slug) => show('library', slug),
       onNext: (lesson) => show('player', { ...piece, lesson, hand: lesson.hand }),
     }),
   diagnostics: () => {

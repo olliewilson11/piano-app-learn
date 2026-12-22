@@ -41,12 +41,12 @@ function stamp() {
 }
 
 /** Save a piece. source is MusicXML text or a file Blob. An existing id is replaced and keeps its place. */
-export async function savePiece({ id, title, source,plan }) {
+export async function savePiece({ id, title, source, plan, awaitingCoach = false }) {
   // A file is stored as plain bytes: older iPhones cannot be trusted to store Blobs.
   const content = typeof source === 'string' ? { text: source } : { bytes: await source.arrayBuffer(), type: source.type };
   await transact(['pieces'], 'readwrite', ({ pieces }) => {
     const existing = pieces.get(id);
-    existing.onsuccess = () => pieces.put({ id, title, plan,...content, added: existing.result?.added ?? stamp() });
+    existing.onsuccess = () => pieces.put({ id, title, plan, awaitingCoach, ...content, added: existing.result?.added ?? stamp() });
   });
 }
 
@@ -59,12 +59,33 @@ export function listPieces() {
 }
 
 /** One piece as { id, title, source }, or null when there is none with that id. */
-export function getPiece(id) {
-  return transact(['pieces'], 'readonly', ({ pieces }, done) => {
+export function getPiece(id, reserveLayout = false) {
+  return transact(['pieces'], reserveLayout ? 'readwrite' : 'readonly', ({ pieces }, done) => {
     const found = pieces.get(id);
     found.onsuccess = () => {
       const piece = found.result;
-      done(piece ? { id: piece.id, title: piece.title, source: piece.text ?? new Blob([piece.bytes], { type: piece.type }) } : null);
+      // Reserve local boundaries and arrangements as soon as the first score is opened.
+      if (reserveLayout && piece?.awaitingCoach && !piece.localLayout) {
+        piece.localLayout = true;
+        pieces.put(piece);
+      }
+      done(piece ? { id: piece.id, title: piece.title, ...(piece.plan ? {plan:piece.plan} : {}), source: piece.text ?? new Blob([piece.bytes], { type: piece.type }) } : null);
+    };
+  });
+}
+
+// Attach to the existing record only. A delayed response must never restore a deleted score.
+export function attachCoachPlan(id, plan) {
+  return transact(['pieces'], 'readwrite', ({ pieces }, done) => {
+    const found = pieces.get(id);
+    found.onsuccess = () => {
+      const piece = found.result;
+      if (!piece?.awaitingCoach) return done(false);
+      if (plan) piece.plan = piece.localLayout ? { cues: plan.cues } : plan;
+      delete piece.awaitingCoach;
+      delete piece.localLayout;
+      pieces.put(piece);
+      done(true);
     };
   });
 }

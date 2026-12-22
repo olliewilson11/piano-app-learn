@@ -23,7 +23,11 @@ export async function readScore(p, v, inspect = false) {
     const response = await fetch(new URL('../../pieces/' + v.file, import.meta.url));
     if (!response.ok) throw Error('Unavailable');
     source = await response.blob();
-  } else source = (await getPiece(p.id)).source;
+  } else {
+    const saved = await getPiece(p.id, true);
+    source = saved.source;
+    p.plan = saved.plan;
+  }
   let data;
   if (v.variant || inspect) data = await analyse(source);
   if (v.variant) {
@@ -123,17 +127,18 @@ export function songTools(host, open) {
     serial++;
     if (active) {
       stopPlayback();
-      active.textContent = 'Preview';
+      active.textContent = active.dataset.previewLabel || 'Preview';
       active.setAttribute('aria-pressed', 'false');
       active = null;
     }
   }
-  async function preview(p, v, b) {
+  async function preview(p, v, b, lesson = null) {
     const same = b === active;
     stop();
     if (same) return;
     const token = serial;
     active = b;
+    b.dataset.previewLabel = lesson ? 'Hear passage' : 'Preview';
     b.textContent = 'Stop';
     b.setAttribute('aria-pressed', 'true');
     try {
@@ -143,12 +148,13 @@ export function songTools(host, open) {
         Promise.race([loadPiano(), new Promise((resolve) => setTimeout(resolve, 600))]),
       ]);
       if (token !== serial) return;
-      const bpm = p.bpm || 84,
-        first = score.steps[0].at;
-      const clip = score.steps
-        .filter((s) => ((s.at - first) * 240) / bpm < 16)
-        .map((s) => ({ ...s, notes: s.notes.map((n) => ({ ...n, duration: Math.min(0.5, n.duration) })) }));
-      await playSteps(clip, { bpm });
+      const bpm = lesson?.bpm || p.bpm || 84;
+      const clip = lesson
+        ? score.steps.filter((s) => s.bar >= lesson.start - 1 && s.bar < lesson.end)
+        : score.steps
+            .filter((s) => ((s.at - score.steps[0].at) * 240) / bpm < 16)
+            .map((s) => ({ ...s, notes: s.notes.map((n) => ({ ...n, duration: Math.min(0.5, n.duration) })) }));
+      await playSteps(clip, { bpm, hand: lesson?.hand });
       if (token === serial) stop();
     } catch {
       if (token === serial) {

@@ -1,3 +1,4 @@
+import { songTransfer } from './syllabus.js';
 import { el } from './dom.js';
 import { drawKeys } from './coach.js';
 import { noteName } from './note-names.js';
@@ -190,7 +191,7 @@ function explanation(topic) {
   ]);
 }
 
-function quiz(topic) {
+function quiz(topic, transfer) {
   const [tip, prompts] = topics[topic];
   const queue = [...prompts];
   const ear = topic === 'Ear training';
@@ -240,9 +241,10 @@ function quiz(topic) {
       next.hidden = false;
       if (i === queue.length - 1) {
         saveRound(topic, score, queue.length);
+        transfer.reveal();
         message.textContent += ' · ' + score + ' / ' + queue.length + ' first try without hints';
         next.textContent = 'Play again';
-        next.onclick = () => body.replaceWith(quiz(topic));
+        next.onclick = () => body.replaceWith(quiz(topic, transfer));
       }
     });
     for (const k of keys.children) {
@@ -265,7 +267,7 @@ function quiz(topic) {
   return body;
 }
 
-function techniquePractice(topic, pieces, open, exercise) {
+function techniquePractice(topic, pieces, open, exercise, transfer) {
   const arp = topic === 'Arpeggios';
   const tonic = picker('Tonic', tonics, draw);
   const form = picker('Scale type', arp ? ['major', 'minor'] : forms, draw);
@@ -281,6 +283,7 @@ function techniquePractice(topic, pieces, open, exercise) {
     const names = form.value === 'major' ? tonics : minorTonics;
     for (const [i, option] of [...tonic.options].entries()) option.textContent = names[i];
     const { title, notes } = technique(root, form.value, arp);
+    transfer.suggest(topic, { root, form: form.value });
     const keys = keyboard(),
       message = status();
     let index = 0,
@@ -319,6 +322,7 @@ function techniquePractice(topic, pieces, open, exercise) {
         next();
       } else {
         saveRound(topic, correct, notes.length, { root, form: form.value, title });
+        transfer.reveal();
         target.textContent = title + ' complete';
         message.textContent = correct + ' / ' + notes.length + ' notes correct first try';
       }
@@ -452,7 +456,7 @@ function conceptCheck(step, change) {
   ]);
 }
 
-function readingPractice(guide, change, selected, open) {
+function readingPractice(guide, change, selected, open, transfer) {
   const holder = el('div');
   const band = picker('Practice level', bands, () => choose(levels.find((l) => l.band === band.value)));
   const skill = picker('Reading skill', [], draw);
@@ -468,6 +472,7 @@ function readingPractice(guide, change, selected, open) {
   function draw() {
     const level = levels.find((l) => l.band === band.value && l.skill === skill.value);
     selected.step = level.step;
+    transfer.suggest('Sight-reading', selected);
     selected.hand = hand.selectedIndex;
     try {
       localStorage.setItem('reading-level', JSON.stringify(selected));
@@ -565,7 +570,8 @@ function readingPractice(guide, change, selected, open) {
   ]);
 }
 
-export function theory(topic, pieces, open) {
+export function theory(topic, pieces, open, navigate) {
+  const transfer = songTransfer(pieces, navigate);
   loadPiano();
   const body = el('div');
   const names = [...Object.keys(lessons), 'Level guide'];
@@ -587,15 +593,23 @@ export function theory(topic, pieces, open) {
     for (const item of links.children) item.setAttribute('aria-pressed', String(item.textContent === name));
     const guide = name === 'Level guide';
     body.replaceChildren(guide ? label('h2', 'Find your level') : explanation(name));
-    if (guide || name === 'Sight-reading') body.append(readingPractice(guide, change, selected, open));
+    if (guide || name === 'Sight-reading') body.append(readingPractice(guide, change, selected, open, transfer));
     else if (name === 'Scales' || name === 'Arpeggios')
-      body.append(techniquePractice(name, pieces, open, exercise));
-    else body.append(quiz(name));
+      body.append(techniquePractice(name, pieces, open, exercise, transfer));
+    else {
+      transfer.suggest(name);
+      body.append(quiz(name, transfer));
+    }
+    body.append(transfer.node);
     if (body.isConnected && body.getBoundingClientRect().top < 0) body.scrollIntoView();
   }
   change(names.includes(topic) ? topic : names[0]);
   const node = panel(controls(label('strong', 'Theory'), select), links, body);
   node.classList.add('theory');
+  node.updatePieces = (updated) => {
+    pieces.splice(0, pieces.length, ...updated);
+    transfer.draw();
+  };
   node.getTopic = () => select.value;
   node.dispose = stopPlayback;
   return node;

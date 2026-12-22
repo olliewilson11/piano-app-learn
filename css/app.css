@@ -2189,3 +2189,184 @@ nav button[aria-pressed='true']:after {
     margin: 14px auto;
   }
 }
+
+/* Guided applications of theory */
+.syllabus-intro,
+.syllabus article,
+.syllabus-song,
+.syllabus-outline,
+.song-transfer {
+  padding: clamp(16px, 3vw, 28px);
+  background: white;
+  border: 1px solid #dde4f1;
+  border-radius: 20px;
+  margin: 16px 0;
+  text-align: left;
+}
+.syllabus-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  background: linear-gradient(120deg, #142858, #294dab);
+  color: white;
+}
+.syllabus-intro .eyebrow {
+  color: #cbdafe;
+}
+.syllabus-intro h2,
+.syllabus h2 {
+  margin: 10px 0;
+  font-size: clamp(24px, 3.2vw, 34px);
+  line-height: 1.16;
+  letter-spacing: -0.8px;
+}
+.syllabus-intro p {
+  margin: 0 0 16px;
+  font-size: 15px;
+  color: #e7edff;
+}
+.syllabus-intro .primary,
+.syllabus .primary,
+.song-transfer .primary {
+  padding: 12px 18px;
+  font-size: 15px;
+  font-weight: 650;
+  border-radius: 12px;
+  margin: 0;
+  cursor: pointer;
+}
+.syllabus-intro .primary {
+  background: white;
+  color: var(--teal-deep);
+}
+.syllabus {
+  max-width: 820px;
+  margin-inline: auto;
+  line-height: 1.5;
+}
+.syllabus-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.syllabus-actions progress {
+  flex: 1;
+  min-width: 70px;
+  max-width: 290px;
+  height: 10px;
+  accent-color: var(--teal);
+}
+.syllabus-intro progress {
+  accent-color: #73e9d0;
+}
+.syllabus .bar-button {
+  min-height: 44px;
+  padding-block: 8px;
+}
+.syllabus button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.syllabus button.correct {
+  color: #0a6754;
+  background: #e2f7ef;
+  border-color: #9ad7c3;
+  opacity: 1;
+}
+.syllabus h3,
+.song-transfer h3 {
+  margin-block: 14px 8px;
+  letter-spacing: -0.35px;
+  font-size: 19px;
+}
+.syllabus p,
+.syllabus small {
+  color: var(--ink-soft);
+}
+.syllabus p {
+  font-size: 16px;
+}
+.syllabus small {
+  display: block;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.syllabus [role='status']:empty {
+  display: none;
+}
+.syllabus-song,
+.song-transfer {
+  background: linear-gradient(125deg,#eef4ff,#f2f7f8);
+}
+.syllabus-outline {
+  padding-block: 6px;
+}
+.syllabus-outline summary,
+.outline-item {
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  display: list-item;
+  padding: 12px 0;
+  color: var(--teal-deep);
+  font-weight: 600;
+}
+.syllabus-outline details {
+  border-top: 1px solid #e4eaf4;
+}
+.syllabus-outline h4 {
+  margin: 12px 0 4px;
+}
+.outline-item {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+}
+.outline-item:hover,
+.outline-item[aria-current] {
+  background: #edf3ff;
+}
+.next-skill {
+  margin-top: 15px;
+}
+.syllabus-intro small {
+  display: block;
+  margin-top: 6px;
+  color: #e7edff;
+}
+.syllabus article summary {
+  padding: 10px 0;
+  color: var(--teal-deep);
+  cursor: pointer;
+  font-weight: 600;
+}
+.syllabus-stages {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  gap: 5px;
+}
+.syllabus-stages .bar-button {
+  padding-inline: 9px;
+  font-size: 14px;
+}
+.syllabus-stages [aria-pressed='true'] {
+  background: #234cc0;
+  color: white;
+}
+.syllabus-review {
+  flex: 1 0 100%;
+  border-top: 1px solid #ffffff50;
+  padding-top: 16px;
+}
+.syllabus-review p {
+  margin: 6px 0 12px;
+}

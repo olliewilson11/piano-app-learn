@@ -4,6 +4,12 @@ A practice app for the piano. It shows real sheet music, listens through the mic
 
 The library has 147 songs and 24 technique exercises. There are 207 stored scores and 594 playable editions when generated variations are included. The 18 carols have three arranged levels and each other song has four. Combine difficulty and genre filters with a title or composer search. More filters lets you narrow this down by opening key signature, technique and written length in bars. Use the heart to save a favourite, or use Add a piece to import a MusicXML or MIDI file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
 
+## Self-paced piano syllabus
+
+Open **Courses → Start syllabus** for 48 guided lessons in 12 units. **All lessons** lets you choose a starting point. Each lesson has a warm-up, a concept check and three playable checkpoints. Learn the idea in one piece, transfer it to another, then return to the first score without prompts. The first two stages require 80% accuracy in Learn and the last requires 90%. Courses and Progress resume from this browser and suggest optional reviews after a week. The [syllabus guide](docs/syllabus.md) lists the sequence and musical goals.
+
+Theory also suggests a specific song passage for each topic and reading skill. Some exercises transfer the pattern to a different key in the original score. The song course, syllabus and generated reading assessments track progress separately.
+
 ## Home
 
 - **Courses** offers every song through Browse songs. Select an arrangement, press Preview for an opening excerpt or Teach me for short, score-derived lessons. The five featured courses have 27 separately written lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Learn with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
@@ -51,7 +57,7 @@ Other than the three carol settings, each song keeps its original edition at its
 
 ## Personal scores
 
-GitHub Pages and local development allow direct imports without a paywall. The [private Cloudflare Pages build](docs/cloudflare.md) offers a simulated upgrade for new imports. Saved scores stay playable on Free. See [coach access](docs/premium.md) for the separate invite and consent process.
+GitHub Pages and local development allow direct imports without a paywall. The [private Cloudflare Pages build](docs/cloudflare.md) offers a simulated upgrade for new imports. Saved scores stay playable on Free. See [coach access](docs/premium.md) for the separate invite and consent process and [the coaching architecture](docs/coach-architecture.md) for the latency experiment.
 
 Add a piece accepts MusicXML, MXL and Standard MIDI files (formats 0 and 1, PPQN, fixed meter with denominator 2, 4 or 8, up to 4 MB, 5,000 piano notes, 256 bars and 5,000 sixteenth-note positions). MIDI is a simplified transcription. The converter rounds to sixteenths, splits at middle C, merges chords, drops percussion and out-of-range pitches and shortens sustained and overlapping notes. It uses the player tempo. Keep the originals.
 

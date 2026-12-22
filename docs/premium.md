@@ -8,7 +8,7 @@ The static preview needs no API key. A separately configured Cloudflare Pages Fu
 
 The invite check contacts only the function. After approval a per-import checkbox appears under My music. It starts off and resets on use. With consent, the client submits five numbers for each of up to 256 measures. The schema includes attack count, maximum chord size, maximum melodic leap, bass attack count and measure duration in sixteenths. The provider receives this numeric series without file contents, titles, note identities, recorded sound or practice history. Treat summaries as potentially identifying. Confirm terms, retention policies, privacy notices and lawful permissions before any real pilot.
 
-The coach chooses a two-to-four-bar section length, practice cues, melody spacing and accompaniment patterns. The browser applies the choices to actual notes, generates MusicXML and creates the lesson sequence. A failed request falls back to local rules. The optional API has only been tested with simulated provider responses.
+The local score opens while coaching runs in the background. The coach suggests a two-to-four-bar section length, practice cues, melody spacing and accompaniment patterns. If practice starts first, late results add cues while retaining existing boundaries and notes. See [response times and deployment options](coach-architecture.md). The browser applies the choices to actual notes, generates MusicXML and creates the lesson sequence. A failed request falls back to local rules. The optional API has only been tested with simulated provider responses.
 
 ## Commercial work remaining
 

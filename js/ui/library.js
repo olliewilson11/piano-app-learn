@@ -7,7 +7,7 @@ import { dashboard } from './dashboard.js';
 import { forget } from '../store/history.js';
 import { el } from './dom.js';
 import { icon } from './icons.js';
-import { listPieces, getPiece, savePiece, deletePiece } from '../store/db.js';
+import { listPieces, attachCoachPlan, savePiece, deletePiece } from '../store/db.js';
 import { ScoreView } from '../score/view.js';
 import { primePlayback, loadPiano } from '../audio/playback.js';
 
@@ -24,7 +24,7 @@ const PIECES_URL = new URL('../../pieces/', import.meta.url);
 const ACCEPT = '.musicxml,.xml,.mxl,.mid,.midi';
 const UNREADABLE = 'This file could not be read as sheet music';
 const state = {
-  page: location.hash === '#courses' ? 'Courses' : 'Home',
+  page: location.hash === '#syllabus' ? 'Syllabus' : location.hash === '#courses' ? 'Courses' : 'Home',
   difficulty: '',
   genre: '',
   signature: '',
@@ -45,7 +45,8 @@ const button = (label, glyph, onclick, className = '') =>
 const selected = (node, value) => node.setAttribute('aria-pressed', String(value));
 const normalise = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function mountLibrary(host, { onOpen, onDiagnostics }) {
+export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug }) {
+  if (syllabusSlug) Object.assign(state, { page: 'Syllabus', topic: syllabusSlug, top: 0 });
   let closed = false,
     saved = [],
     songs = [],
@@ -361,9 +362,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     const detail = el('div', { className: 'detail' }, [
       name,
       el('span', {
+        attrs: !p.file && p.id ? { 'data-coach-id': p.id } : {},
         textContent:
           p.by?.split(', long thought')[0].replace(' · Piano Practice', '') ||
-          (p.plan ? 'My music · AI coach' : 'My music'),
+          (p.plan || p.coached ? 'My music · AI coach' : 'My music'),
       }),
     ]);
     const levelOf = (v) => v.level || arrangementLevels[v.label] || 'Original';
@@ -446,7 +448,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   }
   function render() {
     study.stop();
-    if (overview.firstChild?.dispose && overview.dataset.page === state.page) return;
+    if (overview.firstChild?.dispose && overview.dataset.page === state.page) {
+      overview.firstChild.updatePieces?.([STARTER, ...songs, ...saved]);
+      return;
+    }
     overview.firstChild?.dispose?.();
     overview.dataset.page = state.page;
     hero.hidden = state.page !== 'Library';
@@ -484,7 +489,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     overview.nextElementSibling.hidden = !inLibrary;
     if (!inLibrary) {
       overview.replaceChildren(
-        ...dashboard(state.page, [STARTER, ...songs, ...saved], open, navigate, state.topic),
+        ...dashboard(state.page, [STARTER, ...songs, ...saved], open, navigate, state.topic, study),
       );
       return;
     }
@@ -552,7 +557,37 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       (a, b) => rank(a) - rank(b),
     );
   }
+  // Keep the first playable lesson independent of the model. Do not interrupt a running preview or lesson.
+  async function planInBackground(id, view, pending) {
+    const started = performance.now();
+    let plan = null;
+    try {
+      plan = await coachPlan(view);
+    } catch {
+      // Local lessons are already available, including when offline.
+    }
+    try {
+      if (!(await attachCoachPlan(id, plan))) return;
+    } catch {
+      plan = null;
+    }
+    performance.measure('piano.coach.' + (plan ? 'ready' : 'fallback'), { start: started });
+    if (!closed && message.textContent === pending) {
+      message.textContent = plan
+        ? 'AI coaching ready. Open Teach me for the new tips.'
+        : 'AI unavailable. Local lessons are ready.';
+    }
+    if (plan) window.dispatchEvent(new CustomEvent('piano-coach-ready', { detail: id }));
+  }
+  function coachReady(event) {
+    const piece = saved.find((p) => p.id === event.detail);
+    if (piece) piece.coached = true;
+    const badge = grid.querySelector('[data-coach-id="' + CSS.escape(event.detail) + '"]');
+    if (badge) badge.textContent = 'My music · AI coach';
+  }
+  window.addEventListener('piano-coach-ready', coachReady);
   async function addFile(file) {
+    const started = performance.now();
     const useAI = consent.checked && hasCoach();
     consent.checked = false;
     message.textContent = 'Reading the file';
@@ -568,27 +603,21 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
       const source = midi ? readMidi(await file.arrayBuffer()) : file;
       const view = new ScoreView(proof);
       await view.load(source);
-      let plan = null,
-        failed = false;
-      if (useAI) {
-        message.textContent = 'Preparing a coaching plan…';
-        try {
-          plan = await coachPlan(view);
-        } catch {
-          failed = true;
-        }
+      const id = crypto.randomUUID?.() ?? `piece-${Date.now()}`;
+      await savePiece({ id, title, source, awaitingCoach: useAI });
+      const pending = 'Added ' + title + ' · Local lessons ready. Preparing AI tips…';
+      message.textContent = useAI ? pending : 'Added ' + title;
+      if (useAI) void planInBackground(id, view, pending);
+      if (!closed) {
+        await refresh();
+        if (useAI) performance.measure('piano.import.local-ready', { start: started });
       }
-      await savePiece({ id: crypto.randomUUID?.() ?? `piece-${Date.now()}`, title, source, plan });
-      message.textContent =
-        `Added ${title}` +
-        (failed ? ' · AI unavailable. Local lessons ready.' : plan ? ' · AI lessons ready.' : '');
     } catch {
       message.textContent = /\.midi?$/i.test(file.name)
         ? 'Use a single-meter MIDI type 0 or 1 file up to 4 MB, 256 bars and 5,000 notes.'
         : UNREADABLE;
     }
     proof.replaceChildren();
-    if (!closed) refresh();
   }
 
   search.oninput = () => {
@@ -609,7 +638,9 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     if (closed) return;
     loaded = true;
     render();
-    if (location.hash === '#courses' && state.page === 'Courses') {
+    if (location.hash === '#syllabus' && state.page === 'Syllabus') {
+      history.replaceState(null, '', location.pathname + location.search);
+    } else if (location.hash === '#courses' && state.page === 'Courses') {
       const first = overview.querySelector('.course');
       if (first) {
         first.open = true;
@@ -622,6 +653,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   return {
     close() {
       study.stop();
+      window.removeEventListener('piano-coach-ready', coachReady);
       overview.firstChild?.dispose?.();
       closed = true;
     },

@@ -1,5 +1,6 @@
 import { editions, versionID } from '../score/arrange.js';
 import { pianoKeyboard } from './studio.js';
+import { syllabusEntry, syllabusPage } from './syllabus.js';
 import { theory, theoryLog } from './theory.js';
 import { readingPiece } from '../score/theory.js';
 import { courseList, findLesson } from './courses.js';
@@ -16,9 +17,10 @@ function row(title, subtitle, label, onclick, cover = 2) {
     el('button', { className: 'bar-button', textContent: label, onclick }),
   ]);
 }
-export function dashboard(page, pieces, open, navigate, topic) {
+export function dashboard(page, pieces, open, navigate, topic, study) {
   if (page === 'Keyboard') return [pianoKeyboard()];
-  if (page === 'Theory') return [theory(topic, pieces, open)];
+  if (page === 'Theory') return [theory(topic, pieces, open, navigate)];
+  if (page === 'Syllabus') return [syllabusPage(topic, pieces, open, navigate, study)];
   const index = new Map();
   for (const p of pieces) for (const v of editions(p)) index.set(versionID(p, v), { p, v });
   const entries = historyLog().flatMap((e) => {
@@ -55,6 +57,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
     const { p, v } = index.get(e.id);
     if (songLesson(e) && !review) {
       const current = e.section || findLesson(e);
+      if (current?.slug && resumeBar !== null && e.lessonPassed) return navigate('Syllabus');
       const lesson = resumeBar !== null && e.lessonPassed && current?.next ? current.next : current;
       if (lesson)
         return open(
@@ -76,7 +79,11 @@ export function dashboard(page, pieces, open, navigate, topic) {
       [
         new Date(e.date).toLocaleDateString(),
         e.mode,
-        songLesson(e) ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1) : '',
+        e.lesson?.startsWith('syllabus#')
+          ? 'Piano syllabus'
+          : songLesson(e)
+            ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
+            : '',
         e.hand + ' hand' + (e.hand === 'both' ? 's' : ''),
         e.bpm + ' BPM',
         scoreText(e.accuracy) + ' notes',
@@ -112,6 +119,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
   );
   if (page === 'Courses') {
     return [
+      syllabusEntry(navigate),
       heading('Learn any song'),
       el('div', { className: 'daily' }, [
         el('strong', { textContent: 'Pick a song and level, then choose Teach me.' }),
@@ -143,6 +151,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
   if (page === 'Progress')
     return [
       heading('Your progress'),
+      syllabusEntry(navigate),
       stats,
       ...(theoryRows.length ? [heading('Theory results'), ...theoryRows] : []),
       ...(mastered.length ? [heading('Perfect performances'), ...mastered.map(previous)] : []),

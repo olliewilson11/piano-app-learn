@@ -121,3 +121,24 @@ test('pieces and progress survive a page reload', async () => {
     });
   });
 });
+
+test('late coaching keeps the layout already in use and cannot resurrect a removed import', async () => {
+  await withPage(async (page, baseUrl) => {
+    await page.goto(baseUrl + PAGE);
+    const result = await inPage(page, async (db) => {
+      const plan = { span: 2, cues: ['Breathe'], patterns: ['flow'], simple: [6] };
+      for (const id of ['local', 'removed', 'new']) {
+        await db.savePiece({ id, title: id, source: '<score-partwise/>', awaitingCoach: true });
+      }
+      await db.getPiece('local', true);
+      await db.deletePiece('removed');
+      const attached = await Promise.all(['local', 'removed', 'new'].map(id => db.attachCoachPlan(id, plan)));
+      return { attached, local: (await db.getPiece('local')).plan, removed: await db.getPiece('removed'),
+        fresh: (await db.getPiece('new')).plan };
+    });
+    assert.deepEqual(result.attached, [true, false, true]);
+    assert.deepEqual(result.local, { cues: ['Breathe'] });
+    assert.equal(result.removed, null);
+    assert.equal(result.fresh.span, 2);
+  });
+});

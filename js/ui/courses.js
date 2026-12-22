@@ -1,3 +1,4 @@
+import { checkpoints } from './syllabus-data.js';
 import { el } from './dom.js';
 
 const courses = [
@@ -247,6 +248,7 @@ function makeLessons(id, steps) {
   return lessons;
 }
 export function findLesson(entry) {
+  if (entry.lesson?.startsWith('syllabus#')) return checkpoints.find((l) => l.id === entry.lesson);
   const course = courses.find(([slug]) => entry.id === slug || entry.id.endsWith('/' + slug + '.musicxml'));
   return course && makeLessons(entry.id, course[2]).find((l) => l.id === entry.lesson);
 }
@@ -269,7 +271,8 @@ export function courseList(index, open) {
           className: 'course',
           open:
             (count > 0 && !!next) ||
-            (slug === 'starter' && Object.keys(done).every((id) => id.startsWith('year#'))),
+            (slug === 'starter' &&
+              Object.keys(done).every((id) => id.startsWith('year#') || id.startsWith('syllabus#'))),
         },
         [
           el('summary', {}, [

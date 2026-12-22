@@ -177,3 +177,41 @@ test('Premium coach receives numerical summaries only with an invite and consent
     assert.deepEqual(errors, []);
   });
 });
+
+test('an opted-in learner can start before the model replies and keep playing through a coach outage', async () => {
+  await withPage(async (page, url, errors) => {
+    page.setDefaultTimeout(9000);
+    let respond;
+    const hold = new Promise((resolve) => {
+      respond = resolve;
+    });
+    await page.route('**/api/coach', async (route) => {
+      if (route.request().postDataJSON().check) return route.fulfill({ json: { active: true } });
+      await hold;
+      await route.fulfill({ status: 503, json: {} });
+    });
+    await serveEdition(page, url, 'preview');
+    await click(page, 'Add a piece');
+    await page.getByText('Have an AI coach invite?').click();
+    await page.getByLabel('Private coach invite').fill('test');
+    await click(page, 'Check invite');
+    await page.getByRole('checkbox', { name: /Use AI/ }).check();
+    try {
+      await page.locator('input[type=file]').setInputFiles('pieces/starter.musicxml');
+      await click(page, 'Teach me starter');
+      await click(page, 'Start lesson');
+      await click(page, 'Start');
+      await page.waitForFunction(() => window.__test);
+      assert.equal(await page.evaluate(() => performance.getEntriesByName('piano.import.local-ready').length), 1);
+    } finally {
+      respond();
+    }
+    await page.waitForFunction(() => performance.getEntriesByName('piano.coach.fallback').length);
+    await page.evaluate(() => window.__test.verdict({ verdict: 'right', unchecked: [], wrong: [], missing: [] }));
+    await click(page, 'Lesson');
+    await click(page, 'Pieces');
+    await click(page, 'Teach me starter');
+    await page.getByRole('button', { name: 'Start lesson' }).waitFor();
+    assert.deepEqual(errors, []);
+  });
+});
