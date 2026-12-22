@@ -2,6 +2,7 @@ import { el } from './dom.js';
 import { drawKeys } from './coach.js';
 import { noteName } from './note-names.js';
 import { forms, levels, minorTonics, readingId, readingPiece, technique, tonics } from '../score/theory.js';
+import { levels as bands } from '../score/arrange.js';
 import { historyLog } from '../store/history.js';
 import { loadPiano, tapPiano, playSteps, stopPlayback, primePlayback } from '../audio/playback.js';
 
@@ -427,8 +428,8 @@ const checks = [
     'melodic minor',
   ],
 ];
-function conceptCheck(grade, change) {
-  const [question, options, answer, reason, root, form] = checks[grade];
+function conceptCheck(step, change) {
+  const [question, options, answer, reason, root, form] = checks[step];
   const reply = status();
   const buttons = controls(
     ...options.map((option, index) =>
@@ -453,26 +454,28 @@ function conceptCheck(grade, change) {
 
 function readingPractice(guide, change, selected, open) {
   const holder = el('div');
-  const grade = picker(
-    'Practice level',
-    levels.map((l) => l.label),
-    draw,
-  );
-  grade.selectedIndex = selected.grade;
+  const band = picker('Practice level', bands, () => choose(levels.find((l) => l.band === band.value)));
+  const skill = picker('Reading skill', [], draw);
   const hand = picker('Reading hand', ['Right hand', 'Left hand', 'Both hands'], draw);
   hand.selectedIndex = selected.hand;
   const log = historyLog();
+  function choose(level) {
+    band.value = level.band;
+    skill.replaceChildren(...levels.filter((l) => l.band === level.band).map((l) => label('option', l.skill)));
+    skill.value = level.skill;
+    draw();
+  }
   function draw() {
-    selected.grade = grade.selectedIndex;
+    const level = levels.find((l) => l.band === band.value && l.skill === skill.value);
+    selected.step = level.step;
     selected.hand = hand.selectedIndex;
     try {
       localStorage.setItem('reading-level', JSON.stringify(selected));
     } catch {}
-    const level = levels[selected.grade];
     const side = ['right', 'left', 'both'][selected.hand];
     const completed = log.filter(
       (e) =>
-        e.id.startsWith('reading1:' + level.grade + ':' + side + ':') &&
+        e.id.startsWith('reading1:' + level.step + ':' + side + ':') &&
         e.hand === side &&
         e.mode === 'Performance' &&
         e.finished &&
@@ -482,7 +485,7 @@ function readingPractice(guide, change, selected, open) {
     const passed = new Set(completed.filter((e) => e.accuracy >= 90 && e.rhythm >= 80).map((e) => e.id)).size;
     const latest = completed[0];
     const start = button('Start sight-reading test', () => {
-      const piece = readingPiece(readingId(level.grade, side));
+      const piece = readingPiece(readingId(level.step, side));
       open(piece);
     });
     start.className = 'primary';
@@ -504,7 +507,7 @@ function readingPractice(guide, change, selected, open) {
     ]);
     holder.replaceChildren(goals);
     if (guide) {
-      holder.append(conceptCheck(level.grade, change));
+      holder.append(conceptCheck(level.step, change));
       const log = theoryLog();
       const target = [
         ['Note names', 'Locate middle C and read the white keys.'],
@@ -533,21 +536,31 @@ function readingPractice(guide, change, selected, open) {
       ),
       start,
     );
-    if (passed >= 3 && selected.grade < levels.length - 1)
+    if (passed >= 3) {
+      const next = levels[level.step + 1];
       holder.append(
-        button('Try next level', () => {
-          grade.selectedIndex++;
-          draw();
-        }),
+        next
+          ? button('Next · ' + next.label, () => {
+              choose(next);
+              band.focus({ preventScroll: true });
+              band.scrollIntoView({ block: 'center' });
+            })
+          : label(
+              'p',
+              'You’ve reached the final target for this hand setting. Try a fresh score or switch hands.',
+            ),
       );
+    }
   }
-  draw();
+  choose(levels[selected.step]);
   return el('section', {}, [
     label(
       'p',
-      'These are Piano Practice reading targets. They don’t assess a full exam syllabus or award grades.',
+      guide
+        ? 'Start with steps and skips in Beginner. Easy adds key signatures, Intermediate adds dotted rhythms and position changes, and Advanced combines fast rhythms with wider leaps.'
+        : 'Choose a level, a skill and the hand you want to practise. You can start anywhere.',
     ),
-    controls(grade, hand),
+    controls(band, skill, hand),
     holder,
   ]);
 }
@@ -555,24 +568,25 @@ function readingPractice(guide, change, selected, open) {
 export function theory(topic, pieces, open) {
   loadPiano();
   const body = el('div');
-  const names = [...Object.keys(lessons), 'Grade guide'];
+  const names = [...Object.keys(lessons), 'Level guide'];
   const select = picker('Theory topic', names, () => change(select.value));
-  const selected = { grade: 0, hand: 0 };
+  const selected = { step: 0, hand: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem('reading-level'));
-    if (Number.isInteger(saved?.grade) && levels[saved.grade] && [0, 1, 2].includes(saved.hand))
-      Object.assign(selected, { grade: saved.grade, hand: saved.hand });
+    const step = saved?.step ?? saved?.grade;
+    if (Number.isInteger(step) && levels[step] && [0, 1, 2].includes(saved.hand))
+      Object.assign(selected, { step, hand: saved.hand });
   } catch {}
   const links = controls(
-    ...['Scales', 'Arpeggios', 'Sight-reading', 'Grade guide'].map((name) => button(name, () => change(name))),
+    ...['Scales', 'Arpeggios', 'Sight-reading', 'Level guide'].map((name) => button(name, () => change(name))),
   );
   links.classList.add('theory-links');
   function change(name, exercise) {
     stopPlayback();
     select.value = name;
     for (const item of links.children) item.setAttribute('aria-pressed', String(item.textContent === name));
-    const guide = name === 'Grade guide';
-    body.replaceChildren(guide ? label('h2', 'Reading benchmarks') : explanation(name));
+    const guide = name === 'Level guide';
+    body.replaceChildren(guide ? label('h2', 'Find your level') : explanation(name));
     if (guide || name === 'Sight-reading') body.append(readingPractice(guide, change, selected, open));
     else if (name === 'Scales' || name === 'Arpeggios')
       body.append(techniquePractice(name, pieces, open, exercise));

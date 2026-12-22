@@ -21,12 +21,15 @@ export function dashboard(page, pieces, open, navigate, topic) {
   if (page === 'Theory') return [theory(topic, pieces, open)];
   const index = new Map();
   for (const p of pieces) for (const v of editions(p)) index.set(versionID(p, v), { p, v });
-  const entries = historyLog().filter((e) => {
+  const entries = historyLog().flatMap((e) => {
     if (!index.has(e.id)) {
       const p = readingPiece(e.id);
       if (p) index.set(e.id, { p, v: p });
     }
-    return index.has(e.id);
+    const match = index.get(e.id);
+    if (!match) return [];
+    // Show the current skill name for previously saved sight-reading attempts.
+    return match.p.seed != null ? { ...e, title: match.p.title } : e;
   });
   const latest = entries.filter((e, i) => entries.findIndex((x) => x.id === e.id && x.hand === e.hand) === i);
   const recent = latest[0];

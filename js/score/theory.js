@@ -38,18 +38,44 @@ export function technique(root, form, arpeggio = false) {
   };
 }
 
-// Internal practice targets, independent of exam board requirements.
+// Keep step order stable. Its index identifies saved reading scores and selects their rhythm patterns.
 export const levels = [
-  ['Foundation', 40, 2, 0, 1, 'Follow steps in a five-note position. Count four crotchets per bar.'],
-  ['Grade 1', 52, 2, 0, 2, 'Read steps and skips in C. Hold a minim for two beats.'],
-  ['Grade 2', 60, 4, 1, 2, 'Read G major with F♯ and count pairs of quavers.'],
-  ['Grade 3', 60, 4, 2, 3, 'Read D major with F♯ and C♯. Prepare fourths before moving.'],
-  ['Grade 4', 72, 4, 2, 4, 'Read fifths and dotted rhythms. Subdivide each beat in two.'],
-  ['Grade 5', 72, 6, 3, 4, 'Read A major across changes of hand position. Keep a steady inner pulse.'],
-  ['Grade 6', 84, 6, 3, 5, 'Count semiquavers in groups of four and prepare sixths.'],
-  ['Grade 7', 96, 8, 4, 5, 'Read E major through syncopation. Keep counting across the beat.'],
-  ['Grade 8', 108, 8, 4, 7, 'Look ahead through octave leaps, mixed subdivisions and syncopation.'],
-].map(([label, bpm, bars, sharps, leap, goal], grade) => ({ grade, label, bpm, bars, sharps, leap, goal }));
+  ['Beginner', 'First steps', 40, 2, 0, 1, 'Follow steps in a five-note position. Count four crotchets per bar.'],
+  ['Beginner', 'Skips', 52, 2, 0, 2, 'Read steps and skips in C. Hold a minim for two beats.'],
+  ['Easy', 'One sharp', 60, 4, 1, 2, 'Read G major with F♯ and count pairs of quavers.'],
+  ['Easy', 'Two sharps', 60, 4, 2, 3, 'Read D major with F♯ and C♯. Prepare fourths before moving.'],
+  ['Intermediate', 'Dotted rhythms', 72, 4, 2, 4, 'Read fifths and dotted rhythms. Subdivide each beat in two.'],
+  [
+    'Intermediate',
+    'Position changes',
+    72,
+    6,
+    3,
+    4,
+    'Read A major across changes of hand position. Keep a steady inner pulse.',
+  ],
+  ['Advanced', 'Semiquavers', 84, 6, 3, 5, 'Count semiquavers in groups of four and prepare sixths.'],
+  ['Advanced', 'Syncopation', 96, 8, 4, 5, 'Read E major through syncopation. Keep counting across the beat.'],
+  [
+    'Advanced',
+    'Mixed rhythms',
+    108,
+    8,
+    4,
+    7,
+    'Mix subdivisions and syncopation. Look ahead for leaps of up to an octave.',
+  ],
+].map(([band, skill, bpm, bars, sharps, leap, goal], step) => ({
+  step,
+  band,
+  skill,
+  label: band + ' · ' + skill,
+  bpm,
+  bars,
+  sharps,
+  leap,
+  goal,
+}));
 const roots = [0, 7, 2, 9, 4];
 const rhythms = [
   [4, 4, 4, 4],
@@ -62,8 +88,8 @@ const rhythms = [
   [2, 4, 2, 4, 4],
   [6, 2, 2, 2, 1, 1, 1, 1],
 ];
-export function readingId(grade, hand) {
-  return 'reading1:' + grade + ':' + hand + ':' + Math.floor(Math.random() * 4294967296);
+export function readingId(step, hand) {
+  return 'reading1:' + step + ':' + hand + ':' + Math.floor(Math.random() * 4294967296);
 }
 export function readingPiece(id) {
   const match = /^reading1:([0-8]):(left|right|both):(\d{1,10})$/.exec(id);
@@ -82,7 +108,7 @@ export function readingPiece(id) {
 }
 // A short seed in history lets Play again reproduce the exact same score without storing a file.
 export function readingScore({ level, hand, seed }) {
-  const { bars, grade, leap, sharps } = level;
+  const { bars, step, leap, sharps } = level;
   const next = (n) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return Math.floor((seed / 4294967296) * n);
@@ -94,17 +120,15 @@ export function readingScore({ level, hand, seed }) {
   for (let bar = 0; bar < bars; bar++) {
     const finalBar = bar === bars - 1;
     const rhythm =
-      finalBar && grade > 0
-        ? rhythms[1]
-        : rhythms[bar === 0 ? grade : grade === 8 && bar === 1 ? 7 : next(grade + 1)];
+      finalBar && step > 0 ? rhythms[1] : rhythms[bar === 0 ? step : step === 8 && bar === 1 ? 7 : next(step + 1)];
     let time = bar * 16;
     const bass = hand === 'left';
     for (const [i, length] of rhythm.entries()) {
       if (time > 0) {
         const low = Math.max(0, degree - leap);
-        const high = Math.min(grade < 2 ? 4 : 7, degree + leap);
+        const high = Math.min(step < 2 ? 4 : 7, degree + leap);
         // Finish the phrase on a reachable tonic, approaching it within the level's leap limit.
-        const end = grade >= 2 && degree >= 4 ? 7 : 0;
+        const end = step >= 2 && degree >= 4 ? 7 : 0;
         const remaining = rhythm.length - 1 - i;
         if (finalBar && remaining === 1 && degree === end) {
           degree = end === 0 ? 1 : 6;
@@ -120,7 +144,7 @@ export function readingScore({ level, hand, seed }) {
     }
     if (hand === 'both') {
       const bass = 48 + root - (root > 4 ? 12 : 0);
-      const count = grade < 2 ? 1 : grade < 5 ? 2 : 4;
+      const count = step < 2 ? 1 : step < 5 ? 2 : 4;
       for (let i = 0; i < count; i++) {
         const offset = [0, 7, 4, 7][i];
         notes.push({ n: bass + offset, time: bar * 16 + i * (16 / count), length: 16 / count, staff: 2 });

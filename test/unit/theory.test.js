@@ -36,7 +36,7 @@ test('reading scores are reproducible, use complete bars and respond to hand and
   assert.equal(readingPiece('reading1:9:right:2'), null);
   for (const level of levels)
     for (const hand of ['left', 'right', 'both']) {
-      const id = 'reading1:' + level.grade + ':' + hand + ':42';
+      const id = 'reading1:' + level.step + ':' + hand + ':42';
       const xml = readingScore(readingPiece(id));
       assert.equal(readingScore(readingPiece(id)), xml);
       const bars = xml.split('<measure ').slice(1);
