@@ -222,6 +222,7 @@ export function saveWorkshop(day, index, state) {
   const progress = yearProgress();
   const course = workshopState(progress, day);
   course.blocks[index] = state;
+  if (!state.done) course.resume = index;
   if (course.blocks.filter((b) => b?.done).length === 5) course.passed = true;
   return writeProgress(progress);
 }

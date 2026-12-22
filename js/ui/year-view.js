@@ -109,7 +109,7 @@ function demonstrateStudy(week, task, study) {
     stopPlayback();
     mark(midi);
     tapPiano(midi, 440);
-  });
+  }, week.number === 1);
   mark(notes[0], 0);
   let playing = false;
   const listen = button('Show me', async () => {
@@ -180,7 +180,7 @@ function echoCard(task, after) {
         feedback.textContent = 'Correct. Saving is unavailable in this browser.';
       }
     }
-  });
+  }, task.yearWeek === 1);
   return box('year-echo', row(listen, help), feedback, keys);
 }
 
@@ -216,10 +216,11 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   const tabs = box('year-tabs');
   for (const item of group) {
     const tab = button('', () => jump(item), 'year-tab');
-    tab.append(text('b', String(item.day + 1) + (finished(item, progress) ? ' ✓' : '')), text('span', item.name));
+    const name = week.number === 1 ? ['Keys', 'Beat', 'Read', 'Create', 'Play'][item.day] : item.name;
+    tab.append(text('b', String(item.day + 1) + (finished(item, progress) ? ' ✓' : '')), text('span', name));
     tab.setAttribute(
       'aria-label',
-      'Session ' + (item.day + 1) + ' · ' + item.name + (finished(item, progress) ? ' complete' : ''),
+      'Session ' + (item.day + 1) + ' · ' + name + (finished(item, progress) ? ' complete' : ''),
     );
     tab.setAttribute('aria-pressed', String(session === item));
     tabs.append(tab);
@@ -231,7 +232,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
       roadmap(session, progress, jump),
     ),
     box(
-      'year-week',
+      week.number === 1 ? 'year-week first-week' : 'year-week',
       text('div', 'Term ' + (week.term + 1) + ' · ' + week.termName, 'eyebrow'),
       text('h2', 'Week ' + week.number + ' · ' + week.title),
       text(
@@ -251,6 +252,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
           progress,
           () => jump(session),
           () => study?.stop(),
+          !current,
         )
       : box(
           'year-plan',
@@ -283,11 +285,14 @@ export function pianoYear(topic, pieces, open, navigate, study) {
     const focus = node.querySelector('.first-plan');
     node.dispose = focus.dispose;
 
+    const passed = session.items.filter((t) => progress[t.id]?.passed).length;
     node.append(
       text('h3', 'Song checks', 'first-checks'),
+      text('div', passed + ' of ' + session.items.length + ' complete', 'check-count'),
       text(
         'p',
-        'Play the score after your guided practice. Use the screen keys, Start with mic or Connect MIDI. Follow the upper row from left to right.',
+        'Follow the top row from left to right. The yellow marker shows where you are. ' +
+          (day === 4 ? 'Count four beats, then play in time.' : 'Take your time. The music waits for each note.'),
         'first-caption',
       ),
     );
@@ -368,7 +373,9 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   }
   const lastConcert = progress[week.tasks.at(-1).id]?.last;
   if (main && (day === 1 || day === 3 || (day === 4 && lastConcert && !lastConcert.passed))) {
-    node.append(rhythmLab(main, week.tasks.at(-1), lastConcert?.bar || week.main.start, study));
+    const lab = rhythmLab(main, week.tasks.at(-1), lastConcert?.bar || week.main.start, study);
+    if (week.number === 1) lab.querySelector('summary').textContent += ' · Optional';
+    node.append(lab);
   }
   session.items.forEach(addTask);
   const pending = sessions.find((s) => !finished(s, progress));
@@ -391,7 +398,10 @@ export function pianoYear(topic, pieces, open, navigate, study) {
         finished(session, progress) ? 'primary' : 'bar-button',
       ),
     );
-  node.append(footer);
+  if (week.number === 1 && finished(session, progress)) {
+    footer.classList.add('session-complete');
+    node.querySelector('.year-week').after(footer);
+  } else node.append(footer);
   if ((day === 4 && week.number > 1) || week.number >= 50) {
     const stage = box(
       'year-plan',

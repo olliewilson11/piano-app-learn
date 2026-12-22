@@ -67,6 +67,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
       await page.locator('.year-task.current').getByRole('button', { name: 'Practise' }).click();
       await click(page, 'Start');
       await page.getByRole('button', { name: 'C4', exact: true }).waitFor();
+      assert.equal(await page.locator('.keyboard .white').count(), 8);
       for (const name of 'C4 D4 E4 D4 C4 C4 E4 C4'.split(' ')) await click(page, name);
       await click(page, 'Back to session');
       await page

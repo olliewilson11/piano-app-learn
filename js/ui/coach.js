@@ -160,10 +160,12 @@ export function makeCoach(refresh, measure, showKeys = false) {
 }
 
 // Keep the target chord in view, including keys outside the middle octaves.
-export function drawKeys(host, notes, highlight, pressed, play) {
-  const start =
+export function drawKeys(host, notes, highlight, pressed, play, firstWeek = false) {
+  const octave = firstWeek && notes.every((n) => n >= 60 && n <= 72);
+  host.classList.toggle('first-octave', octave);
+  const start = octave ? 60 :
     Math.min(...notes) >= 48 && Math.max(...notes) <= 72 ? 48 : Math.floor(Math.min(...notes) / 12) * 12;
-  const end = Math.max(start + 24, Math.ceil(Math.max(...notes) / 12) * 12);
+  const end = octave ? 72 : Math.max(start + 24, Math.ceil(Math.max(...notes) / 12) * 12);
   const keys = [];
   let white = 0;
   for (let midi = start; midi <= end; midi++) {

@@ -183,7 +183,10 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   const directions = el('div', { className: 'directions' });
   const lessonDialog = el(
     'dialog',
-    { className: 'lesson-panel', attrs: { 'aria-label': 'Lesson instructions' } },
+    {
+      className: firstWeek ? 'lesson-panel first-instructions' : 'lesson-panel',
+      attrs: { 'aria-label': 'Lesson instructions' },
+    },
     [directions],
   );
   const lessonButton = el('button', {
@@ -671,7 +674,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       if (pulse !== currentBeat) {
         pulse = currentBeat;
         if (coach.options.metronome && !mic) tick();
-        feedback.textContent = pulse < 0 ? 'Count in · ' + -pulse : 'Beat ' + (pulse + 1);
+        feedback.textContent = pulse < 0 ? 'Count in · ' + (firstWeek ? 5 + pulse : -pulse) : 'Beat ' + (pulse + 1);
         feedback.animate(
           [
             { opacity: 1, transform: 'scale(1.1)' },
@@ -693,6 +696,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
             guideNotes && (!falling || elapsed >= 0),
             pressed,
             mic || midi ? null : tapKey,
+            firstWeek,
           );
         if (falling) {
           for (let i = next - 1; i < events.length && events[i].time <= event.time + beat * 4; i++) {
@@ -867,7 +871,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (show && coach.options.fingers && fingers(piece, notes, session.hand))
       cue.textContent += ' · ' + fingers(piece, notes, session.hand);
     keys.hidden = !coach.options.keys;
-    if (!keys.hidden) drawKeys(keys, notes, show, pressed, playing || mic || midi ? null : tapKey);
+    if (!keys.hidden) drawKeys(keys, notes, show, pressed, playing || mic || midi ? null : tapKey, firstWeek);
   }
 
   /** Bring the screen in line with the session. */

@@ -13,26 +13,26 @@ export const days = [
     blocks: [
       workshop(
         'Meet the keyboard',
-        'Sit near the front of your seat, feet supported and forearms level. Let your shoulders drop. Stop if anything hurts. On a phone, tap the white keys below. On a piano, use the input menu or play along and answer on screen.',
+        'Rest your feet, level your forearms and relax your shoulders. Stop if anything hurts. Find the pair of black keys. The white key just to their left is C. Tap it below, or choose your piano input above.',
         'Which landmark helps you find C?',
         ['Just left of two black keys', 'Between two black keys', 'Right of three black keys'],
         'Find a pair of black keys. C touches the left edge of that pair. The white key between them is D.',
         [
           [
             'guide',
-            'Look near the middle for two black keys together. Touch the white key just to their left with your right thumb. Let it rise before you play again.',
+            'Find the pair of black keys. Play the white key just to their left with your right thumb. Here it’s the first C.',
             'C',
             'CC',
           ],
           [
             'guide',
-            'The white key inside that pair is D. Rest your index finger there. Move right for a higher sound and left for a lower one.',
+            'D sits between the two black keys. Use your thumb on C and index finger on D. Listen for the change in pitch.',
             'CD',
             'DC',
           ],
           [
             'guide',
-            'Keep your wrist loose. Say each letter before playing. Listen for the sound going up and then down.',
+            'Keep your wrist loose. Say each letter before playing. Listen for the change of direction.',
             'CDC',
             'DCD',
           ],
@@ -52,7 +52,7 @@ export const days = [
       ),
       workshop(
         'Give each finger a home',
-        'The same letters repeat across the piano. The C near the centre is middle C, or C4. On a full piano the lowest C is C1 and this is the fourth C. D4 and E4 are its next two white neighbours.',
+        'The same letters repeat across the piano. The C near the centre is middle C, or C4. On an 88-key piano it’s the fourth C from the left. Rest your right thumb (1) on C, index finger (2) on D and middle finger (3) on E.',
         'Which finger rests on E in this position?',
         ['Middle finger · 3', 'Thumb · 1', 'Index · 2'],
         'Thumb 1 on C, index 2 on D, middle finger 3 on E. Leave the other fingers loose.',

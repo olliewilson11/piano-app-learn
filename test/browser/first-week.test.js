@@ -174,3 +174,50 @@ test('a screen key followed by a piano note keeps microphone access and ignores 
     { mobile: true },
   );
 });
+
+test('phone lessons keep the keys steady and resume the chosen skill before the first turn is complete', async () => {
+  await withPage(
+    async (page, url, errors) => {
+      page.setDefaultTimeout(8000);
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.goto(url + '/?test#piano-year');
+      await page.getByText(/Frère Jacques · 40 BPM/).waitFor();
+      const studio = page.locator('.first-studio');
+      const tap = (name) => studio.getByRole('button', { name, exact: true }).tap();
+      const fits = async () => {
+        const overflow = await studio.evaluate((d) => [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight]);
+        assert.deepEqual(overflow, [0, 0]);
+      };
+      await page.getByText('Start lesson', { exact: true }).tap();
+      const keys = studio.locator('.keyboard');
+      const position = await keys.boundingBox();
+      await tap('D4');
+      assert.deepEqual(await keys.boundingBox(), position);
+      await fits();
+      await tap('Save & exit');
+      await page.getByText('Resume lesson', { exact: true }).waitFor();
+      await page.locator('.skill-choice').nth(2).tap();
+      await tap('Try it');
+      assert.ok(await studio.getByRole('button', { name: 'D4', exact: true }).isDisabled());
+      await tap('Save & exit');
+      await page.getByText('Resume lesson', { exact: true }).tap();
+      await studio.getByText('Copy by ear').waitFor();
+      await tap('Show notes');
+      await tap('D4');
+      await tap('E4');
+      assert.equal(await studio.locator('progress').evaluate((meter) => meter.value), 1);
+      await tap('Save & exit');
+      await page.locator('.year-tab').nth(2).tap();
+      await page.getByText('Start lesson', { exact: true }).tap();
+      await tap('Try it');
+      await page.setViewportSize({ width: 812, height: 320 });
+      await studio.locator('.beat-strip svg').waitFor();
+      await fits();
+      await tap('C4');
+      await tap('C4');
+      await studio.getByText('Turn complete').waitFor();
+      assert.deepEqual(errors, []);
+    },
+    { mobile: true },
+  );
+});

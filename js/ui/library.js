@@ -686,7 +686,13 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     render();
     if (['#piano-year', '#syllabus', '#courses'].includes(location.hash))
       history.replaceState(history.state, '', location.pathname + location.search);
-    if (state.top) window.scrollTo(0, state.top);
+    if (state.top) {
+      // The completed check can collapse on return. Aim at the next action instead
+      // of restoring a scroll offset from a different-sized lesson plan.
+      const next = overview.querySelector('.session-complete, .skills-complete ~ .year-task.current');
+      if (next) next.scrollIntoView({ block: 'start' });
+      else window.scrollTo(0, state.top);
+    }
     state.top = 0;
   });
   return {

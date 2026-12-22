@@ -123,24 +123,43 @@ function staff(notes, showNames) {
   return score;
 }
 
-export function firstWeek(day, progress, reload, stop) {
+// Reinforce what happened in the pattern while it is still visible.
+function patternTip(notes) {
+  const steps = events(notes);
+  const first = steps[0].letter;
+  const second = steps[1]?.letter;
+  if (!second) return 'You played ' + first + '.';
+  if (notes === 'CDEC' || notes === 'CDECCDEC') return 'Frère Jacques climbs C, D, E and skips back to C.';
+  if (notes === 'EDCDEEE-') return 'That’s Mary Had a Little Lamb. Let the last E ring for two beats.';
+  if (notes.endsWith('-')) return 'Let the last ' + steps.at(-1).letter + ' ring for two counts.';
+  if (first === second) return 'Two ' + first + 's at the start. Let the key rise between presses.';
+  const interval = finger(second) - finger(first);
+  const move = Math.abs(interval) === 1 ? 'a step' : 'a skip';
+  return first + ' to ' + second + ' is ' + move + (interval > 0 ? ' up.' : ' down.');
+}
+
+export function firstWeek(day, progress, reload, stop, checksDone) {
   const course = days[day];
   const saved = progress[workshopKey(day)]?.blocks || [];
-  const pending = course.blocks.findIndex((_, i) => !saved[i]?.done);
+  const resume = progress[workshopKey(day)]?.resume;
+  const pending =
+    course.blocks[resume] && !saved[resume]?.done
+      ? resume
+      : course.blocks.findIndex((_, i) => !saved[i]?.done);
   const done = pending < 0;
   const total = saved.reduce((sum, b) => sum + (b?.ms || 0), 0);
   const panel = box(
-    'year-plan first-plan',
-    label('div', 'Day ' + (day + 1) + '   /   About 20 min', 'eyebrow'),
+    done ? 'year-plan first-plan skills-complete' : 'year-plan first-plan',
+    label('div', 'Day ' + (day + 1) + ' · About 20 min', 'eyebrow'),
     label('h3', course.title),
     label('p', course.aim),
   );
   const list = el('details', { open: !done }, [
     label(
       'summary',
-      'Guided practice · ' +
+      'Skills · ' +
         saved.filter((b) => b?.done).length +
-        ' / 5 skills · ' +
+        ' / 5 · ' +
         clock(total) +
         ' active',
     ),
@@ -162,8 +181,12 @@ export function firstWeek(day, progress, reload, stop) {
     }),
     input.select,
   );
-  const stage = box('first-stage');
-  dialog.append(top, notice, stage);
+  const meta = box('first-meta');
+  const meter = el('progress', { max: 10, attrs: { 'aria-label': 'Practice turns completed' } });
+  const guide = box('first-guide');
+  const desk = box('first-desk');
+  const stage = box('first-stage', guide, desk);
+  dialog.append(box('studio-header', top, meta, meter), notice, stage);
   let index,
     block,
     state,
@@ -175,14 +198,16 @@ export function firstWeek(day, progress, reload, stop) {
   const action = button(
     done ? 'Review lesson' : saved.some(Boolean) ? 'Resume lesson' : 'Start lesson',
     nextStep,
-    'primary',
+    done ? 'bar-button' : 'primary',
   );
   for (const [i, b] of course.blocks.entries()) {
     const choice = button('', () => start(i), 'skill-choice');
+    choice.classList.toggle('complete', !!saved[i]?.done);
     choice.append(
       label('b', saved[i]?.done ? '✓' : String(i + 1)),
       label('span', b.title),
-      label('small', saved[i]?.done ? 'Review' : saved[i]?.round ? saved[i].round + ' turns' : '4 min'),
+      label('small', saved[i]?.done ? 'Review' : saved[i]?.checking ? 'Check'
+        : saved[i]?.started ? 'Resume' : '4 min'),
     );
     if (i === pending) choice.setAttribute('aria-current', 'step');
     list.append(choice);
@@ -197,7 +222,11 @@ export function firstWeek(day, progress, reload, stop) {
     box(
       'year-row',
       action,
-      label('strong', done ? 'Now try the song checks' : 'Right hand · Screen, mic or MIDI'),
+      done
+        ? checksDone
+          ? label('strong', 'All five skills complete')
+          : button('Continue song checks', goToCheck, 'primary')
+        : label('strong', 'Right hand · Screen, mic or MIDI'),
     ),
     list,
     dialog,
@@ -209,9 +238,11 @@ export function firstWeek(day, progress, reload, stop) {
     const now = performance.now();
     if (last !== null && now - last <= 25000 && !document.hidden) state.ms += Math.max(0, now - last);
     last = document.hidden ? null : now;
+    if (meta.lastChild) meta.lastChild.textContent = clock(state.ms) + ' active';
   }
   let failed = false;
   function save(current = state) {
+    saved[index] = current;
     failed = !saveWorkshop(day, index, current);
     if (failed) notice.textContent = 'Progress could not be saved on this device.';
   }
@@ -226,10 +257,8 @@ export function firstWeek(day, progress, reload, stop) {
     last = null;
     input.close();
     cancel();
-    stage.replaceChildren(
-      label('h3', 'Practice paused'),
-      button('Resume', () => start(index), 'primary'),
-    );
+    guide.replaceChildren(label('h2', 'Practice paused'));
+    desk.replaceChildren(button('Resume', () => start(index), 'primary'));
   }
   function dispose() {
     if (!active) return;
@@ -238,11 +267,17 @@ export function firstWeek(day, progress, reload, stop) {
     document.removeEventListener('visibilitychange', hide);
     active = false;
   }
+  function goToCheck() {
+    const target = document.querySelector('.year-task.current') || document.querySelector('.session-complete');
+    target?.scrollIntoView({ block: 'start' });
+  }
   dialog.onclose = () => {
     dispose();
     reload();
-    if (course.blocks.every((_, i) => saved[i]?.done))
-      document.querySelector('.first-checks')?.scrollIntoView({ block: 'start' });
+    if (course.blocks.every((_, i) => saved[i]?.done)) {
+      if (checksDone) goToCheck();
+      else document.querySelector('.first-checks')?.scrollIntoView({ block: 'start' });
+    }
   };
   panel.dispose = dispose;
   function start(i) {
@@ -258,64 +293,113 @@ export function firstWeek(day, progress, reload, stop) {
       document.addEventListener('visibilitychange', hide);
     }
     last = performance.now();
-    if (state.round && !state.done)
-      return state.round >= block.rounds.length && state.ms >= targetMs ? quiz() : turn();
+    if (!state.done) {
+      save();
+      if (state.checking || (state.round >= block.rounds.length && state.ms >= targetMs)) return quiz();
+      if (state.started || state.round) return turn();
+    }
     intro();
   }
   function frame(title, step, extra = '') {
     cancel();
     notice.textContent = failed ? 'Progress could not be saved on this device.' : '';
-    stage.replaceChildren(
-      box(
-        'first-meta',
-        label('span', 'Skill ' + (index + 1) + ' / 5   ·   ' + step),
-        label('span', clock(state.ms) + ' active'),
-      ),
-      el('progress', {
-        value: state.done ? 1 : Math.min(state.round / block.rounds.length, state.ms / targetMs),
-        max: 1,
-        attrs: { 'aria-label': 'Guided skill practice' },
-      }),
-      label('h2', title),
+    stage.className = 'first-stage';
+    meta.replaceChildren(
+      label('span', 'Day ' + (day + 1) + '  ·  Skill ' + (index + 1) + ' / 5'),
+      label('span', clock(state.ms) + ' active'),
     );
-    if (extra) stage.append(label('p', extra, 'first-cue'));
+    meter.max = block.rounds.length;
+    meter.value = state.round;
+    const heading = label('h2', title);
+    heading.tabIndex = -1;
+    guide.replaceChildren(label('div', step, 'eyebrow'), heading);
+    heading.focus({ preventScroll: true });
+    if (extra) guide.append(label('p', extra, 'first-cue'));
+    desk.replaceChildren();
     dialog.scrollTop = 0;
   }
+  function art(name) {
+    return el('img', { className: 'skill-art', src: 'art/' + name + '.webp', alt: '' });
+  }
   function intro() {
-    frame(block.title, 'Day ' + (day + 1), block.lesson);
+    frame(block.title, 'Guided practice', block.lesson);
+    stage.classList.add('intro');
     const example = block.rounds[0];
+    const rhythm = ['tap', 'entry'].includes(example.mode);
+    const reading = ['map', 'read'].includes(example.mode);
+    guide.prepend(art(rhythm ? 'tempo' : reading || example.mode === 'echo' ? 'tune' : 'keys'));
     const begin = button(
       state.done ? 'Play again' : 'Try it',
       () => {
         if (state.done) state.round = 0;
+        state.started = true;
         engage();
+        if (!state.done) save();
         turn();
       },
       'primary',
     );
-    if (day === 1 && index === 1)
-      stage.append(
-        staff('CDE-', true),
-        label('small', 'Two filled notes and one hollow note. Count one, two, three–four.'),
-      );
-    else if (['map', 'read'].includes(example.mode)) stage.append(staff('CDEF', true));
-    else {
+    if (rhythm) {
+      const hold = day === 1 && index === 1;
+      const beats = box('first-pulse', ...['1','2','3','4'].map(n => label('b', n)));
+      const preview = button('Hear four beats', async () => {
+        const id = serial;
+        engage();
+        preview.disabled = true;
+        try {
+          primePlayback();
+          await playSteps([0, 1, 2, 3].map(i => ({
+            t: i / 4, i, notes: [{ midi: i ? 60 : 67, duration: 0.08 }],
+          })), {
+            bpm: 40,
+            onStep: ({ i }) => {
+              if (id !== serial) return;
+              [...beats.children].forEach((dot, j) => dot.classList.toggle('lit', i === j));
+            },
+          });
+        } catch {
+          if (id === serial) notice.textContent = 'Check Sound above or count slowly to four.';
+        } finally {
+          if (id === serial) {
+            engage();
+            preview.disabled = false;
+            beats.querySelector('.lit')?.classList.remove('lit');
+          }
+        }
+      });
+      if (hold) desk.append(staff('CDE-', true));
+      desk.append(beats, label('small', hold ? 'Play on 1, 2 and 3. Hold E through 4.' :
+        'Count out loud. Clap once with each beat.'), preview);
+    } else if (reading) {
+      desk.append(staff('CDEF', true),
+        label('small', 'C sits on a short line. D sits just below the bottom line, E on it and F just above.'));
+    } else {
+      const landmark = !day && !index;
+      const detail = label('div', landmark ? 'Tap the blue C. Try D beside it.' :
+        'Try C, D and E with fingers 1, 2 and 3.', 'first-feedback');
+      detail.setAttribute('role', 'status');
       const test = piano((n) => {
         engage();
+        input.ignoreSpeaker();
         tapPiano(n);
         keyAccent(test, n);
         const letter = tones.find((k) => pitches[k] === n);
-        notice.textContent = letter
-          ? noteName(n) + ' · Right ' + fingers[finger(letter) - 1]
-          : noteName(n) + ' · Come back to the four keys starting at middle C.';
+        detail.textContent = letter
+          ? noteName(n) + ' · Right ' + fingers[finger(letter) - 1] + ' (' + finger(letter) + ')'
+          : noteName(n) + (n === 72 ? ' · Higher C. Try the C at the left.' : ' · Try the first four white keys.');
       });
-      for (const key of test.children) if (Number(key.dataset.midi) === 60) key.classList.add('target');
-      stage.append(test, label('small', 'Explore the keys freely. Blue marks middle C.'));
+      test.firstChild.classList.add('target');
+      if (landmark) test.classList.add('landmark');
+      desk.append(detail, test);
     }
-    stage.append(begin);
+    desk.append(begin);
   }
   function quiz() {
+    state.checking = true;
+    if (!state.done) save();
     frame('Quick check', block.title, block.question);
+    stage.classList.add('quiz');
+    guide.prepend(art('tune'));
     const choices = box('first-choices');
     const explanation = label('p', '', 'first-feedback');
     explanation.setAttribute('role', 'status');
@@ -326,16 +410,20 @@ export function firstWeek(day, progress, reload, stop) {
         engage();
         if (option) {
           pick.disabled = true;
+          pick.classList.add('incorrect');
           explanation.textContent = 'Try again. ' + block.why;
           return;
         }
         state.done = true;
+        state.checking = false;
+        stage.classList.add('passed');
+        guide.querySelector('h2').textContent = 'Skill complete';
         save();
         const next = course.blocks.findIndex((_, i) => i > index && !saved[i]?.done);
         const remaining = next >= 0 ? next : course.blocks.findIndex((_, i) => !saved[i]?.done);
         choices.replaceChildren(label('strong', '✓ ' + block.answers[0]));
         explanation.textContent = block.why;
-        stage.append(
+        desk.append(
           label(
             'p',
             state.round +
@@ -346,7 +434,7 @@ export function firstWeek(day, progress, reload, stop) {
               (state.misses === 1 ? ' correction' : ' corrections'),
           ),
           button(
-            remaining < 0 ? 'Go to song checks' : 'Next skill',
+            remaining < 0 ? (checksDone ? 'Finish lesson' : 'Go to song checks') : 'Next skill',
             () => (remaining < 0 ? dialog.close() : start(remaining)),
             'primary',
           ),
@@ -354,7 +442,7 @@ export function firstWeek(day, progress, reload, stop) {
       });
       choices.append(pick);
     }
-    stage.append(choices, explanation);
+    desk.append(choices, explanation);
   }
   function turn() {
     const core = block.rounds.length;
@@ -368,9 +456,15 @@ export function firstWeek(day, progress, reload, stop) {
     const blind = ear || mode === 'memory',
       reading = mode === 'map' || mode === 'read';
     const timed = timing.includes(mode);
-    frame(modes[mode], count <= core ? 'Turn ' + count + ' / ' + core : 'Variation ' + (count - core), cue);
+    frame(modes[mode], count <= core ? 'Turn ' + count + ' / ' + core : 'Extra practice ' + (count - core), cue);
 
+    stage.classList.add('exercise');
     const strip = box('beat-strip');
+    const phase = label('strong', '', 'first-phase');
+    function status(text, style = '') {
+      phase.textContent = text;
+      desk.dataset.state = style;
+    }
     const feedback = el('p', { className: 'first-feedback', attrs: { role: 'status' } });
     const tools = box('year-row');
     function touch(n) {
@@ -405,20 +499,18 @@ export function firstWeek(day, progress, reload, stop) {
       }
     });
     const retry = button('Start over', turn, 'text-link');
-    const remind = button(
-      'Lesson tip',
-      () => {
-        notice.textContent = notice.textContent ? '' : block.lesson;
-      },
-      'text-link',
-    );
+    const remind = el('details', { className: 'first-tip' }, [
+      label('summary', 'Lesson tip'), label('p', block.lesson),
+    ]);
     const work = box('first-work');
     const pulses = box('first-pulse', ...Array.from({ length: 4 }, (_, i) => label('b', String(i + 1))));
     pulses.setAttribute('aria-hidden', 'true');
+    let pulseRun = 0;
     function pulse(start, length) {
+      const run = ++pulseRun;
       const id = serial;
       function mark(i) {
-        if (id !== serial) return;
+        if (id !== serial || run !== pulseRun) return;
         for (const [n, dot] of [...pulses.children].entries())
           dot.classList.toggle('lit', i < length && i % 4 === n);
         if (i < length)
@@ -441,12 +533,13 @@ export function firstWeek(day, progress, reload, stop) {
       if (pad)
         return armed
           ? 'Tap the pad once for each sound.'
-          : 'Hear the rhythm first. Count the dashes silently.';
+          : notes.includes('-') ? 'Listen first. A dash means wait one beat.' : 'Hear the example, then tap the same rhythm.';
       if (!armed)
         return ear
           ? 'Listen first. Start on ' + expected[0].letter + '.'
           : 'Watch first, then copy from memory.';
       if (target()?.letter === '?') return 'Choose any white key from C to E. Tap below or use MIDI.';
+      if (ear && !shown && !recorded.length) return 'Start on ' + target().letter + '. Copy what you heard.';
       if (mode === 'guide' || shown)
         return (
           target().letter +
@@ -457,13 +550,13 @@ export function firstWeek(day, progress, reload, stop) {
           ')'
         );
       if (mode === 'fingers') return '1 thumb · 2 index · 3 middle · 4 ring';
-      if (timed) return 'Count steadily at 40 BPM. Each dash takes one beat.';
+      if (timed) return notes.includes('-') ? 'Hold through a dash. Keep counting.' : 'Play on each beat. Count 1, 2, 3, 4.';
       if (reading) return 'Follow the blue note from left to right.';
       return 'Play one key at a time, from left to right.';
     };
     function paint(position = target()?.beat, model = false) {
       const visible = shown || !blind || finished || (model && !ear);
-      const guide = shown || mode === 'guide' || (model && !ear);
+      const highlight = shown || mode === 'guide' || (model && !ear);
       const current = expected.find((e) => e.beat === position);
       strip.replaceChildren();
       if (reading) {
@@ -501,17 +594,26 @@ export function firstWeek(day, progress, reload, stop) {
       for (const key of keys.children) {
         key.classList.toggle(
           'target',
-          guide && !pad && Number(key.dataset.midi) === pitches[current?.letter],
+          highlight && !pad && Number(key.dataset.midi) === pitches[current?.letter],
         );
       }
       input.expect(!busy && !finished && armed && !pad ? pitches[current?.letter] : null);
-      if (!model) feedback.textContent = hint();
+      if (!model && !finished) {
+        const prompt = !armed ? (entry ? 'Get ready' : 'Listen first') :
+          (pad ? 'Tap along' : 'Your turn') + ' · ' + (times.length + 1) + ' of ' + expected.length;
+        status(prompt, armed ? 'ready' : 'waiting');
+        example.className = armed ? 'bar-button' : 'primary';
+        tap.disabled = !armed;
+        for (const key of keys.children) key.disabled = !armed;
+        feedback.textContent = hint();
+      }
     }
     function strike(n, t) {
       if (busy || finished || !armed || !target()) return;
       engage();
       const { letter } = target();
       if (!pad && (letter === '?' ? ![60, 62, 64].includes(n) : pitches[letter] !== n)) {
+        status('Try this key', 'correcting');
         state.misses++;
         if (letter !== '?') {
           state.trouble[letter] = (state.trouble[letter] || 0) + 1;
@@ -525,7 +627,7 @@ export function firstWeek(day, progress, reload, stop) {
       if (!pad) keyAccent(keys, n);
       recorded.push(n);
       times.push(t);
-      if (!pad)
+      if (!pad && !matchMedia('(prefers-reduced-motion: reduce)').matches)
         keys
           .querySelector('[data-midi="' + n + '"]')
           ?.animate([{ background: '#119576' }, { opacity: 1 }], { duration: 260 });
@@ -537,7 +639,9 @@ export function firstWeek(day, progress, reload, stop) {
     };
     function lock(value) {
       busy = value;
-      example.disabled = help.disabled = tap.disabled = value;
+      example.disabled = help.disabled = value;
+      tap.disabled = value || !armed;
+      for (const key of keys.children) key.disabled = value || !armed;
       if (value) input.expect(null);
     }
     async function demo(take = false) {
@@ -546,6 +650,9 @@ export function firstWeek(day, progress, reload, stop) {
       lock(true);
       const id = ++serial;
       const previous = feedback.textContent;
+      const previousPhase = phase.textContent;
+      const previousState = desk.dataset.state;
+      status(take ? 'Your take' : 'Listen', 'playing');
       feedback.textContent = take
         ? 'Your take. Listen to the gaps between notes.'
         : 'Listen first. Your turn follows.';
@@ -574,11 +681,15 @@ export function firstWeek(day, progress, reload, stop) {
         engage();
         lock(false);
         paint();
-        if (finished) feedback.textContent = previous;
+        if (finished) {
+          feedback.textContent = previous;
+          status(previousPhase, previousState);
+        }
       } catch {
         if (id !== serial) return;
         lock(false);
-        feedback.textContent = 'Audio unavailable. Try again or use Show notes.';
+        status(previousPhase, previousState);
+        feedback.textContent = 'Audio unavailable. Check Sound above.';
       }
     }
     function countIn() {
@@ -588,6 +699,7 @@ export function firstWeek(day, progress, reload, stop) {
       const id = ++serial;
       primePlayback();
       const start = performance.now();
+      status('Count in', 'playing');
       function beat(i) {
         if (id !== serial) return;
         if (i === 4) {
@@ -600,6 +712,7 @@ export function firstWeek(day, progress, reload, stop) {
           feedback.textContent = 'Play now';
           return;
         }
+        [...pulses.children].forEach((dot, j) => dot.classList.toggle('lit', i === j));
         if (input.select.value !== 'mic') tapPiano(48);
         feedback.textContent = 'Count in  ·  ' + (i + 1) + ' / 4';
         setTimeout(() => beat(i + 1), Math.max(0, start + (i + 1) * beatMs - performance.now()));
@@ -620,7 +733,7 @@ export function firstWeek(day, progress, reload, stop) {
             ? 'Your answer is ready to hear.'
             : shown
               ? 'You found the notes with help.'
-              : 'You played the pattern.';
+              : patternTip(notes);
       if (off) {
         state.misses++;
         summary =
@@ -631,18 +744,35 @@ export function firstWeek(day, progress, reload, stop) {
         if (entry && !off.index)
           summary = 'Start on the beat after four. Your first note was ' + (off.early ? 'early.' : 'late.');
       }
-      if (expected.length === 1) summary = 'You found middle C. Remember the pair of black keys.';
+      if (notes === 'C') summary = 'You found middle C. Look for that pair of black keys again.';
       else if (miss >= 0)
         summary = 'You found ' + expected[miss].letter + ' after a slip. Practise just that move.';
+      const needsRepair = repairIndex >= 0 && expected.length >= 2;
+      function result(repair) {
+        stage.classList.add('result');
+        pulses.hidden = true;
+        status(repair ? 'One move to practise' : 'Turn complete', repair ? 'correcting' : 'success');
+        if (!repair) meter.value = count;
+        work.replaceChildren();
+        remind.hidden = true;
+        if (!repair && count === core && state.ms < targetMs) {
+          guide.querySelector('.first-cue').textContent =
+            'All ten turns played. Continue with a new pattern or take the skill check now.';
+          tools.after(button('Take skill check', () => {
+            state.round = count;
+            quiz();
+          }, 'text-link'));
+        }
+      }
+      result(needsRepair);
       feedback.textContent = summary;
       // Saving on the correct last key also covers leaving from the result screen.
-      if (repairIndex < 0 || expected.length === 1) save({ ...state, round: count });
+      if (!needsRepair) save({ ...state, round: count });
       const again = button('Try again', turn);
       tools.replaceChildren(
         button('Hear my take', () => demo(true)),
         again,
       );
-      work.replaceChildren();
       function advance() {
         engage();
         state.round = count;
@@ -657,20 +787,31 @@ export function firstWeek(day, progress, reload, stop) {
       );
       // Isolate only the missed change, including the previous attack. Time the
       // interval again from its own first tap rather than replaying two bars.
-      if (repairIndex >= 0 && expected.length >= 2) {
+      if (needsRepair) {
         const start = Math.max(0, repairIndex - 1);
         const pair = expected.slice(start, start + 2);
         const gap = pair[1].beat - pair[0].beat;
         const pitchesToPlay = recorded.slice(start, start + 2);
         const repairNotes = pitchesToPlay.map((n) => noteName(n)[0]);
         const prompt = pad ? 'Tap twice' : repairNotes.join(' then ');
-        tools.append(
+        tools.prepend(
           button(
             'Fix the pair',
             () => {
               cancel();
+              pulseRun++;
+              for (const dot of pulses.children) dot.classList.remove('lit');
               lock(false);
+              stage.classList.remove('result');
+              pulses.hidden = !off;
+              status('Practise the pair', 'ready');
               tools.replaceChildren(again);
+              keys.classList.remove('unlabelled');
+              function aim(midi) {
+                for (const key of keys.children)
+                  key.classList.toggle('target', Number(key.dataset.midi) === midi);
+                input.expect(pad ? null : midi);
+              }
               work.replaceChildren(pad ? tap : keys);
               let first = null;
               feedback.textContent =
@@ -685,15 +826,17 @@ export function firstWeek(day, progress, reload, stop) {
                 engage();
                 const want = pitchesToPlay[first === null ? 0 : 1];
                 if (!pad && n !== want) {
+                  status('Try this key', 'correcting');
                   feedback.textContent = moveHint(n, want);
                   return;
                 }
                 if (first === null) {
+                  status(pad ? 'Next tap' : 'Second note', 'ready');
                   first = t;
                   if (off) pulse(t, gap + 1);
                   strip.firstChild.className = 'played';
                   strip.lastChild.className = 'now';
-                  input.expect(pad ? null : pitchesToPlay[1]);
+                  aim(pitchesToPlay[1]);
                   feedback.textContent =
                     (pad ? 'Tap again' : 'Now ' + repairNotes[1]) +
                     (off ? ' after ' + gap + (gap === 1 ? ' beat.' : ' beats.') : '.');
@@ -708,18 +851,19 @@ export function firstWeek(day, progress, reload, stop) {
                   strip.firstChild.className = 'now';
                   strip.lastChild.className = '';
                   first = null;
-                  input.expect(pad ? null : pitchesToPlay[0]);
+                  status('Try the pair again', 'correcting');
+                  aim(pitchesToPlay[0]);
                 } else {
                   cancel();
                   strip.lastChild.className = 'played';
                   save({ ...state, round: count });
                   feedback.textContent = 'That move is back in place. Try the whole line again or continue.';
-                  work.replaceChildren();
+                  result(false);
                   tools.replaceChildren(next, again);
                 }
               }
               receive = pad ? null : repair;
-              input.expect(pad ? null : pitchesToPlay[0]);
+              aim(pitchesToPlay[0]);
               if (pad)
                 tap.onclick = () => {
                   tapPiano(67);
@@ -727,7 +871,6 @@ export function firstWeek(day, progress, reload, stop) {
                 };
               else
                 for (const key of keys.children) {
-                  key.classList.remove('target');
                   key.onclick = () => {
                     const n = Number(key.dataset.midi);
                     touch(n);
@@ -744,18 +887,21 @@ export function firstWeek(day, progress, reload, stop) {
     if (mode !== 'compose') tools.append(example);
     if (!entry && !['map', 'guide'].includes(mode)) tools.append(help);
     tools.append(retry);
-    stage.append(strip);
-    if (timed) stage.append(pulses);
-    stage.append(feedback, work, tools, remind);
-    if (count > core) stage.append(button('Take skill check', quiz, 'text-link'));
+    guide.append(remind);
+    if (timed) guide.append(pulses);
+    desk.append(phase);
+    (reading ? guide : desk).append(strip);
+    desk.append(feedback, work, tools);
+    if (count > core) guide.append(button('Take skill check', quiz, 'text-link'));
     paint();
     if (count > core && mode === 'letters') {
       const { answer, why } = prediction(notes);
       armed = false;
       input.expect(null);
       work.hidden = tools.hidden = true;
+      status('Predict', 'waiting');
       feedback.textContent = 'Which way do the first two sounds move?';
-      const options = box('year-row');
+      const options = box('year-row prediction');
       for (const direction of ['Up', 'Same', 'Down']) {
         const guess = button(direction, () => {
           engage();
