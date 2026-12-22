@@ -27,7 +27,7 @@ async function waitForPlayer(page) {
 }
 async function openStarter(page, baseUrl) {
   await openLibrary(page, baseUrl);
-  await page.getByRole('button', { name: 'Start practice' }).click();
+  await page.getByRole('button', { name: 'Play song' }).click();
   await waitForPlayer(page);
 }
 const verdict = (page, v) => page.evaluate((x) => window.__test.verdict(x), v);
@@ -75,7 +75,7 @@ test('home opens the library and links to practice and microphone check', async 
 
     assert.equal(await page.getByRole('heading', { name: 'Piano practice' }).isVisible(), true);
     assert.equal(await page.getByRole('button', { name: 'Library', exact:true }).isEnabled(), true);
-    assert.equal(await page.getByRole('button',{name:'Start practice'}).isEnabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Play song'}).isEnabled(),true);
     assert.equal(await page.getByRole('button', { name: 'Microphone check' }).isVisible(), true);
     assert.deepEqual(errors, []);
   });
@@ -618,7 +618,7 @@ test('the microphone cannot be asked for until the music is on the screen', asyn
       await route.continue();
     });
     await openLibrary(page, baseUrl);
-    await page.getByRole('button', { name: 'Start practice' }).click();
+    await page.getByRole('button', { name: 'Play song' }).click();
 
     const allow = page.getByRole('button', { name: 'Allow microphone' });
     await allow.waitFor();

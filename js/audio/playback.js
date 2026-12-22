@@ -430,7 +430,7 @@ export function tick() {
   }
 }
 
-// Independent voices for the free keyboard. Releasing one key leaves the others sounding.
+// Independent piano voices. Releasing one key leaves the others sounding.
 export function playKey(midi, velocity = 95, { tuning = 440, key, duration } = {}) {
   const ctx = prepareOutput();
   const nearest = [...samples.keys()].sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi))[0];

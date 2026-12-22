@@ -52,6 +52,7 @@ const normalise = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot }) {
   if (snapshot) Object.assign(state, snapshot);
+  if (state.page === 'Keyboard') state.page = 'Home';
   if (skillSlug) Object.assign(state, { page: 'Skill', topic: skillSlug, top: 0 });
   history.replaceState({ library: state }, '');
   // Remember the exact list, scroll position, or lesson to return to. Only
@@ -82,7 +83,6 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     [
       ['Favourites', 'heart'],
       ['My music', 'folder'],
-      ['Keyboard', 'keyboard'],
     ].map(([name, glyph]) => button(name, glyph, () => navigate(name))),
   );
   const brand = el('h1', { className: 'brand' }, [el('span', { className: 'logo' }), 'Piano Practice']);
@@ -95,7 +95,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     el('h2', { textContent: STARTER.title }),
     el('div', { className: 'composer' }, [STARTER.by, el('span', { className: 'dot' }), 'Beginner']),
     el('div', { className: 'hero-actions' }, [
-      button('Start practice', 'play', () => open(STARTER), 'primary'),
+      button('Play song', 'play', () => open(STARTER), 'primary'),
       button(
         'Listen',
         'headphones',
@@ -109,6 +109,12 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     ]),
   ]);
   const heading = el('h2');
+  const lessonPicker = () => state.page === 'Library' && state.topic === 'lessons';
+  const backToLessons = el('button', { className: 'back', onclick: () => history.back() });
+  const lessonHint = el('div', { className: 'lesson-picker' }, [
+    backToLessons,
+    el('span', { textContent: 'Choose a level, then tap a song to see its lessons.' }),
+  ]);
   const overview = el('section', { className: 'overview' });
   const count = el('span', { className: 'count' });
   const search = el('input', {
@@ -228,6 +234,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       overview,
       el('div', { className: 'catalogue' }, [
         hero,
+        lessonHint,
         el('div', { className: 'tools' }, [
           heading,
           count,
@@ -268,7 +275,9 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       window.scrollTo(0, 0);
       return;
     }
-    state.origin = page === 'Skill' && ['Theory', 'Piano year'].includes(state.page)
+    const openingSkill = page === 'Skill' && ['Theory', 'Piano year'].includes(state.page);
+    const choosingSong = page === 'Library' && topic === 'lessons';
+    state.origin = openingSkill || choosingSong
       ? { page: state.page, topic: overview.firstChild?.getTopic?.() || state.topic }
       : null;
     Object.assign(state, {
@@ -382,7 +391,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     const name = el('button', {
       className: p.id ? 'piece-open' : 'shelf-name',
       textContent: p.title,
-      onclick: () => open(p, choice),
+      onclick: () => lessonPicker() ? study.teach(p, choice) : open(p, choice),
     });
     const art = p.file?.startsWith('library/modern/')
       ? el(
@@ -451,7 +460,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       }),
     );
     detail.append(actions);
-    if (versions)
+    if (versions && !lessonPicker())
       detail.append(
         el(
           'div',
@@ -519,8 +528,8 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     heading.textContent = state.page === 'Library' ? 'Song library' : state.page;
     const inLibrary = ['Library', 'My music', 'Favourites'].includes(state.page);
     const parent = state.page === 'Skill' ? state.origin?.page || 'Theory' : state.page;
-    const section = inLibrary || parent === 'Keyboard' ? 'Library'
-      : parent === 'Piano year' ? 'Courses' : parent === 'Practice' ? 'Home' : parent;
+    const section = lessonPicker() || parent === 'Piano year' || parent === 'Practice' ? 'Courses'
+      : inLibrary ? 'Library' : parent === 'Daily workout' ? 'Home' : parent;
     document.title = state.page + ' · Piano Practice';
     for (const b of nav.children) {
       const active = b.textContent === section;
@@ -552,7 +561,13 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     for (const b of layouts.children) selected(b, b.getAttribute('aria-label') === state.layout + ' view');
     categories.hidden = !hint.hidden;
     // Keep the results and their Preview / Teach me controls near the search.
-    hero.hidden = state.page !== 'Library' || !!state.query.trim() || !clear.hidden;
+    lessonHint.hidden = !lessonPicker();
+    if (lessonPicker()) {
+      backToLessons.textContent = state.origin?.page || 'Practice';
+      backToLessons.setAttribute('aria-label', 'Back to ' + backToLessons.textContent);
+    }
+    extra.hidden = lessonPicker();
+    hero.hidden = lessonPicker() || state.page !== 'Library' || !!state.query.trim() || !clear.hidden;
     const results = [...saved, ...songs, STARTER].filter((p) => {
       if (state.page === 'Favourites' && !favourites.has(idOf(p))) return false;
       if (state.page === 'My music' && (!p.id || p.file)) return false;

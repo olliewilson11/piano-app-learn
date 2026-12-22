@@ -38,7 +38,7 @@ test('preview follows the selected edition and Teach me prepares a playable pass
     });
     await click(page, 'Pieces');
     await click(page, 'Home');
-    await click(page, 'Continue practice');
+    await click(page, 'Resume lesson');
     await page.waitForFunction(() => window.__test);
     assert.match(await page.locator('.directions').textContent(), /^2\//);
     assert.deepEqual(errors, []);
@@ -66,7 +66,7 @@ test('old daily sessions reopen as regular practice and leave song courses avail
       localStorage.setItem('song-lessons-v1', JSON.stringify({ 'year#0': true }));
     });
     await page.goto(url + '/?test');
-    await click(page, 'Continue practice');
+    await click(page, 'Continue');
     await page.waitForFunction(() => window.__test && document.querySelector('.score svg'));
     assert.equal(await page.locator('.lesson-button, .lesson-panel[open]').count(), 0);
     await click(page, 'Pieces');

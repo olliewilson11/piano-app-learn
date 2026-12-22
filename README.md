@@ -16,18 +16,18 @@ Week one now includes [five guided beginner sessions](docs/piano-year.md#week-on
 
 ## Home
 
-- **Courses** offers every song through Browse songs. Select an arrangement, press Preview for an opening excerpt or Teach me for short, score-derived lessons. The five guided pieces have 27 separately written lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Learn with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
-- **Free play** opens the song library. Pick a song and arrangement, or choose **Keyboard** beside Favourites and My music for a sampled two-octave keyboard with octave shifts, MIDI input and common chord labels. Hold notes lets you build chords with one finger.
+- **Practice** opens guided lessons for individual songs. **Courses** brings Piano year and song lessons together. Select an arrangement, press Preview for an opening excerpt or Teach me for short, score-derived lessons. The five guided pieces have 27 separately written lessons across Ode to Joy, Twinkle Twinkle Little Star, Sakura Sakura, Silent Night and Für Elise. Each sets a hand, bar range and listening tempo. Play every step in Learn with at least 80% correct checked attempts to pass. Use MIDI or the practice keyboard when the microphone cannot verify a step. Next lesson opens the following section. Course checkpoints are separate from whole-piece progress.
+- **Free play** opens the song library. Pick an arrangement and play the full score on your piano. Connect a microphone or MIDI for feedback. Without one, timed runs follow the music without saving a score.
 - **Theory** explains note names, interval spelling, triads, key signatures and listening with audible examples. Practise one octave up and down in all 12 keys with major, natural minor, harmonic minor and classical melodic minor scales or major and minor tonic arpeggios. The major forms link to the corresponding library scores. Progress shows first-try results by topic.
 - **Theory → Sight-reading** generates fresh 4/4 passages for either hand or both. Scan the score, then use Start run in Performance to check pitch and timing. **Level guide** groups nine skills under the same four levels as the library, from Beginner through Easy and Intermediate to Advanced. Each skill has a concept question, a related scale and a reading target. Aim for 90% notes and 80% on beat in three different fully checked scores at or above the suggested tempo for the chosen hand setting. The targets use recent practice history and allow replays.
-- **Practice** offers a daily clean-bar goal, warm-up, slower timing work, recent trouble spots and a new piece. Phones show the main navigation below the content in portrait. The full-screen lesson and score have their own controls.
+- **Daily workout** offers a clean-bar goal, warm-up, slower timing work, recent trouble spots and a new piece. Phones show the main navigation below the content in portrait. The full-screen lesson and score have their own controls.
 
 ## Practising a song
 
 Guided lessons open with instructions. Choose **Start** to dismiss them or **Start with mic** to begin room measurement. **Lesson** pauses checking while you read the instructions again. **Resume** keeps your place. On a phone in landscape, the lesson toolbar starts hidden. Tap **Controls** to show it or **Hide controls** to give the score more room.
 
 1. Open a piece. Start with **Right** to learn the melody. Choose **Listen** to hear the selected hand at the tempo shown, or **Hear note** to hear only the next step. Stop playback to return to your place.
-2. Choose **Allow microphone** and keep quiet during room measurement. For touch input without microphone access, open **Coach** and enable **Practice keyboard**. Tap each note of a chord in any order. When using the mic, the keyboard shows the targets and its touch input is disabled.
+2. Choose **Allow microphone** and keep quiet during room measurement. On-screen keys are available in guided lessons and theory exercises. Use **Coach → Practice keyboard** to toggle them in a lesson. Tap each note of a chord in any order. When using the mic, the keyboard shows the targets and its touch input is disabled.
 3. **Coach** can show the next notes or reveal them after a mistake. **Explain mistakes** suggests a direction when there is exactly one wrong note and one missing note. **Repeat tricky bars** starts a loop after two mistakes on the same step. Tap a bar to start a loop manually. Play three clean passes or choose **Stop loop** to move on.
 4. If the piano uses a different concert pitch, set **Piano tuning** in **Coach**. It changes the microphone reference and the playback pitch together.
 
@@ -41,10 +41,10 @@ Choose a mode in the blue strip below the music.
 | Echo | Listen to a bar, then play it back. The microphone pauses during each demonstration. |
 | Memory | Play with the notation hidden. Listen reveals the score during playback. |
 | Smart | Start a three-pass loop on a difficult bar from a previous session for the selected hand. |
-| Follow along | Choose a tempo and Start run. Play after the four-beat count-in. The marker moves continuously. Enable falling notes in Coach for a preview. |
+| Follow along | Choose a tempo and Start run. Play after the four-beat count-in. The marker moves continuously. In a lesson, enable falling notes in Coach for a preview. |
 | Performance | Play a timed run without note hints. Review the results, then select a bar to practise it. |
 
-**Home** suggests what to play next and resumes an unfinished piece from its current bar or a course at the lesson level. **Practice** offers a warm-up and targets from past mistakes. **Progress** shows seven days of activity and filterable practice history, pitch misses, timing, scores and recurring trouble spots. The browser keeps up to 300 local summaries. Leaving a lesson saves attempted steps. Ending a timed run early discards it. No raw audio or MIDI data goes into the history.
+**Home** suggests what to play next and resumes an unfinished piece from its current bar or a course at the lesson level. **Daily workout** offers a warm-up and targets from past mistakes. **Progress** shows seven days of activity and filterable practice history, pitch misses, timing, scores and recurring trouble spots. The browser keeps up to 300 local summaries. Leaving a lesson saves attempted steps. Ending a timed run early discards it. No raw audio or MIDI data goes into the history.
 
 ## Inputs and scoring
 

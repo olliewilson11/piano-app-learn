@@ -49,7 +49,6 @@ const FILES = [
   'js/ui/hints.js',
   'js/ui/dashboard.js',
   'js/ui/courses.js',
-  'js/ui/studio.js',
   'js/ui/theory.js',
   'js/ui/syllabus.js',
   'js/ui/syllabus-data.js',

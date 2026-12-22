@@ -73,7 +73,7 @@ test('level guide opens sight-reading in Performance and scores a timed run', as
     assert.equal(record.hand, 'left');
     assert.equal(record.accuracy, 0);
     await page.reload();
-    await click(page, 'Continue practice');
+    await click(page, 'Continue');
     await page.waitForFunction(() => window.__test);
     assert.match(await page.locator('.bar-title').innerText(), /Sight-reading · Beginner · Skips/);
     assert.deepEqual(errors, []);

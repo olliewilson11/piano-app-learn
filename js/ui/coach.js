@@ -19,12 +19,13 @@ export function correction({ wrong, missing }) {
   return 'Leave out ' + noteNames(wrong) + '.';
 }
 
-export function makeCoach(refresh, measure, showKeys = false) {
+export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   const options = {
     names: true,
     feedback: true,
     repeat: false,
-    keys: false,
+    // Keep the score readable when a lesson opens on a phone held sideways.
+    keys: lessonKeys && !matchMedia('(orientation: landscape) and (max-height: 520px)').matches,
     tuning: 440,
     scale: 1,
     sensitivity: 1,
@@ -33,10 +34,15 @@ export function makeCoach(refresh, measure, showKeys = false) {
   try {
     Object.assign(options, JSON.parse(localStorage.getItem('coach')));
   } catch {}
-  if (showKeys) options.keys = true;
-  function save() {
+  if (firstWeek) options.keys = true;
+  function save(setting) {
+    // Only a deliberate change should save a layout-dependent keyboard default.
+    let saved = {};
     try {
-      localStorage.setItem('coach', JSON.stringify(options));
+      saved = JSON.parse(localStorage.getItem('coach')) || {};
+    } catch {}
+    try {
+      localStorage.setItem('coach', JSON.stringify({ ...saved, [setting]: options[setting] }));
     } catch {}
     refresh();
   }
@@ -79,10 +85,11 @@ export function makeCoach(refresh, measure, showKeys = false) {
       'Tap the keys without a microphone. For chords, tap each highlighted note in any order.',
     ],
   ]) {
+    if (!lessonKeys && (id === 'keys' || id === 'falling')) continue;
     const toggle = el('input', { type: 'checkbox', checked: options[id] });
     toggle.onchange = () => {
       options[id] = toggle.checked;
-      save();
+      save(id);
     };
     panel.append(el('label', {}, [el('span', {}, [label, el('small', { textContent: help })]), toggle]));
   }
@@ -95,7 +102,7 @@ export function makeCoach(refresh, measure, showKeys = false) {
   );
   tuning.onchange = () => {
     options.tuning = Number(tuning.value);
-    save();
+    save('tuning');
   };
   panel.append(
     el('label', {}, [
@@ -118,7 +125,7 @@ export function makeCoach(refresh, measure, showKeys = false) {
         if (hz && panel.open) {
           options.tuning = hz;
           tuning.value = String(hz);
-          save();
+          save('tuning');
         }
         detect.textContent = hz ? 'A4 set to ' + hz + ' Hz · Measure again' : 'No stable A4 · Try again';
       } catch {
@@ -138,7 +145,7 @@ export function makeCoach(refresh, measure, showKeys = false) {
   );
   scale.onchange = () => {
     options.scale = Number(scale.value);
-    save();
+    save('scale');
   };
   panel.append(el('label', {}, ['Score size', scale]));
   const sensitivity = el(
@@ -152,7 +159,7 @@ export function makeCoach(refresh, measure, showKeys = false) {
   );
   sensitivity.onchange = () => {
     options.sensitivity = Number(sensitivity.value);
-    save();
+    save('sensitivity');
   };
   panel.append(el('label', {}, ['Strike sensitivity', sensitivity]));
   panel.append(el('button', { className: 'primary', textContent: 'Done', onclick: () => panel.close() }));

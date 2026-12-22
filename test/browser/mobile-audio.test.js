@@ -185,22 +185,23 @@ test('touch keyboard can hold a chord, release one key, and recover from a block
   await withPage(
     async (page, url, errors) => {
       await openOnPhone(page, url);
-      await tap(page, 'Keyboard');
+      await tap(page, 'Theory');
       await hear(page, 'C4');
       await page.waitForFunction(() => clips[0].audio.paused);
-      await tap(page, 'Hold notes');
-      await page.evaluate(() => {
+      // Exercise independent voices without relying on a standalone keyboard screen.
+      await page.evaluate(async () => {
+        const { playKey, stopPlayback } = await import('/js/audio/playback.js');
         window.blockNext = true;
+        const key = document.createElement('button');
+        window.release = [60, 64, 67].map((n) => playKey(n, 95, { key }));
+        // A blocked pointer-down is retried on the completed tap.
+        setTimeout(() => key.click(), 20);
+        window.stopVoices = stopPlayback;
       });
-      await hear(page, 'C4');
-      await hear(page, 'E4');
-      await hear(page, 'G4');
-      await page.getByRole('heading', { name: 'C major' }).waitFor();
-      assert.equal(await page.evaluate(() => clips.filter((c) => !c.audio.paused).length), 3);
-      await tap(page, 'E4');
-      await page.waitForFunction(() => clips[2].audio.paused);
-      assert.equal(await page.evaluate(() => clips.filter((c) => !c.audio.paused).length), 2);
-      await tap(page, 'Release all');
+      await page.waitForFunction(() => clips.filter((c) => !c.audio.paused).length === 3);
+      await page.evaluate(() => release[1]());
+      await page.waitForFunction(() => clips.filter((c) => !c.audio.paused).length === 2);
+      await page.evaluate(() => stopVoices());
       assert.equal(await page.evaluate(() => clips.every((c) => c.audio.paused)), true);
       assert.deepEqual(errors, []);
     },
@@ -212,10 +213,9 @@ test('practice keyboard, Hear note, Echo and timed metronome play through the ph
   await withPage(
     async (page, url, errors) => {
       await openOnPhone(page, url);
-      await tap(page, 'Start practice');
-      await tap(page, 'Coach');
-      await page.getByText('Practice keyboard').click();
-      await tap(page, 'Done');
+      await tap(page, 'Courses');
+      await page.locator('.course').first().locator('.chapter button').nth(3).tap();
+      await tap(page, 'Start');
       await hear(page, 'C3');
       await hear(page, 'E4');
       await hear(page, 'Hear note');

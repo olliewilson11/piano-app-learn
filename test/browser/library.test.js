@@ -133,7 +133,7 @@ test('when the library cannot be loaded the screen says so, and the player\'s ow
     await page.getByText('The library could not be loaded.').waitFor();
     assert.equal(await page.locator('.shelf-piece').count(), 1);
 
-    await page.getByRole('button', { name: 'Start practice' }).click();
+    await page.getByRole('button', { name: 'Play song' }).click();
     await waitForPlayer(page);
     assert.equal(await text(page, '.bar-title'), 'Ode to Joy');
   });

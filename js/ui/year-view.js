@@ -41,10 +41,11 @@ export function yearEntry(navigate, variant = 'course') {
   return el('section', { className: 'year-banner year-' + variant }, [
     el('img', { className: 'stage-art', src: 'art/stage.webp', alt: '' }),
     text('div', 'Piano year  ·  ' + (home ? 'Week ' + week.number + ' of 52' : '52 weeks'), 'eyebrow'),
-    text('h2', done ? 'Piano year complete' : home ? week.title : started
+    text('h2', done ? 'Piano year complete' : home ? (started ? week.title : 'Learn piano step by step') : started
       ? 'Week ' + week.number + ' · ' + week.title : 'From first notes to recital'),
     text('p', (home || started) && !done
-      ? 'Session ' + (session.day + 1) + ' of 5 · ' + session.name + ' · ' + week.minutes + ' min'
+      ? (home && !started ? week.title : 'Session ' + (session.day + 1) + ' of 5 · ' + session.name) +
+        ' · ' + week.minutes + ' min'
       : 'Five sessions a week, from middle C to three intermediate performances.'),
     row(
       button(

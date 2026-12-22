@@ -52,14 +52,14 @@ test('a local MIDI file becomes a playable score and pop is filterable', async (
     assert.deepEqual(errors, []);
   });
 });
-test('Free play opens the song library with keyboard access alongside theory and daily practice', async () => {
+test('Free play opens scores, Practice opens song lessons and Daily workout keeps the goals', async () => {
   await withPage(async (page, url, errors) => {
     page.setDefaultTimeout(7000);
     await page.goto(url + '/?test');
+    await page.setViewportSize({ width: 390, height: 755 });
     assert.deepEqual(await page.locator('.front-menu strong').allTextContents(), [
-      'Free play',
       'Practice',
-      'Keyboard',
+      'Free play',
       'Favourites',
     ]);
     await click(page, 'Free play');
@@ -68,12 +68,24 @@ test('Free play opens the song library with keyboard access alongside theory and
     assert.equal(await library.getAttribute('aria-pressed'), 'true');
     await page.getByRole('searchbox').fill('Neon Tide');
     await page.getByRole('button', { name: 'Preview Neon Tide' }).waitFor();
-    await click(page, 'Keyboard');
-    await click(page, 'Hold notes');
-    for (const name of ['C4', 'E4', 'G4']) await click(page, name);
-    await page.getByRole('heading', { name: 'C major' }).waitFor();
-    await click(page, 'Release all');
+    assert.equal(await page.getByRole('button', { name: 'Keyboard', exact: true }).count(), 0);
+    await click(page, 'Neon Tide');
+    await page.waitForFunction(() => window.__test);
+    assert.equal(await page.locator('.keyboard').count(), 0);
+    await click(page, 'Pieces');
     await click(page, 'Home');
+    await click(page, 'Practice');
+    await page.getByRole('heading', { name: 'Practice · Song lessons' }).waitFor();
+    await click(page, 'Browse songs');
+    await page.getByRole('searchbox').fill('Neon Tide');
+    await click(page, 'Neon Tide');
+    await click(page, 'Start lesson');
+    await click(page, 'Start');
+    await page.locator('.keyboard .white').first().waitFor();
+    await click(page, 'Pieces');
+    assert.equal(await page.getByRole('searchbox').inputValue(), 'Neon Tide');
+    await click(page, 'Back to Practice');
+    await page.getByRole('heading', { name: 'Practice · Song lessons' }).waitFor();
     await click(page, 'Theory');
     await page.getByLabel('Theory topic').selectOption('Chords');
     for (const chord of [
@@ -90,8 +102,8 @@ test('Free play opens the song library with keyboard access alongside theory and
     await click(page, 'Progress');
     await page.getByText('Theory results').waitFor();
     await click(page, 'Home');
-    await click(page, 'Practice');
-    await page.getByText('Today’s practice').waitFor();
+    await click(page, 'Daily workout');
+    await page.getByText('Today’s goal').waitFor();
     assert.deepEqual(errors, []);
   });
 });

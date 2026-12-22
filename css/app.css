@@ -2857,11 +2857,24 @@ button.sound-check {
 .year-summary p { display: none; }
 .year-summary .year-row { margin-top: 18px; }
 .year-summary .stage-art { right: 0; width: 35%; }
-.overview[data-page=Courses] .daily { justify-content: space-between; background: #eeedff; }
-.overview[data-page=Courses] .daily strong { font-weight: 500; font-size: 16px; flex: 1 1 220px; }
-.overview[data-page=Courses] > p { color: var(--ink-soft); font-size: 15px; }
-.overview[data-page=Courses] .bar-button { min-height: 44px; }
-.overview[data-page=Practice] { max-width: 920px; margin: auto; }
+.overview:is([data-page=Courses],[data-page=Practice]) .daily { justify-content: space-between; background: #eeedff; }
+.overview:is([data-page=Courses],[data-page=Practice]) .daily strong { font-weight: 500; font-size: 16px; flex: 1 1 220px; }
+.overview:is([data-page=Courses],[data-page=Practice]) > p { color: var(--ink-soft); font-size: 15px; }
+.overview:is([data-page=Courses],[data-page=Practice]) .bar-button { min-height: 44px; }
+.overview:is([data-page=Courses],[data-page=Practice]) .daily .bar-button {
+  background:var(--teal);
+  color:white;
+  padding:10px 18px;
+  font-size:15px;
+  font-weight:600;
+  white-space:nowrap;
+}
+.lesson-picker, .play-heading { display:flex; align-items:center; gap:12px; justify-content:space-between; }
+.lesson-picker { justify-content:flex-start; color:var(--ink-soft); font-size:15px; }
+.play-heading { margin:18px 0 10px; }
+.play-heading h2 { font-size:23px; letter-spacing:-.04em; margin:0; }
+.play-heading button { text-decoration:none; font-size:14px; }
+.overview:is([data-page=Practice],[data-page="Daily workout"]) { max-width: 920px; margin: auto; }
 .piano-year { margin-top: 0; }
 .year-week { position: relative; overflow: hidden; }
 .year-week .year-tab[aria-pressed=true] { background: #adf2e4; color: #191b43; }
@@ -2887,7 +2900,7 @@ button.sound-check {
 /* Home shortcuts */
 .front-menu, .home-detail {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 .front-menu button {
@@ -2903,11 +2916,9 @@ button.sound-check {
   background: #ebe7ff;
   border: 1px solid #24204708;
 }
-.front-menu button:nth-child(2) { background: #ffede2; }
-.front-menu button:nth-child(3) { background: #def4f3; }
-.front-menu button:nth-child(4) { background: #fce6ed; }
+.front-menu button:first-child { background: #ffede2; }
+.front-menu button:last-child { background: #fce6ed; }
 .front-menu img { width: 80px; height: 80px; object-fit: contain; align-self: flex-end; margin: -10px -6px 0; }
-.front-menu button:nth-child(3) img { width: 102px; }
 .front-menu strong { font-size: 21px; letter-spacing: -.04em; }
 .front-menu small { color: #4f5067; font-size: 14px; margin-top: 2px; }
 .front-menu button:after {
@@ -2942,7 +2953,15 @@ button.sound-check {
   .front-menu button { min-height: 122px; border-radius: 17px; padding: 14px 16px; }
   .front-menu button:after { top: 18px; left: 17px; width: 11px; height: 11px; }
   .front-menu img { width: 55px; height: 55px; margin: -6px -4px 0; }
-  .front-menu button:nth-child(3) img { width: 72px; }
+  .front-menu button:first-child { grid-column:1/-1; min-height:92px; justify-content:center; }
+  .front-menu button:first-child img { position:absolute; right:40px; width:70px; height:70px; margin:0; }
+  .front-menu button:first-child:after { right:16px; left:auto; }
+  .play-heading h2 { font-size:clamp(16px,5vw,20px); }
+  .play-heading button { font-size:13px; }
+  .play-heading { margin:10px 0 6px; gap:5px; }
+  .lesson-picker { font-size:13px; }
+  .overview:is([data-page=Courses],[data-page=Practice]) .daily .bar-button { flex:1 0 100%; }
+  .overview[data-page=Practice] > h2 { font-size:22px; }
   .front-menu strong { font-size: 18px; }
   .front-menu small { font-size: 12px; }
   .home-detail h2, .overview[data-page=Home] > h2 { margin: 22px 0 12px; font-size: 20px; }
@@ -2955,7 +2974,7 @@ button.sound-check {
   .year-banner progress { width: 100%; }
   .year-banner .year-row { gap: 10px; }
   .year-banner .year-row strong { font-size: 12px; }
-  .overview[data-page=Courses] .daily { gap: 12px; }
+  .overview:is([data-page=Courses],[data-page=Practice]) .daily { gap: 12px; }
 }
 @media (max-width: 580px) {
   .year-banner { padding: 21px 19px; }

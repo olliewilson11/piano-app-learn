@@ -39,7 +39,7 @@ test('a theory round leads to the matching bars, previews and resumes the same s
       await click(page, 'Back to theory');
       assert.equal(await page.getByLabel('Theory topic').inputValue(), 'Intervals');
       await page.reload();
-      await click(page, 'Continue practice');
+      await click(page, 'Resume lesson');
       await page.getByText(/Skip to My Lou · Bars 1–3 · Right hand/).waitFor();
       assert.deepEqual(errors, []);
     },

@@ -8,7 +8,7 @@ const wrong = { verdict: 'wrong', missing: [64], wrong: [65], unchecked: [] };
 test('coach corrects a miss, restarts after two, and releases after three clean passes', async () => {
   await withPage(async (page, url, errors) => {
     await page.goto(url + '/?test');
-    await click(page, 'Start practice');
+    await click(page, 'Play song');
     await page.waitForFunction(() => window.__test);
     await page.getByRole('radio', { name: 'Right' }).click();
     await click(page, 'Coach');
@@ -36,10 +36,15 @@ test('coach corrects a miss, restarts after two, and releases after three clean 
 test('touch chords wait for every key, settings persist and Hear note uses sampled audio', async () => {
   await withPage(async (page, url, errors) => {
     await page.goto(url + '/?test');
-    await click(page, 'Start practice');
+    page.setDefaultTimeout(8000);
+    await click(page, 'Practice');
+    await page.locator('.course').first().locator('.chapter button').nth(3).click();
+    await click(page, 'Start');
     await page.waitForFunction(() => window.__test);
+    await click(page, 'Controls');
     await click(page, 'Coach');
     await page.getByText('Practice keyboard').click();
+    await page.getByText('Falling notes').click();
     await click(page, 'Done');
     await click(page, 'C3');
     assert.equal(await page.locator('.keyboard .pressed').textContent(), 'C3');
@@ -58,9 +63,14 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
     await page.waitForFunction(() => window.buffers === 1, null, { timeout: 3000 });
     await click(page, 'Pieces');
     await page.reload();
-    await click(page, 'Continue practice');
+    await click(page, 'Resume lesson');
+    await click(page, 'Start');
     await page.locator('.keyboard .target').first().waitFor();
     assert.equal(await page.locator('.keyboard .target').count(), 2);
+    await page.getByLabel('Practice mode').selectOption('Follow along');
+    await click(page, 'Start run');
+    await page.locator('.fall').first().waitFor({ state: 'attached' });
+    await click(page, 'End run');
     assert.deepEqual(errors, []);
   });
 });

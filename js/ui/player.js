@@ -98,10 +98,12 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (stream !== mic) await stream.close();
     return hz;
   }
+  // A generated sight-reading exercise is a theory lesson without a lesson id.
+  const lessonKeys = !!(piece.lesson || piece.sightReading);
   const coach = makeCoach(
     () => {
       pressed.clear();
-      if (message.textContent === intro && coach.options.keys) say('');
+      if (message.textContent === intro && lessonKeys && coach.options.keys) say('');
       if (!coach.options.feedback) feedback.textContent = '';
       if (listener) {
         listener.tuneCents = tuningOffset();
@@ -114,7 +116,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       view.fit();
     },
     measurePitch,
-    piece.lesson?.yearWeek === 1,
+    { lessonKeys, firstWeek: piece.lesson?.yearWeek === 1 },
   );
   coach.panel.addEventListener('close', () => cancelMeasurement?.());
   const tuningOffset = () => 1200 * Math.log2(coach.options.tuning / 440);
@@ -308,7 +310,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     ]),
     scoreBox,
     guide,
-    keys,
+    ...(lessonKeys ? [keys] : []),
     coach.panel,
     summary,
     el('footer', { className: 'status' }, [
@@ -340,7 +342,9 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   let loopJustCleared = false,
     wakeLock = null;
 
-  const intro = 'Play your piano with the mic or enable the keyboard in Coach.';
+  const intro = lessonKeys
+    ? 'Play your piano with the mic or enable the keyboard in Coach.'
+    : 'Play on your piano. Connect the microphone or MIDI for feedback.';
   const say = (text) => {
     message.textContent = text;
   };
@@ -365,7 +369,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     lastReport = null;
   const timed = () => ['Follow along', 'Performance'].includes(mode.value);
   let attempts, correct, uncertain, trouble, passed, completed, analytics, covered;
-  const inputSource = () => (midi ? 'MIDI' : mic ? 'Microphone' : 'Keyboard');
+  const inputSource = () => (midi ? 'MIDI' : mic ? 'Microphone' : lessonKeys ? 'Keyboard' : null);
   function resetStats() {
     attempts = correct = uncertain = 0;
     trouble = {};
@@ -645,7 +649,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     const last = events.at(-1);
     const duration = last.time + Math.max(800, ...last.targets.map((n) => 4 * beat * n.duration));
     const start = performance.now() + 4 * beat;
-    run = { start, events, extras: 0 };
+    run = { start, events, extras: 0, source: inputSource() };
     lessonButton.disabled = true;
     if (mic) {
       listener.expect(null);
@@ -658,8 +662,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     host.dataset.timed = 'true';
     for (const control of [mode, tempo, settings, ...handButtons]) control.disabled = true;
     go.textContent = 'End run';
-    const falling = mode.value === 'Follow along' && coach.options.falling;
-    keys.hidden = !!(mic || midi) && !coach.options.keys && !falling;
+    const falling = lessonKeys && mode.value === 'Follow along' && coach.options.falling;
+    keys.hidden = !lessonKeys || (!!(mic || midi) && !coach.options.keys && !falling);
     keys.classList.toggle('with-roll', falling);
     let next = 0,
       pulse = -5;
@@ -724,14 +728,16 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
         ? 'Follow the visual beat. Low and masked pitches are excluded.'
         : midi
           ? 'Play your MIDI keyboard.'
-          : 'Tap the on-screen keys in time.',
+          : lessonKeys
+            ? 'Tap the on-screen keys in time.'
+            : 'Play along on your piano. This run is unscored.',
     );
     frame();
   }
 
   function endRun(completed) {
     if (!run) return;
-    const { events, frame, extras } = run;
+    const { events, frame, extras, source } = run;
     stopPlayback();
     cancelAnimationFrame(frame);
     keys.classList.remove('with-roll');
@@ -747,6 +753,10 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     refresh();
     if (!completed) {
       say('Run stopped. No score saved.');
+      return;
+    }
+    if (!source) {
+      say('Run complete. Connect a microphone or MIDI before starting to get a score.');
       return;
     }
     const bpm = Number(tempo.value);
@@ -767,7 +777,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       ...score,
       lessonPassed: passed,
       ...timingStats(events, bpm),
-      source: inputSource(),
+      source,
       lesson: lesson?.id,
       finished: true,
     });
@@ -870,7 +880,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (show && coach.options.chords && chordName(notes)) cue.textContent += ' · ' + chordName(notes);
     if (show && coach.options.fingers && fingers(piece, notes, session.hand))
       cue.textContent += ' · ' + fingers(piece, notes, session.hand);
-    keys.hidden = !coach.options.keys;
+    keys.hidden = !lessonKeys || !coach.options.keys;
     if (!keys.hidden) drawKeys(keys, notes, show, pressed, playing || mic || midi ? null : tapKey, firstWeek);
   }
 
@@ -929,7 +939,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
             ? 'Pitch unclear. Try again or use the practice keyboard.'
             : 'Pitch unclear. Release the pedal and play ' +
                 noteNames(session.current.notes) +
-                ' again, or use the practice keyboard.',
+                (lessonKeys ? ' again, or use the practice keyboard.' : ' again.'),
         );
       return;
     }
@@ -1242,7 +1252,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     view.magnify = coach.options.scale;
     view.colourHands(coach.options.colours);
     host.classList.toggle('night', !!coach.options.dark);
-    say(coach.options.keys ? '' : intro);
+    say(lessonKeys && coach.options.keys ? '' : intro);
     micButton.disabled = false;
     refresh();
     view.fit();

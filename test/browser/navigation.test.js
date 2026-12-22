@@ -53,7 +53,7 @@ test('correct pitches get temporary accents, mistakes and reduced motion stay st
     await click(page, 'Next question');
     assert.equal(await strike(64), 0);
     await click(page, 'Home');
-    await click(page, 'Start practice');
+    await click(page, 'Play song');
     await page.waitForFunction(() => window.__test);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const count = await page.evaluate(() => {

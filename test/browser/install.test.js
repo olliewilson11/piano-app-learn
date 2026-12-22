@@ -51,7 +51,7 @@ test('after one visit with a connection, the app opens and plays a piece with no
 
     await page.getByRole('button', { name: 'Library', exact:true }).waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: 'Library', exact:true }).click();
-    await page.getByRole('button', { name: 'Start practice' }).click();
+    await page.getByRole('button', { name: 'Play song' }).click();
     await page.waitForFunction(() => document.querySelector('.score svg')
       && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
     await page.getByRole('button', { name: 'Allow microphone' }).click();
@@ -81,7 +81,7 @@ test('served from a folder of a site, as GitHub Pages does, the app still loads 
     await page.reload();
 
     await page.getByRole('button', { name: 'Library', exact:true }).click();
-    await page.getByRole('button', { name: 'Start practice' }).click();
+    await page.getByRole('button', { name: 'Play song' }).click();
     await page.waitForFunction(() => document.querySelector('.score svg')
       && getComputedStyle(document.querySelector('.score-marker')).display !== 'none', null, { timeout: 10000 });
     await page.getByRole('button', { name: 'Allow microphone' }).click();

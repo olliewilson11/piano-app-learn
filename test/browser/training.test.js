@@ -7,7 +7,7 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 async function start(page, url) {
   page.setDefaultTimeout(6000);
   await page.goto(url + '/?test');
-  await click(page, 'Start practice');
+  await click(page, 'Play song');
   await page.waitForFunction(() => window.__test);
 }
 
@@ -31,7 +31,7 @@ test('a MIDI lesson records mistakes and lets the player return to the problem b
     await click(page, 'Progress');
     await page.getByText(/67% notes/).waitFor();
     await click(page, 'Home');
-    await click(page, 'Practice');
+    await click(page, 'Daily workout');
     await click(page, 'Practise bar');
     await page.getByText('Loop: 0 of 3').waitFor();
     assert.deepEqual(errors, []);
@@ -41,10 +41,16 @@ test('a MIDI lesson records mistakes and lets the player return to the problem b
 test('timed performance finishes through silence and allows bar review', async () => {
   await withPage(async (page, url, errors) => {
     await start(page, url);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'requestMIDIAccess', {
+        value: async () => ({ inputs: new Map([['usb', { name: 'Silent piano' }]]) }),
+      });
+    });
+    await click(page, 'Connect MIDI');
     await page.getByLabel('Playback tempo').selectOption('144');
     await page.getByLabel('Practice mode').selectOption('Performance');
     await click(page, 'Start run');
-    await page.locator('.keyboard .white').first().waitFor();
+    assert.equal(await page.locator('.keyboard').count(), 0);
     await page.locator('.summary[open]').waitFor({ timeout: 26000 });
     assert.match(await page.locator('.summary').textContent(), /0%Notes/);
     await click(page, 'Bar 1');
@@ -88,11 +94,14 @@ test('advanced filters keep the arrangement and reset together', async () => {
   });
 });
 
-test('score aids, falling notes and progress resume at the saved bar', async () => {
+test('free play preserves score aids and ignores keyboard settings from lessons', async () => {
   await withPage(async (page, url, errors) => {
+    await page.addInitScript(() => localStorage.setItem('coach', JSON.stringify({keys:true, falling:true})));
     await start(page, url);
     await click(page, 'Coach');
-    for (const label of ['Finger numbers', 'Names on the score', 'Falling notes', 'Colour by hand'])
+    assert.equal(await page.getByText('Falling notes').count(), 0);
+    assert.equal(await page.getByText('Practice keyboard').count(), 0);
+    for (const label of ['Finger numbers', 'Names on the score', 'Colour by hand'])
       await page.getByRole('checkbox', { name: new RegExp(label) }).check();
     await page.getByLabel('Score size', { exact: true }).selectOption('1.25');
     await click(page, 'Done');
@@ -104,12 +113,13 @@ test('score aids, falling notes and progress resume at the saved bar', async () 
     });
     await click(page, 'Pieces');
     await click(page, 'Home');
-    await click(page, 'Continue practice');
+    await click(page, 'Continue');
     await page.waitForFunction(() => window.__test);
     assert.match(await page.locator('.cue').textContent(), /^Bar 2/);
     await page.getByLabel('Practice mode').selectOption('Follow along');
     await click(page, 'Start run');
-    await page.locator('.fall').first().waitFor({ state: 'attached' });
+    await page.getByText(/This run is unscored/).waitFor();
+    assert.equal(await page.locator('.keyboard, .fall').count(), 0);
     await click(page, 'End run');
     assert.deepEqual(errors, []);
   });
@@ -173,4 +183,21 @@ test('a precise MIDI performance grades every attack and a repeat compares with 
     await page.getByText(/0 percentage points/).waitFor();
     assert.deepEqual(errors, []);
   });
+});
+
+test('a complete Free play run without a connected piano never records a zero score', async () => {
+  await withPage(async (page, url, errors) => {
+    await start(page, url);
+    await page.getByLabel('Practice mode').selectOption('Performance');
+    await page.evaluate(() => {
+      let clock = performance.now();
+      performance.now = () => clock;
+      document.querySelector('.guide .primary').click();
+      clock += 120000;
+    });
+    await page.getByText(/Run complete. Connect a microphone/).waitFor();
+    assert.equal(await page.locator('.keyboard, .summary[open]').count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('practice-v1')), null);
+    assert.deepEqual(errors, []);
+  }, { mobile: true });
 });
