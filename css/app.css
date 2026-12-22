@@ -2612,6 +2612,7 @@ button.sound-check {
     border-radius: 0 0 4px 4px;
   }
   .library { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .library-message { bottom: calc(61px + env(safe-area-inset-bottom)); z-index: 14; }
   html:has(.mast) { scroll-padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 500px) and (max-width: 820px) {
@@ -2619,6 +2620,7 @@ button.sound-check {
   .mast nav button { height: 42px; flex-direction: row; }
   .mast nav button[aria-pressed=true]:after { top: auto; bottom: 0; }
   .library { padding-bottom: 20px; }
+  .library-message { bottom: 0; }
 }
 
 /* The next session */

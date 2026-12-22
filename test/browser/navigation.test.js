@@ -150,3 +150,32 @@ test('old generated song lessons and written lessons retain separate checks in o
     assert.deepEqual(errors, []);
   });
 });
+
+test('on slow loads, starting a Home lesson shows progress above the phone bar', async () => {
+  await withPage(async (page, url, errors) => {
+    page.setDefaultTimeout(9000);
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    await page.route('**/pieces/starter.musicxml', async (route) => {
+      await pending;
+      await route.continue();
+    });
+    await page.goto(url + '/?test');
+    await button(page, 'Play song').waitFor();
+    await click(page, 'Start lesson');
+    try {
+      const status = page.getByText('Opening Ode to Joy', { exact: true });
+      await status.waitFor();
+      const rect = await status.boundingBox();
+      const bar = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+      assert.ok(rect.y + rect.height <= bar.y + 1);
+      assert.equal(await button(page, 'Start').count(), 0);
+    } finally {
+      release();
+    }
+    const dialog = page.getByRole('dialog', { name: 'Lesson instructions' });
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.locator('.keyboard .white').first().waitFor();
+    assert.deepEqual(errors, []);
+  }, { mobile: true });
+});

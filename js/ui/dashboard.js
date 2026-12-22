@@ -140,14 +140,14 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
   const work = latest.filter((e) => weakBars(e.errors).length);
   const warmup = pieces.find((p) => p.title === 'C major scale');
   const starter = pieces.find((p) => p.id === 'starter');
-  const next =
-    pieces.find(
-      (p) =>
-        p.level === (recent?.accuracy >= 90 ? 'Easy' : 'Beginner') &&
-        !p.id &&
-        !p.versions &&
-        !latest.some((e) => index.get(e.id).p === p),
-    ) || starter;
+  const next = pieces.find(
+    (p) =>
+      p.level === (recent?.accuracy >= 90 ? 'Easy' : 'Beginner') &&
+      !p.id &&
+      !p.versions &&
+      p !== warmup &&
+      !latest.some((e) => index.get(e.id).p === p),
+  );
   const plan = [];
   const today = entries.filter((e) => new Date(e.date).toDateString() === new Date().toDateString());
   const goal =
@@ -195,7 +195,7 @@ export function dashboard(page, pieces, open, navigate, topic, study, origin) {
       ),
     );
   }
-  plan.push(row(next.title, 'Try something new · ' + next.level, 'Start', () => open(next), next.cover));
+  if (next) plan.push(row(next.title, 'Try something new · ' + next.level, 'Play song', () => open(next), next.cover));
   const guide = el('details', { className: 'mode-guide' }, [
     el('summary', { textContent: 'How the player modes work' }),
     el(
