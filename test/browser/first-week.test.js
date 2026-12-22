@@ -125,3 +125,50 @@ test('every guided turn works at the written pulse, including entry, creation an
     { mobile: true },
   );
 });
+
+test('a screen key followed by a piano note keeps microphone access and ignores speaker feedback', async () => {
+  await withPage(
+    async (page, url, errors) => {
+      page.setDefaultTimeout(8500);
+      await page.goto(url + '/?test#piano-year');
+      await page.getByText(/Frère Jacques · 40 BPM/).waitFor();
+      const studio = page.locator('.first-studio');
+      const click = (name) => studio.getByRole('button', { name, exact: true }).click();
+      await page.getByText('Start lesson', { exact: true }).click();
+      await click('Try it');
+      await click('C4');
+      await click('Next turn');
+      await click('C4');
+      await click('C4');
+      await click('Next turn');
+      await page.evaluate(() => {
+        const audio = new AudioContext();
+        const dest = audio.createMediaStreamDestination();
+        navigator.mediaDevices.getUserMedia = async () => dest.stream;
+        window.pianoSound = () => {
+          const oscillator = audio.createOscillator();
+          const gain = audio.createGain();
+          const time = audio.currentTime;
+          oscillator.frequency.value = 293.665;
+          gain.gain.setValueAtTime(0.5, time);
+          gain.gain.exponentialRampToValueAtTime(0.003, time + 0.45);
+          oscillator.connect(gain).connect(dest);
+          oscillator.start(time);
+          oscillator.stop(time + 0.46);
+        };
+      });
+      await studio.getByLabel('Piano input').selectOption('mic');
+      await studio.getByText(/Listening for one piano/).waitFor();
+      await click('C4');
+      assert.equal(await studio.getByLabel('Piano input').inputValue(), 'mic');
+      await page.evaluate(() => pianoSound());
+      await page.waitForTimeout(980);
+      assert.equal(await studio.getByText('Next turn', { exact: true }).count(), 0);
+      await page.evaluate(() => pianoSound());
+      await studio.getByText('Next turn', { exact: true }).waitFor();
+      await click('Save & exit');
+      assert.deepEqual(errors, []);
+    },
+    { mobile: true },
+  );
+});

@@ -15,12 +15,26 @@ export function pianoInput(strike, message) {
     device,
     listener,
     expected,
+    speakerTimer,
     ready = false;
   function expect(note) {
     expected = note;
-    listener?.expect(ready && note ? { notes: [note] } : null);
+    listener?.expect(ready && !speakerTimer && note ? { notes: [note] } : null);
+  }
+  // A learner using the mic can choose a creative note on screen, then
+  // return to the piano on the next beat without requesting access again.
+  function ignoreSpeaker() {
+    if (!mic) return;
+    listener.expect(null);
+    clearTimeout(speakerTimer);
+    speakerTimer = setTimeout(() => {
+      speakerTimer = null;
+      expect(expected);
+    }, 650);
   }
   function close() {
+    clearTimeout(speakerTimer);
+    speakerTimer = null;
     request++;
     ready = false;
     if (device) device.onmidimessage = device.onstatechange = null;
@@ -77,5 +91,5 @@ export function pianoInput(strike, message) {
       if (token === request) fallback('Could not connect.');
     }
   };
-  return { select, expect, close };
+  return { select, expect, ignoreSpeaker, close };
 }

@@ -328,7 +328,12 @@ export function firstWeek(day, progress, reload, stop) {
         stage.append(
           label(
             'p',
-            state.round + ' turns · ' + clock(state.ms) + ' active · ' + state.misses + ' corrections',
+            state.round +
+              ' turns · ' +
+              clock(state.ms) +
+              ' active · ' +
+              state.misses +
+              (state.misses === 1 ? ' correction' : ' corrections'),
           ),
           button(
             remaining < 0 ? 'Go to song checks' : 'Next skill',
@@ -360,7 +365,7 @@ export function firstWeek(day, progress, reload, stop) {
     const tools = box('year-row');
     function touch(n) {
       // Do not count a sound from the screen twice via the microphone.
-      if (input.select.value === 'mic') input.close();
+      input.ignoreSpeaker();
       tapPiano(n);
     }
     const keys = piano((n) => {
