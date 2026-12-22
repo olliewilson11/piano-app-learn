@@ -13,11 +13,15 @@ import {
   resumeSession,
   rememberSession,
 } from '../../js/practice/piano-year.js';
-import { readingPiece } from '../../js/score/theory.js';
+import { readingPiece, readingScore } from '../../js/score/theory.js';
 import { syllabus } from '../../js/ui/syllabus-data.js';
 
 test('a year of distinct studies, teaching prompts, reachable scores and cumulative review', () => {
   assert.equal(weeks.length, 52);
+  const readingScores = weeks.map((week) =>
+    readingScore(readingPiece(week.tasks.find((t) => t.id.endsWith('-read')).pieceId)),
+  );
+  assert.equal(new Set(readingScores).size, 52);
   assert.equal(yearTasks.size, 520);
   assert.equal(sessions.length, 260);
   assert.equal(new Set(weeks.flatMap((w) => w.prompts)).size, 260);

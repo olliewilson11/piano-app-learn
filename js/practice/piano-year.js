@@ -100,7 +100,9 @@ function tasks(week) {
           : number < 10 && number % 2
             ? 'left'
             : 'both';
-  const reading = readingPiece('reading1:' + step + ':' + hand + ':' + 1138261 * number);
+  // In the small beginner pitch range, different seeds can generate identical studies.
+  const seed = 1138261 * number + ({ 4: 1, 12: 1, 13: 1, 17: 3 }[number] || 0);
+  const reading = readingPiece('reading1:' + step + ':' + hand + ':' + seed);
   const signature = [
     'C major uses the white keys.',
     'G major has F sharp in every octave.',
