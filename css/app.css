@@ -2370,3 +2370,171 @@ nav button[aria-pressed='true']:after {
 .syllabus-review p {
   margin: 6px 0 12px;
 }
+
+/* Piano year */
+.year-banner, .year-week {
+  margin: 16px 0;
+  padding: clamp(20px,4vw,36px);
+  border-radius: 22px;
+  color: white;
+  background: linear-gradient(110deg,#12234e 8%,#183968ed 57%,#1238498a),url(../art/hero.webp) center / cover;
+}
+.year-banner .eyebrow,.year-week .eyebrow { color: #99f1dc; }
+.year-banner h2,.year-week h2 {
+  margin: 12px 0 8px;
+  font-size: clamp(25px,3.3vw,38px);
+  letter-spacing: -0.9px;
+  line-height: 1.15;
+}
+.year-banner p,.year-week p {
+  max-width: 51ch;
+  margin: 0 0 20px;
+  color: #eef5ff;
+  font-size: 16px;
+}
+.year-row {
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.year-row strong { font-size: 15px; }
+.year-banner progress {
+  display: block;
+  margin-top: 16px;
+  height: 9px;
+  width: min(100%,440px);
+  accent-color: #56d9bb;
+}
+.piano-year {max-width: 850px; margin: 16px auto 36px;}
+.piano-year .primary,.year-banner .primary,.piano-year .bar-button {
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 620;
+  padding: 11px 16px;
+  min-height: 44px;
+  margin: 0;
+  white-space: normal;
+  cursor: pointer;
+}
+.year-banner .primary { background: #acf6df; color: #113452; }
+.year-banner .primary:hover { background: white; }
+.piano-year button:disabled { opacity: 0.6; cursor: default; }
+.piano-year summary {
+  font-size: 15px;
+  font-weight: 620;
+  color: var(--teal-deep);
+  cursor: pointer;
+  padding: 10px 0;
+}
+.year-map { flex: 1 1 210px; }
+.year-map[open] { flex-basis: 100%; padding: 0 12px; }
+.year-map details {border-top:1px solid #d7dfef;}
+.week-choice {
+  display:flex;
+  justify-content:space-between;
+  align-items: center;
+  text-align:left;
+  background: white;
+  color: var(--teal-deep);
+  font-size:15px;
+  font-weight:550;
+  width:100%;
+  border:0;
+  border-radius:10px;
+  padding:12px;
+  gap:10px;
+  cursor:pointer;
+}
+.week-choice:hover,.week-choice[aria-current] {background:#e0edff;}
+.year-tabs {
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:6px;
+  margin-top:18px;
+}
+.year-tab {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:3px;
+  border:1px solid #ffffff44;
+  color:white;
+  background:#0c2654a3;
+  border-radius:12px;
+  padding:11px 2px;
+  font-size:14px;
+  cursor:pointer;
+}
+.year-tab b {font-size:17px;}
+.year-tab:hover {background:#315484;}
+.year-tab[aria-pressed=true] {color:#10384c; background:#acf6df;}
+.year-plan,.year-task {
+  background:white;
+  border-radius:18px;
+  border:1px solid #dae2f0;
+  margin-bottom:12px;
+  padding:clamp(16px,3vw,24px);
+}
+.year-plan h3,.year-task h4 {
+  margin:8px 0;
+  font-size:22px;
+  letter-spacing:-0.5px;
+  line-height:1.22;
+}
+.year-plan p,.year-task p,.year-map p {
+  max-width:70ch;
+  color:var(--ink-soft);
+  font-size:16px;
+  line-height:1.55;
+  margin:6px 0 12px;
+}
+.year-plan details { border-top:1px solid #e2e9f4; }
+.year-task.current { background:#edf4ff; border-color:#b7cdf7; }
+.year-task .eyebrow,.year-plan .eyebrow {color:#2454c0;}
+.piano-year small { display:block; margin:8px 0 12px; font-size:14px; color:var(--ink-soft); }
+.piano-year .year-earned { color:#076251; font-weight:600; }
+.piano-year .year-retry { color:#854817; }
+.piano-year > .year-row:last-of-type {margin:18px 0;}
+.year-echo .keyboard {height:140px;margin:16px auto;}
+.year-echo .keyboard .white {background:white;}
+.year-echo .keyboard button {padding-inline:0;}
+.year-echo .keyboard .black {font-size:0;}
+.year-echo .keyboard button:active {background:var(--teal);color:white;}
+@media (max-width:610px){
+  .year-tab span {display:none;}
+  .year-tab {min-height:46px;justify-content:center;}
+  .year-banner,.year-week {padding:20px 16px;}
+  .piano-year .bar-button,.piano-year .primary {padding:10px 12px;font-size:14px;}
+  .year-row {gap:8px;}
+  .year-map summary {font-size:14px;}
+  .year-map[open] {padding:0;}
+  .year-echo .keyboard button {font-size:8px;}
+}
+.rhythm-lab {padding-block:8px;}
+.rhythm-lab select {min-height:44px;font-size:16px;}
+.rhythm-dots {position:relative;margin:22px 9px;height:3px;background:#c9d5ef;}
+.rhythm-dots i {position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:13px;height:13px;background:#6376a2;}
+.rhythm-dots .played {background:#098a74;outline:3px solid #c1f6e8;}
+.piano-year .rhythm-pad {min-height:78px;width:100%;touch-action:manipulation;margin-bottom:8px;}
+.piano-year .rhythm-pad:active {background:#098a74;}
+.year-report {
+  background:white;
+  border:1px solid #dae2f0;
+  border-radius:16px;
+  padding:12px 18px;
+  font-size:15px;
+}
+.year-report summary { color:var(--teal-deep);cursor:pointer;padding:6px 0;font-weight:620; }
+.year-report p { color:var(--ink-soft); }
+.year-performance { padding:14px 0;border-top:1px solid #dae2f0; }
+.year-performance p { margin:4px 0 10px; }
+.year-skill { display:grid;grid-template-columns:1.5fr 1fr 76px;align-items:center;gap:12px;margin:12px 0; }
+.year-skill progress { width:100%;accent-color:#16836d;height:10px; }
+.year-skill strong { text-align:right; }
+.year-echo {margin: 15px 0;}
+.year-echo .year-row p {margin:0;font-size:14px;}
+.year-echo .keyboard .target {background:#244ed3;color:white;}
+.study-sequence {display:grid;grid-template-columns:repeat(8,1fr);gap:5px;font-size:14px;text-align:center;}
+.study-sequence span {padding:5px 0;border-radius:6px;background:white;}
+.study-sequence .sounding{background:#244ed3;color:white;}

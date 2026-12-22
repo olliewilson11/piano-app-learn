@@ -9,7 +9,7 @@ import { el } from './dom.js';
 import { icon } from './icons.js';
 import { listPieces, attachCoachPlan, savePiece, deletePiece } from '../store/db.js';
 import { ScoreView } from '../score/view.js';
-import { primePlayback, loadPiano } from '../audio/playback.js';
+import { primePlayback, loadPiano, stopPlayback } from '../audio/playback.js';
 
 const STARTER = {
   id: 'starter',
@@ -24,7 +24,14 @@ const PIECES_URL = new URL('../../pieces/', import.meta.url);
 const ACCEPT = '.musicxml,.xml,.mxl,.mid,.midi';
 const UNREADABLE = 'This file could not be read as sheet music';
 const state = {
-  page: location.hash === '#syllabus' ? 'Syllabus' : location.hash === '#courses' ? 'Courses' : 'Home',
+  page:
+    location.hash === '#piano-year'
+      ? 'Piano year'
+      : location.hash === '#syllabus'
+        ? 'Syllabus'
+        : location.hash === '#courses'
+          ? 'Courses'
+          : 'Home',
   difficulty: '',
   genre: '',
   signature: '',
@@ -45,8 +52,9 @@ const button = (label, glyph, onclick, className = '') =>
 const selected = (node, value) => node.setAttribute('aria-pressed', String(value));
 const normalise = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug }) {
+export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug, yearSession }) {
   if (syllabusSlug) Object.assign(state, { page: 'Syllabus', topic: syllabusSlug, top: 0 });
+  if (yearSession) Object.assign(state, { page: 'Piano year', topic: yearSession, top: 0 });
   let closed = false,
     saved = [],
     songs = [],
@@ -239,6 +247,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug }) {
   });
   function navigate(page, topic) {
     request++;
+    if (state.page === 'Piano year') stopPlayback();
     Object.assign(state, {
       page,
       topic,
@@ -268,6 +277,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug }) {
     prepared = null,
   ) {
     const sequence = ++request;
+    if (state.page === 'Piano year') stopPlayback();
     study.stop();
     message.textContent = 'Opening ' + piece.title;
     try {
@@ -275,7 +285,9 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug }) {
       const reading = piece.seed != null;
       const full = reading
         ? { ...piece, source: readingScore(piece) }
-        : prepared || (await readScore(piece, version, restore));
+        : piece.source
+          ? piece
+          : prepared || (await readScore(piece, version, restore));
       if (restore) {
         const list = studyLessons(full, piece.plan);
         const previous = list.find((l) => l.id === lesson.id);
@@ -286,7 +298,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug }) {
       if (state.page === 'Theory') state.topic = overview.firstChild.getTopic();
       state.top = window.scrollY;
       onOpen({
-        sightReading: reading && reviewBar === null,
+        sightReading: !lesson && reading && reviewBar === null,
         id: full.id,
         title: full.title,
         source: full.source,
@@ -638,7 +650,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics, syllabusSlug }) {
     if (closed) return;
     loaded = true;
     render();
-    if (location.hash === '#syllabus' && state.page === 'Syllabus') {
+    if (
+      (location.hash === '#syllabus' && state.page === 'Syllabus') ||
+      (location.hash === '#piano-year' && state.page === 'Piano year')
+    ) {
       history.replaceState(null, '', location.pathname + location.search);
     } else if (location.hash === '#courses' && state.page === 'Courses') {
       const first = overview.querySelector('.course');

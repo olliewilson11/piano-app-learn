@@ -9,9 +9,10 @@ const testing = new URLSearchParams(location.search).has('test');
 let screen = null;
 
 const screens = {
-  library: (syllabusSlug) =>
+  library: (destination) =>
     mountLibrary(host, {
-      syllabusSlug,
+      syllabusSlug: typeof destination === 'string' ? destination : undefined,
+      yearSession: destination?.yearSession,
       onOpen: (piece) => show('player', piece),
       onDiagnostics: () => show('diagnostics'),
     }),
@@ -19,7 +20,13 @@ const screens = {
     mountPlayer(host, {
       piece,
       testing,
-      onBack: () => show('library', piece.lesson?.slug && piece.lesson.id),
+      onBack: () =>
+        show(
+          'library',
+          piece.lesson?.yearWeek
+            ? { yearSession: piece.lesson.yearWeek + '-' + piece.lesson.day }
+            : piece.lesson?.slug && piece.lesson.id,
+        ),
       onSyllabus: (slug) => show('library', slug),
       onNext: (lesson) => show('player', { ...piece, lesson, hand: lesson.hand }),
     }),

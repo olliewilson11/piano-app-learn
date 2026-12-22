@@ -4,6 +4,10 @@ A practice app for the piano. It shows real sheet music, listens through the mic
 
 The library has 147 songs and 24 technique exercises. There are 207 stored scores and 594 playable editions when generated variations are included. The 18 carols have three arranged levels and each other song has four. Combine difficulty and genre filters with a title or composer search. More filters lets you narrow this down by opening key signature, technique and written length in bars. Use the heart to save a favourite, or use Add a piece to import a MusicXML or MIDI file from your device. Favourites, imports, practice settings and clean bars stay in this browser.
 
+## Piano year
+
+[Start Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) or choose **Courses → Start piano year**. The [52-week course](docs/piano-year.md) offers five sessions per week across four terms, starting from middle C. It combines 52 studies, ear patterns, sight-reading, tap-along rhythm practice, repertoire, recall and timed performances. The last three weeks present the library’s Intermediate editions of Paper Satellites, Für Elise · Theme and The Spa. Progress keeps year results separately from practice history and other courses, including a count of fully checked performances.
+
 ## Self-paced piano syllabus
 
 Open **Courses → Start syllabus** for 48 guided lessons in 12 units. **All lessons** lets you choose a starting point. Each lesson has a warm-up, a concept check and three playable checkpoints. Learn the idea in one piece, transfer it to another, then return to the first score without prompts. The first two stages require 80% accuracy in Learn and the last requires 90%. Courses and Progress resume from this browser and suggest optional reviews after a week. The [syllabus guide](docs/syllabus.md) lists the sequence and musical goals.

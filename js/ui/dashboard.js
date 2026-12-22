@@ -1,3 +1,5 @@
+import { pianoYear, yearEntry, yearReport } from './year-view.js';
+import { yearStudy, yearTasks } from '../practice/piano-year.js';
 import { editions, versionID } from '../score/arrange.js';
 import { pianoKeyboard } from './studio.js';
 import { syllabusEntry, syllabusPage } from './syllabus.js';
@@ -18,6 +20,7 @@ function row(title, subtitle, label, onclick, cover = 2) {
   ]);
 }
 export function dashboard(page, pieces, open, navigate, topic, study) {
+  if (page === 'Piano year') return [pianoYear(topic, pieces, open, navigate, study)];
   if (page === 'Keyboard') return [pianoKeyboard()];
   if (page === 'Theory') return [theory(topic, pieces, open, navigate)];
   if (page === 'Syllabus') return [syllabusPage(topic, pieces, open, navigate, study)];
@@ -25,7 +28,7 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
   for (const p of pieces) for (const v of editions(p)) index.set(versionID(p, v), { p, v });
   const entries = historyLog().flatMap((e) => {
     if (!index.has(e.id)) {
-      const p = readingPiece(e.id);
+      const p = readingPiece(e.id) || yearStudy(e.id);
       if (p) index.set(e.id, { p, v: p });
     }
     const match = index.get(e.id);
@@ -52,11 +55,15 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
     ),
   ]);
   // Keep legacy daily sessions in the statistics and reopen them as ordinary practice.
+  const taskFor = (e) => yearTasks.get(e.lesson?.split('-repair-')[0]);
   const songLesson = (e) => e.lesson && !e.lesson.startsWith('year#') && !e.section?.day;
   const resume = (e, review = false, resumeBar = null) => {
     const { p, v } = index.get(e.id);
     if (songLesson(e) && !review) {
-      const current = e.section || findLesson(e);
+      const current = taskFor(e) || e.section || findLesson(e);
+      if (current?.yearWeek && e.lesson.includes('-repair-'))
+        return navigate('Piano year', current.yearWeek + '-' + current.day);
+      if (current?.yearWeek && resumeBar !== null && e.lessonPassed) return navigate('Piano year');
       if (current?.slug && resumeBar !== null && e.lessonPassed) return navigate('Syllabus');
       const lesson = resumeBar !== null && e.lessonPassed && current?.next ? current.next : current;
       if (lesson)
@@ -79,11 +86,13 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
       [
         new Date(e.date).toLocaleDateString(),
         e.mode,
-        e.lesson?.startsWith('syllabus#')
-          ? 'Piano syllabus'
-          : songLesson(e)
-            ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
-            : '',
+        taskFor(e)
+          ? 'Piano year · Week ' + taskFor(e).yearWeek
+          : e.lesson?.startsWith('syllabus#')
+            ? 'Piano syllabus'
+            : songLesson(e)
+              ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
+              : '',
         e.hand + ' hand' + (e.hand === 'both' ? 's' : ''),
         e.bpm + ' BPM',
         scoreText(e.accuracy) + ' notes',
@@ -119,6 +128,7 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
   );
   if (page === 'Courses') {
     return [
+      yearEntry(navigate),
       syllabusEntry(navigate),
       heading('Learn any song'),
       el('div', { className: 'daily' }, [
@@ -151,6 +161,8 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
   if (page === 'Progress')
     return [
       heading('Your progress'),
+      yearEntry(navigate),
+      ...yearReport(navigate),
       syllabusEntry(navigate),
       stats,
       ...(theoryRows.length ? [heading('Theory results'), ...theoryRows] : []),
@@ -252,7 +264,7 @@ export function dashboard(page, pieces, open, navigate, topic, study) {
       'div',
       { className: 'front-menu' },
       [
-        ['Courses', 'Learn a song step by step', 2],
+        ['Courses', 'Piano year and song lessons', 2],
         ['Free play', 'Pick a song from the library', 4, 'Library'],
         ['Theory', 'Scales, listening and sight-reading', 1],
         ['Practice', 'Work on your tricky bars', 7],
