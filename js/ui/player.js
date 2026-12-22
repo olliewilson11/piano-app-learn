@@ -384,6 +384,11 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     const wanted = current ? `${current.index}/${session.hand}` : 'nothing';
     if (wanted === expecting) return;
     expecting = wanted;
+    if (current && session.hand === 'both' && current.notes.length > 1) {
+      const notes = steps[current.index].notes;
+      const hands = [0, 1].map((staff) => notes.filter((n) => n.staff === staff).map((n) => n.midi));
+      if (hands.every((hand) => hand.length)) current.hands = hands;
+    }
     listener.expect(current);
   }
 
@@ -870,6 +875,15 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
 
   function acoustic(v) {
     if (closed || !mic || playing || calibrating || coach.panel.open || summary.open || lessonDialog.open) return;
+    if (v.type === 'overlap') {
+      lastMiss = null;
+      readout.show(v.heard);
+      if (!independent && coach.options.feedback) {
+        say('');
+        feedback.textContent = 'Notes overlap. Try again with one hand slightly ahead of the other.';
+      } else say('Unclear chord. Try again.');
+      return;
+    }
     if (v.type === 'unclear') {
       lastMiss = null;
       readout.show([]);

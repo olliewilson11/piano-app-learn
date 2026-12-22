@@ -2,11 +2,12 @@
 // Pure JavaScript: the same class runs live from the microphone and in tests from recordings.
 import { fftMag } from './fft.js';
 import { spectrum, noiseProfile } from './spectrum.js';
-import { checkStep } from './check.js';
+import { checkStep, LOWEST_CHECKED } from './check.js';
 
 const SLICE_S = 0.139;     // length of each look at the sound
 const LOOK1_S = 0.060;     // the first look starts this long after the strike
 const LOOK2_S = 0.200;     // the second look, for late notes and to see whether a wrong note is still there
+const LAST_CHORD_S = 0.330;  // the last look for a delayed second hand in untimed practice
 const PRE_GAP_S = 0.020;   // the 'before' slice ends this long before the strike
 const FRAME = 2048;        // strike-detection frame, in samples
 const HOP_S = 0.010;
@@ -52,9 +53,13 @@ export class StepListener {
     this.pending = [];
   }
 
-  /** The step to listen for: { notes: number[], sounding: number[] }, or null to idle. */
+  /** The next step, with optional MIDI groups per hand. Pass null to idle. */
   expect(step) {
-    this.expected = step ? { notes: [...step.notes], sounding: [...(step.sounding ?? [])] } : null;
+    this.expected = step ? {
+      notes: [...step.notes],
+      sounding: [...(step.sounding ?? [])],
+      hands: step.hands?.map(group => group.filter(n => n >= LOWEST_CHECKED)),
+    } : null;
     if (!step) this.pending = [];                    // strikes heard so far are not for whatever comes next
   }
 
@@ -150,10 +155,51 @@ export class StepListener {
       const expected = this.targetAt ? p.target : this.expected;
       const options = expected && { tuneCents: this.tuneCents, sounding: expected.sounding };
 
+      if (p.chord) {
+        if (expected !== p.step) continue;
+        const offset = p.stage === 2 ? LOOK2_S : LAST_CHORD_S;
+        if (this.count < strike + at(offset) + this.sliceLen) { keep.push(p); continue; }
+        // Avoid analysing the noisy leading edge of a late second
+        // attack. Take the last look once it has had time to speak.
+        if (p.stage === 2 && !this.targetAt && this.pending.some(q =>
+          q.s >= p.s + LOOK2_S && q.s < p.s + LAST_CHORD_S)) {
+          if (p.chord.provisional) {
+            // We already heard both hands. The first look was sufficient
+            // and this later attack can play the next melody note.
+            p.stage = 1;
+            this._emit(events, p, p.chord.provisional);
+          } else {
+            p.chord.delayed = true;
+            p.stage++;
+            keep.push(p);
+          }
+          continue;
+        }
+        // An onset outside the chord window belongs to a new attempt.
+        // Leave that attack for its own verdict, even if its pitch fits.
+        // A release from the first hand can't cancel a second hand
+        // that already landed inside the window.
+        if (p.stage === 3 && !p.chord.delayed && this.pending.some(q =>
+          q.s >= p.s + LAST_CHORD_S && q.s < p.s + LAST_CHORD_S + SLICE_S / 2)) {
+          this._chord(events, p, null);
+          continue;
+        }
+        const slice = this._slice(strike + at(offset), this.sliceLen);
+        if (!slice) continue;
+        const later = spectrum(slice, this.rate);
+        const look = checkStep({ now: later, pre: p.pre, noise: this.noise }, expected.notes,
+          { ...options, earlier: p.now });
+        if (!this._chord(events, p, look)) keep.push(p);
+        continue;
+      }
+
       if (p.stage === 1) {
         if (this.count < strike + at(LOOK1_S) + this.sliceLen) { keep.push(p); continue; }
         if (!expected) continue;
-        if (!this.targetAt && p.s < this.settledUntil) continue;                  // began inside sound already judged: a late note of that strike
+        // A second onset can be the other hand. The existing chord gets
+        // first use of that sound, but never borrows from another timed beat.
+        if (keep.some(q => q.chord && q.step === expected && p.s < q.s + LAST_CHORD_S)) continue;
+        if (p.s < this.settledUntil && (!this.targetAt || this.settledStep === expected)) continue;
         const now = this._slice(strike + at(LOOK1_S), this.sliceLen);
         const before = this._slice(strike - at(PRE_GAP_S) - this.sliceLen, this.sliceLen);
         if (!now) continue;
@@ -162,6 +208,15 @@ export class StepListener {
         const first = checkStep({ now: p.now, pre: p.pre, noise: this.noise }, expected.notes, options);
         if (!first) {
           this._unclear(events, p);
+          continue;
+        }
+        if (expected.notes.length > 1 && first.heard.some(n => expected.notes.includes(n))) {
+          p.step = expected;
+          p.chord = {
+            seen: new Set(), masked: new Set(), gaps: new Set(), faint: new Set(),
+            wrong: new Set(), previous: [],
+          };
+          if (!this._chord(events, p, first)) keep.push(p);
           continue;
         }
         if (first.verdict === 'right') { this._emit(events, p, first); continue; }
@@ -201,14 +256,80 @@ export class StepListener {
     this.pending = keep;
   }
 
+  // Collect evidence for one written chord over overlapping keystrokes.
+  // The pre-strike spectrum stays fixed so the first hand can fade before
+  // the other arrives. A note already ringing before both is not a hit.
+  _chord(events, p, look) {
+    const { notes, hands } = p.step;
+    const c = p.chord;
+    if (look) {
+      for (const n of look.unchecked) c.masked.add(n);
+      // A late bass note can mask a gap that was audible while only
+      // the treble was playing. Conversely, when the bass came first,
+      // check for a change at the covered pitches as the treble enters.
+      for (const hand of hands ?? []) {
+        if (hand.some(n => c.seen.has(n)) || !hand.some(n => look.heard.includes(n))) continue;
+        for (const n of hand) {
+          if (look.missing.includes(n) || look.unchanged.includes(n)) c.gaps.add(n);
+        }
+      }
+      for (const n of look.heard) {
+        if (!this.targetAt && p.stage < 3 && look.faint.includes(n) && !c.faint.has(n)) {
+          c.faint.add(n);
+          continue;
+        }
+        if (notes.includes(n) && !look.unchecked.includes(n) && !look.missing.includes(n)) c.seen.add(n);
+      }
+    }
+    const unchecked = notes.filter(n => c.masked.has(n) && !c.seen.has(n));
+    const missing = notes.filter(n => !c.seen.has(n) && !c.masked.has(n));
+    // Short, noisy attack transients can look like neighbouring keys.
+    // Confirm an extra in a second window before counting it.
+    const extra = (look?.wrong ?? []).filter(n => !notes.includes(n));
+    for (const n of extra) if (c.previous.includes(n)) c.wrong.add(n);
+    c.previous = extra;
+    const overlap = hands?.some(group => group.length && group.every(n => unchecked.includes(n))) ||
+      unchecked.some(n => c.gaps.has(n));
+    // If both hands arrived, one more look can clear individual grey
+    // notes, provided a new strike does not interrupt that look.
+    const pending = missing.length || overlap || extra.length;
+    if (!pending && p.stage === 1 && unchecked.length) {
+      c.provisional = { verdict: 'right', heard: [...c.seen].sort((a, b) => a - b), missing, wrong: [], unchecked };
+    }
+    const more = this.targetAt ? p.stage === 1 && this.targetAt(p.s + LOOK2_S + SLICE_S) === p.step
+      : p.stage < 3;
+    if ((pending || (p.stage === 1 && c.provisional)) && more && !c.wrong.size) {
+      p.stage++;
+      return false;
+    }
+    if (p.stage === 3 || this.targetAt) for (const n of extra) c.wrong.add(n);
+    const wrong = [...c.wrong].sort((a, b) => a - b);
+    const heard = [...c.seen, ...wrong].sort((a, b) => a - b);
+    // When a whole hand is indistinguishable from the other hand's
+    // harmonics, ask for a slightly spread retry without adding an error.
+    if (!this.targetAt && overlap && !missing.length && !wrong.length) {
+      events.push({ type: 'overlap', heard });
+      this.settledUntil = p.s + LAST_CHORD_S;
+      this.lastPitchStrike = this.settledUntil;
+    } else {
+      this._emit(events, p, { verdict: missing.length || wrong.length ? 'wrong' : 'right',
+        heard, missing, wrong, unchecked });
+    }
+    return true;
+  }
+
   _unclear(events, p) {
     if (p.s - this.lastPitchStrike >= RELEASE_S) events.push({ type: 'unclear', strike: p.s });
   }
 
   _emit(events, p, verdict) {
-    if (verdict.heard.length) this.lastPitchStrike = p.s;
     if (verdict.verdict === 'right') this.lastRightStrike = p.s;
-    this.settledUntil = p.s + (p.stage === 2 && verdict.verdict === 'right' ? LOOK2_S : LOOK1_S) + SLICE_S;
+    const end = p.stage === 2 && verdict.verdict === 'right' ? LOOK2_S : LOOK1_S;
+    this.settledStep = p.step;
+    this.settledUntil = p.s + (p.chord && p.stage > 1 ? LAST_CHORD_S : end + SLICE_S);
+    // Give the second hand the same release grace as the first. Its
+    // release should never erase the chord just shown in the readout.
+    if (verdict.heard.length) this.lastPitchStrike = p.chord ? this.settledUntil : p.s;
     events.push({ type: 'verdict', t: this.count / this.rate, strike: p.s, ...verdict });
   }
 }

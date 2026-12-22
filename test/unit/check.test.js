@@ -195,3 +195,14 @@ test('a decaying wrong key is identified by the fundamental even if the octave l
   assert.deepEqual(result.wrong, [65]);
   assert.deepEqual(result.heard, [65]);
 });
+
+test('the edge of a ringing E4 cannot confirm a passing peak as an extra F4', () => {
+  const pure = chord([64]);
+  const mixed = pure.map((v, i) => v - 0.12 * Math.sin(2 * Math.PI * (freq(64) + 12) * i / RATE));
+  const later = spectrum(pure, RATE);
+  const result = checkStep({ now: spectrum(mixed, RATE), later }, [64]);
+  assert.deepEqual(result.heard, [64]);
+  assert.deepEqual(result.wrong, []);
+  const both = spectrum(chord([64, 65]), RATE);
+  assert.deepEqual(checkStep({ now: both, later: both }, [64]).wrong, [65]);
+});

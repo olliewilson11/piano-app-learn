@@ -39,18 +39,19 @@ function listen(samples, steps) {
   listener.calibrate(1.0);
   let index = 0;
   listener.expect(steps[0] ?? null);
-  const strikes = [], verdicts = [], unclear = [];
+  const strikes = [], verdicts = [], unclear = [], overlaps = [];
   for (let pos = 0; pos + BLOCK <= samples.length; pos += BLOCK) {
     for (const event of listener.push(samples.subarray(pos, pos + BLOCK))) {
       if (event.type === 'strike') strikes.push(event);
       if (event.type === 'unclear') unclear.push(event);
+      if (event.type === 'overlap') overlaps.push(event);
       if (event.type === 'verdict') {
         verdicts.push(event);
         if (event.verdict === 'right') { index++; listener.expect(steps[index] ?? null); }
       }
     }
   }
-  return { strikes, verdicts, unclear };
+  return { strikes, verdicts, unclear, overlaps };
 }
 const step = (notes, sounding = []) => ({ notes, sounding });
 const chordAt = (midis, at) => midis.map((midi) => ({ midi, at }));
@@ -255,4 +256,95 @@ test('a pitchless release preserves the last note, a later knock says unclear wi
   assert.deepEqual(verdicts.map(v => v.heard), [[64]]);
   assert.equal(unclear.length, 1);
   assert.ok(Math.abs(unclear[0].strike - 2.7) < 0.04);
+});
+
+const both = (bass, upper) => ({ notes: [bass, ...upper], hands: [[bass], upper] });
+
+test('a late treble or bass completes one chord and cannot play the next beat too', () => {
+  for (const [first, last, gap] of [[[48], [64, 67], 0.235], [[64, 67], [48], 0.285]]) {
+    const notes = [...chordAt(first, 1.5), ...chordAt(last, 1.5 + gap)];
+    const { verdicts } = listen(room(2.6, { notes }), [both(48, [64, 67]), step(last)]);
+    assert.deepEqual(verdicts.map(v => [v.verdict, v.heard]), [['right', [48, 64, 67]]]);
+    assert.ok(verdicts[0].t >= 1.5 + gap);
+  }
+});
+
+test('the harmonics of a right-hand triad alone cannot supply its missing bass', () => {
+  for (const bass of [41, 43, 48]) {
+    const upper = [bass + 12, bass + 16, bass + 19];
+    const { verdicts } = listen(room(2.6, { notes: chordAt(upper, 1.5) }), [both(bass, upper)]);
+    assert.deepEqual(verdicts.map(v => v.missing), [[bass]]);
+    assert.equal(verdicts[0].verdict, 'wrong');
+  }
+});
+
+test('a wrong third in a rolled C major chord still counts as a mistake', () => {
+  const notes = [...chordAt([48], 1.5), ...chordAt([60, 63, 67], 1.74)];
+  const { verdicts } = listen(room(2.6, { notes }), [both(48, [60, 64, 67])]);
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.missing, v.wrong]), [['wrong', [64], [63]]]);
+});
+
+test('an octave masked by the bass alone prompts a retry without awarding or deducting credit', () => {
+  const { verdicts, overlaps } = listen(room(2.6, { notes: chordAt([48], 1.5) }), [both(48, [60])]);
+  assert.equal(verdicts.length, 0);
+  assert.deepEqual(overlaps.map(v => v.heard), [[48]]);
+});
+
+test('a bass sustained from the previous beat cannot play itself again', () => {
+  const notes = [{ midi: 48, at: 1.4, decay: 0.6 }, ...chordAt([64, 67], 2.1)];
+  const { verdicts } = listen(room(3, { notes }), [step([48]), both(48, [64, 67])]);
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.missing]), [['right', []], ['wrong', [48]]]);
+});
+
+test('a timed chord cannot borrow the next beat to fill a missing note', () => {
+  const listener = new StepListener({ sampleRate: RATE });
+  const a = step([48, 64]), b = step([64], [48]);
+  listener.targetAt = t => t < 1.66 ? a : b;
+  const samples = room(2.6, { notes: [...chordAt([48], 1.5), ...chordAt([64], 1.75)] });
+  listener.calibrate(1);
+  const verdicts = [];
+  for (let i = 0; i < samples.length; i += BLOCK) {
+    verdicts.push(...listener.push(samples.subarray(i, i + BLOCK)).filter(e => e.type === 'verdict'));
+  }
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.missing]), [['wrong', [64]], ['right', []]]);
+});
+
+test('a fresh upper octave over a fading bass can be verified without guessing from the bass', () => {
+  const notes = [...chordAt([48], 1.5), ...chordAt([60], 1.74)];
+  const { verdicts } = listen(room(2.6, { notes }), [both(48, [60])]);
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.heard, v.unchecked]), [['right', [48, 60], []]]);
+});
+
+test('a later retry is scored separately from the incomplete chord', () => {
+  const notes = [...chordAt([48], 1.5), ...chordAt([48, 64], 1.88)];
+  const { verdicts } = listen(room(2.8, { notes }), [both(48, [64]), step([64])]);
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.missing]), [['wrong', [64]], ['right', []]]);
+});
+
+test('a bass below the microphone range stays grey without asking for an impossible retry', () => {
+  const { verdicts } = listen(room(2.6, { notes: chordAt([64], 1.5) }), [both(33, [64])]);
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.unchecked]), [['right', [33]]]);
+});
+
+test('a late hand releasing its key does not erase the chord readout', () => {
+  const notes = [{ midi: 48, at: 1.5, decay: 6 }, { midi: 64, at: 1.74, decay: 6 }];
+  const clicks = [{ at: 2.18 }, { at: 2.7 }];
+  const { verdicts, unclear } = listen(room(3.2, { notes, clicks }), [both(48, [64]), step([67])]);
+  assert.deepEqual(verdicts.map(v => v.heard), [[48, 64]]);
+  assert.equal(unclear.length, 1);
+  assert.ok(Math.abs(unclear[0].strike - 2.7) < 0.04);
+});
+
+test('a fast melody after a chord with a masked octave still plays its own step', () => {
+  const notes = [...chordAt([48, 60, 64], 1.5), ...chordAt([65], 1.75)];
+  const { verdicts } = listen(room(2.6, { notes }), [both(48, [60, 64]), step([65], [48, 60, 64])]);
+  assert.deepEqual(verdicts.map(v => v.verdict), ['right', 'right']);
+  assert.deepEqual(verdicts[1].heard, [65]);
+});
+
+test('a short release click cannot cancel a second hand that already landed', () => {
+  const notes = [...chordAt([65], 1.5), ...chordAt([52], 1.74)];
+  const clicks = [{ at: 1.88, dur: 0.009, amp: 0.08 }];
+  const { verdicts } = listen(room(2.8, { notes, clicks }), [both(52, [65]), step([67])]);
+  assert.deepEqual(verdicts.map(v => [v.verdict, v.heard]), [['right', [52, 65]]]);
 });

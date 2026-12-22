@@ -54,6 +54,8 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 
 **Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the week one exercises.
 
+For two-handed chords in **Note by note**, the microphone checks the notes on each staff together. Either hand can land first. If it can’t distinguish a hand from the other hand’s overtones, the marker waits without recording a mistake. Release the pedal and play the chord again with one hand a little ahead of the other. Individual notes that remain uncertain can stay grey even when the marker moves on. In timed modes the written beat still determines which notes belong together.
+
 **Coach → Follow my playing** is on by default for microphone practice in **Note by note**. After a miss, retry the highlighted note or carry on. The marker can catch up by one missed step. Playing two distinct notes from a recent phrase can also bring the marker back. It looks for a unique match within six earlier steps in this bar or the previous one, with no more than 2.5 seconds between strikes. If the match is ambiguous the marker waits.
 
 The miss still counts in Results. Guided lessons bring you back to missed steps at the end. Turn following off to wait for every note. Loops, independent checks, individual week one exercises, MIDI and screen keys keep their own checks. Timed modes keep moving to the beat. Both settings are saved on this device. The matching runs locally and does not store recordings.
@@ -123,6 +125,12 @@ npm install
 npm test               # listener and practice logic, in Node
 npm run test:browser   # drawing, storage, microphone and screens, in the installed Chrome
 ```
+
+Run `node tools/benchmark-chords.mjs` with FFmpeg on the path to compare C, F and G voicings, hand timing, balance and deliberate omissions or substitutions. Add `--details` for the individual trials. The benchmark mixes the bundled piano recordings with a bass cut and room reflections. It measures regression on those mixtures and cannot predict accuracy for a particular phone or piano.
+
+- **withoutPenalty** counts advances with no earlier wrong verdict. **fullyVerified** also requires every note to be checked.
+- **premature** counts advances before the second hand entered. **falseCredit** counts advances that marked an absent note as played.
+- **overlap** counts examples that prompted a retry without a penalty.
 
 Tests that replay recordings of a real piano look for them in `test/local/`, which is not committed. They are skipped when the recordings are absent.
 

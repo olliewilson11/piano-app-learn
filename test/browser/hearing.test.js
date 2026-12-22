@@ -6,7 +6,7 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 
 // Feed the actual piano samples through a MediaStream so detection, room
 // measurement and scoring all run just as they do with a microphone.
-async function song(page, url, guided = true) {
+async function song(page, url, guided = true, both = false) {
   page.setDefaultTimeout(10000);
   await page.goto(url + '/?test');
   await click(page, 'Songs');
@@ -17,25 +17,28 @@ async function song(page, url, guided = true) {
   } else {
     await click(page, 'Free play Ode to Joy');
     await page.waitForFunction(() => window.__test);
-    await page.getByRole('radio', { name: 'Right' }).click();
+    if (!both) await page.getByRole('radio', { name: 'Right' }).click();
   }
   await page.evaluate(async () => {
     const audio = new AudioContext();
     const input = audio.createMediaStreamDestination();
     const samples = {};
-    for (const [midi, name] of [[63, 'Ds4'], [66, 'Fs4'], [69, 'A4']]) {
+    for (const [midi, name] of [[48, 'C3'], [51, 'Ds3'], [63, 'Ds4'], [66, 'Fs4'], [69, 'A4']]) {
       const data = await (await fetch('samples/' + name + '.mp3')).arrayBuffer();
       samples[midi] = await audio.decodeAudioData(data);
     }
-    navigator.mediaDevices.getUserMedia = async () => input.stream;
-    window.playSample = async (note) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      await audio.resume();
+      return input.stream;
+    };
+    window.playSample = async (note, offset = 0) => {
       await audio.resume();
       const base = Math.round(note / 3) * 3;
       const source = audio.createBufferSource();
       source.buffer = samples[base];
       source.playbackRate.value = 2 ** ((note - base) / 12);
       const gain = audio.createGain();
-      const t = audio.currentTime;
+      const t = audio.currentTime + offset;
       gain.gain.setValueAtTime(1, t + 0.37);
       gain.gain.linearRampToValueAtTime(0, t + 0.48);
       source.connect(gain).connect(input);
@@ -130,6 +133,33 @@ test('the microphone can catch up after a silent step and recognise a two-note r
     const report = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0]);
     assert.deepEqual(report.extra, {});
     assert.deepEqual(report.errors, { 0: 1, 1: 1 });
+    assert.deepEqual(errors, []);
+  }, { mobile: true });
+});
+
+test('both hands can lead in the same bar without skipping the repeated E or logging a miss', async () => {
+  await withPage(async (page, url, errors) => {
+    const play = await song(page, url, false, true);
+    const cue = page.locator('.cue');
+    async function spread(first, second) {
+      await page.evaluate(([a, b]) => Promise.all([window.playSample(a), window.playSample(b, 0.24)]), [first, second]);
+      await page.waitForTimeout(280);
+    }
+    assert.match(await cue.innerText(), /Next C3 E4/);
+    await spread(48, 64);
+    assert.equal(await page.locator('.heard').textContent(), 'Heard C3 E4');
+    assert.match(await cue.innerText(), /Next E4/);
+    await play(64);
+    assert.match(await cue.innerText(), /Next E3 F4/);
+    await spread(65, 52);
+    assert.equal(await page.locator('.heard').textContent(), 'Heard E3 F4');
+    assert.match(await cue.innerText(), /Next G4/);
+    await play(67);
+    assert.match(await cue.innerText(), /Bar 2 · Next D3 G4/);
+    await click(page, 'Back');
+    const report = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0]);
+    assert.deepEqual(report.errors, {});
+    assert.deepEqual(report.extra, {});
     assert.deepEqual(errors, []);
   }, { mobile: true });
 });
