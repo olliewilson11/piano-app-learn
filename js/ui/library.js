@@ -1,6 +1,7 @@
 import { commercial, premiumAccess, canImport, hasCoach, coachPlan } from './premium.js';
 import { editions, levels, versionID } from '../score/arrange.js';
 import { readScore, songTools, studyLessons } from './song-study.js';
+import { readingScore } from '../score/theory.js';
 import { readMidi } from '../score/midi.js';
 import { dashboard } from './dashboard.js';
 import { forget } from '../store/history.js';
@@ -270,7 +271,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     message.textContent = 'Opening ' + piece.title;
     try {
       const restore = lesson?.id.includes('#auto') && !prepared;
-      const full = prepared || (await readScore(piece, version, restore));
+      const reading = piece.seed != null;
+      const full = reading
+        ? { ...piece, source: readingScore(piece) }
+        : prepared || (await readScore(piece, version, restore));
       if (restore) {
         const list = studyLessons(full, piece.plan);
         const previous = list.find((l) => l.id === lesson.id);
@@ -278,13 +282,15 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
         hand = lesson.hand;
       }
       if (closed || sequence !== request) return;
+      if (state.page === 'Theory') state.topic = overview.firstChild.getTopic();
       state.top = window.scrollY;
       onOpen({
+        sightReading: reading && reviewBar === null,
         id: full.id,
         title: full.title,
         source: full.source,
         reviewBar,
-        hand,
+        hand: hand || piece.hand,
         resumeBar,
         bpm: bpm || piece.bpm,
         lesson,

@@ -303,7 +303,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
   };
   const barOf = (current) => (current ? steps[current.index].bar : null);
   const save = () => {
-    if (lesson) return;
+    if (lesson || piece.sightReading) return;
     saveProgress(piece.id, { cleanBars: session.cleanBars, hand: session.hand }).catch(() => {});
   };
 
@@ -733,7 +733,8 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
     const mastered = coach.options.fade && session.clean.has(bar);
     const show =
       playing ||
-      (mode.value !== 'Memory' && ((coach.options.names && !mastered) || (misses > 0 && coach.options.feedback)));
+      (!['Memory', 'Performance'].includes(mode.value) &&
+        ((coach.options.names && !mastered) || (misses > 0 && coach.options.feedback)));
     cue.textContent = 'Bar ' + (bar + 1) + (show ? (playing ? ' · Playing ' : ' · Next ') + noteNames(notes) : '');
     if (show && coach.options.chords && chordName(notes)) cue.textContent += ' · ' + chordName(notes);
     if (show && coach.options.fingers && fingers(piece, notes, session.hand))
@@ -1103,6 +1104,10 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
       refresh();
     }
     if (piece.bpm) tempo.value = String(piece.bpm);
+    if (piece.sightReading) {
+      mode.value = 'Performance';
+      selectMode();
+    }
     if (piece.reviewBar != null) practise(piece.reviewBar);
     if (lesson) showLesson('Start');
     else if (piece.autoplay) playFromHere();

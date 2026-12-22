@@ -2109,3 +2109,83 @@ nav button[aria-pressed='true']:after {
     min-width: 95px;
   }
 }
+
+/* Theory lessons and keyboard drills */
+.theory {
+  max-width: 900px;
+  margin-inline: auto;
+}
+.theory .insight-filters {
+  margin: 10px auto;
+  gap: 8px;
+}
+.theory .theory-links {
+  margin-bottom: 20px;
+}
+.theory .theory-links button {
+  border-radius: 24px;
+  padding-inline: 16px;
+}
+.theory .concept,
+.reading-goals {
+  text-align: left;
+  background: linear-gradient(120deg, #edf3ff, #f5f6fd);
+  padding: clamp(16px, 3vw, 26px);
+  border-radius: 16px;
+  margin: 14px auto;
+}
+.theory .concept h3 {
+  font-size: clamp(18px, 3vw, 24px);
+  margin: 0;
+  letter-spacing: -0.5px;
+}
+.theory p {
+  line-height: 1.55;
+  margin: 9px auto;
+}
+.theory summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--teal-deep);
+  padding-block: 6px;
+}
+.theory .primary {
+  padding: 12px 20px;
+  border-radius: 12px;
+  cursor: pointer;
+  margin: 8px;
+}
+.drill-target, .skill-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid #dfe6f3;
+}
+.drill-target progress {
+  width: 36%;
+  accent-color: var(--teal);
+}
+.skill-line small {
+  display: block;
+}
+.skill-line button {
+  flex-shrink: 0;
+}
+@media (max-width: 540px) {
+  .theory .theory-links {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .theory .theory-links button {
+    padding: 5px;
+  }
+  .theory .keyboard {
+    height: 145px;
+    margin: 14px auto;
+  }
+}

@@ -1,5 +1,7 @@
 import { editions, versionID } from '../score/arrange.js';
-import { pianoKeyboard, theory, theoryLog } from './studio.js';
+import { pianoKeyboard } from './studio.js';
+import { theory, theoryLog } from './theory.js';
+import { readingPiece } from '../score/theory.js';
 import { courseList, findLesson } from './courses.js';
 import { insights } from './insights.js';
 import { el } from './dom.js';
@@ -16,10 +18,16 @@ function row(title, subtitle, label, onclick, cover = 2) {
 }
 export function dashboard(page, pieces, open, navigate, topic) {
   if (page === 'Keyboard') return [pianoKeyboard()];
-  if (page === 'Theory') return [theory(topic)];
+  if (page === 'Theory') return [theory(topic, pieces, open)];
   const index = new Map();
   for (const p of pieces) for (const v of editions(p)) index.set(versionID(p, v), { p, v });
-  const entries = historyLog().filter((e) => index.has(e.id));
+  const entries = historyLog().filter((e) => {
+    if (!index.has(e.id)) {
+      const p = readingPiece(e.id);
+      if (p) index.set(e.id, { p, v: p });
+    }
+    return index.has(e.id);
+  });
   const latest = entries.filter((e, i) => entries.findIndex((x) => x.id === e.id && x.hand === e.hand) === i);
   const recent = latest[0];
   const firstDay = new Date();
@@ -83,7 +91,17 @@ export function dashboard(page, pieces, open, navigate, topic) {
   const theoryRows = Object.entries(theoryLog()).map(([topic, t]) =>
     row(
       topic,
-      'Last round ' + t.last + ' / ' + t.total + ' · Best ' + t.best + ' / ' + t.total + ' · Rounds ' + t.rounds,
+      (t.variation ? t.variation.title + ' · ' : '') +
+        'Last round ' +
+        t.last +
+        ' / ' +
+        t.total +
+        ' · Best ' +
+        t.best +
+        ' / ' +
+        t.total +
+        ' · Rounds ' +
+        t.rounds,
       'Retry topic',
       () => navigate('Theory', topic),
       1,
@@ -224,7 +242,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
       [
         ['Courses', 'Learn a song step by step', 2],
         ['Free play', 'Pick a song from the library', 4, 'Library'],
-        ['Theory', 'Train your ear and test yourself', 1],
+        ['Theory', 'Scales, listening and sight-reading', 1],
         ['Practice', 'Work on your tricky bars', 7],
       ].map(([name, description, cover, destination = name]) =>
         el('button', { onclick: () => navigate(destination), attrs: { 'aria-label': name } }, [
