@@ -267,7 +267,9 @@ export function courseList(index, open) {
         'details',
         {
           className: 'course',
-          open: (count > 0 && !!next) || (slug === 'starter' && Object.keys(done).length === 0),
+          open:
+            (count > 0 && !!next) ||
+            (slug === 'starter' && Object.keys(done).every((id) => id.startsWith('year#'))),
         },
         [
           el('summary', {}, [

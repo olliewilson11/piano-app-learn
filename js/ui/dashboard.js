@@ -1,4 +1,3 @@
-import { yearPath } from './path.js';
 import { editions, versionID } from '../score/arrange.js';
 import { pianoKeyboard, theory, theoryLog } from './studio.js';
 import { courseList, findLesson } from './courses.js';
@@ -39,12 +38,13 @@ export function dashboard(page, pieces, open, navigate, topic) {
       'Clean bars this week',
     ),
   ]);
+  // Keep legacy daily sessions in the statistics and reopen them as ordinary practice.
+  const songLesson = (e) => e.lesson && !e.lesson.startsWith('year#') && !e.section?.day;
   const resume = (e, review = false, resumeBar = null) => {
     const { p, v } = index.get(e.id);
-    if (e.lesson && !review) {
+    if (songLesson(e) && !review) {
       const current = e.section || findLesson(e);
       const lesson = resumeBar !== null && e.lessonPassed && current?.next ? current.next : current;
-      if (e.section?.day && resumeBar !== null && e.lessonPassed) return navigate('Courses', 'year');
       if (lesson)
         return open(
           p,
@@ -65,11 +65,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
       [
         new Date(e.date).toLocaleDateString(),
         e.mode,
-        e.section?.day
-          ? 'Day ' + e.section.day
-          : e.lesson
-            ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1)
-            : '',
+        songLesson(e) ? 'Lesson ' + (e.section?.number ?? Number(e.lesson.split('#').pop()) + 1) : '',
         e.hand + ' hand' + (e.hand === 'both' ? 's' : ''),
         e.bpm + ' BPM',
         scoreText(e.accuracy) + ' notes',
@@ -94,20 +90,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
     ),
   );
   if (page === 'Courses') {
-    const tabs = el(
-      'div',
-      { className: 'course-tabs' },
-      ['Song courses', 'Daily path'].map((name, i) =>
-        el('button', {
-          textContent: name,
-          attrs: { 'aria-pressed': String(i === Number(topic === 'year')) },
-          onclick: () => navigate('Courses', i ? 'year' : 'songs'),
-        }),
-      ),
-    );
-    if (topic === 'year') return [tabs, yearPath(pieces, open)];
     return [
-      tabs,
       heading('Learn any song'),
       el('div', { className: 'daily' }, [
         el('strong', { textContent: 'Pick a song and level, then choose Teach me.' }),
@@ -239,7 +222,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
       'div',
       { className: 'front-menu' },
       [
-        ['Courses', 'Learn a song or follow the daily path', 2],
+        ['Courses', 'Learn a song step by step', 2],
         ['Free play', 'Pick a song from the library', 4, 'Library'],
         ['Theory', 'Train your ear and test yourself', 1],
         ['Practice', 'Work on your tricky bars', 7],
@@ -263,7 +246,7 @@ export function dashboard(page, pieces, open, navigate, topic) {
           className: 'primary',
           textContent: recent ? 'Continue practice' : 'Start practice',
           onclick: () =>
-            recent ? resume(recent, false, recent.resumeBar ?? (recent.lesson ? 0 : null)) : open(starter),
+            recent ? resume(recent, false, recent.resumeBar ?? (songLesson(recent) ? 0 : null)) : open(starter),
         }),
       ]),
     ]),

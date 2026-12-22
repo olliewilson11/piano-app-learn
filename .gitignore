@@ -3,3 +3,7 @@ test/local/
 .DS_Store
 .superpowers/
 dist/
+
+.wrangler/
+.dev.vars*
+.env*

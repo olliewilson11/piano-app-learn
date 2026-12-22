@@ -1,15 +1,24 @@
 import { el } from './dom.js';
 import { measures } from '../score/arrange.js';
-const preview = !!document.querySelector('meta[name="private-beta"]');
+// The source tree is the GitHub Pages lab. Only a private release build can simulate checkout.
+const edition = document.querySelector('meta[name="app-edition"]')?.content;
+export const commercial = edition !== 'lab';
+const preview = edition === 'preview';
+const trialKey = 'preview-premium';
 let unlocked = false,
   invite = '';
+if (preview) {
+  try {
+    unlocked = sessionStorage.getItem(trialKey) === 'active';
+  } catch {}
+}
 export function canImport() {
-  return unlocked || !!invite;
+  return !commercial || unlocked || !!invite;
 }
 async function call(code, data) {
   const response = await fetch(new URL('../../api/coach', import.meta.url), {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + code, 'Content-Type': 'application/json' },
+    headers: { 'X-Coach-Invite': code, 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(50000),
   });
@@ -17,90 +26,105 @@ async function call(code, data) {
   return response.json();
 }
 export function premiumAccess(host, refresh) {
+  if (!commercial) return;
   const dialog = el('dialog', {
     className: 'study-panel premium',
-    attrs: { 'aria-label': 'Premium song studio' },
+    attrs: { 'aria-labelledby': 'plan-title' },
   });
   host.append(dialog);
-  // GitHub Pages serves static files and cannot validate Premium invites.
-  if (location.hostname.endsWith('.github.io')) {
-    dialog.append(
-      el('button', { textContent: 'Close', className: 'bar-button', onclick: () => dialog.close() }),
-      el('h2', { textContent: 'Premium song studio' }),
-      el('p', {
-        textContent: 'New personal imports and AI coaching are unavailable on this site. You can still play your saved scores and use Teach me on any library song.',
-      }),
-    );
-    return () => dialog.showModal();
-  }
-  const status = el('p', { attrs: { role: 'status' } });
-  const field = el('input', {
-    type: 'password',
-    autocomplete: 'off',
-    placeholder: 'Private coach invite',
-    attrs: { 'aria-label': 'Private coach invite' },
-  });
-  const granted = () => {
-    field.value = '';
-    dialog.close();
+  const action = (textContent, onclick, className = 'bar-button') =>
+    el('button', { textContent, onclick, className });
+  const copy = (textContent) => el('p', { textContent });
+  const close = () => dialog.close();
+  const header = (title) => [
+    action('Close', close),
+    el('div', { className: 'eyebrow', textContent: preview ? 'Premium · Test mode' : 'Premium' }),
+    el('h2', { id: 'plan-title', textContent: title, tabIndex: -1 }),
+  ];
+  function changePlan(active) {
+    unlocked = preview && active;
+    if (!active) invite = '';
+    if (preview) {
+      try {
+        if (active) sessionStorage.setItem(trialKey, 'active');
+        else sessionStorage.removeItem(trialKey);
+      } catch {}
+    }
+    close();
     refresh();
-  };
-  const unlock = el('button', {
-    className: 'bar-button',
-    textContent: 'Check invite',
-    onclick: async () => {
+  }
+  function checkout() {
+    dialog.replaceChildren(
+      ...header('Review your upgrade'),
+      el('div', { className: 'plan-summary' }, [
+        el('strong', { textContent: 'Personal song studio' }),
+        copy('Import your scores, choose an arrangement and practise with guided lessons.'),
+        el('strong', { textContent: 'Due today · £0.00' }),
+      ]),
+      copy('Simulated checkout for this tab. No card, charge or renewal. Switch back to Free in My music.'),
+      action('Confirm test upgrade', () => changePlan(true), 'primary'),
+      action('Cancel', close),
+    );
+    dialog.querySelector('h2').focus();
+  }
+  function coachInvite() {
+    const status = el('p', { attrs: { role: 'status' } });
+    const field = el('input', {
+      type: 'password',
+      autocomplete: 'off',
+      placeholder: 'Private coach invite',
+      attrs: { 'aria-label': 'Private coach invite' },
+    });
+    const check = action('Check invite', async () => {
       const code = field.value.trim();
       if (!code) return;
-      unlock.disabled = true;
+      check.disabled = true;
       try {
         if (!(await call(code, { check: true })).active) throw Error();
-        if (dialog.open) {
+        if (dialog.open && check.isConnected) {
           invite = code;
-          granted();
+          field.value = '';
+          close();
+          refresh();
         }
       } catch {
-        status.textContent =
-          'Check your invite or coach service.' + (preview ? ' Local beta access does not require a code.' : '');
+        status.textContent = 'Could not verify the invite. Check the code and connection.';
       } finally {
-        unlock.disabled = false;
+        check.disabled = false;
       }
-    },
-  });
-  dialog.replaceChildren(
-    el('button', { textContent: 'Close', className: 'bar-button', onclick: () => dialog.close() }),
-    el('div', { className: 'eyebrow', textContent: 'Premium' }),
-    el('h2', { textContent: 'Learn your own music' }),
-    el('p', {
-      textContent:
-        'Import a MIDI or MusicXML score you have permission to use. Keep the original, try simpler and fuller arrangements, and learn a few bars at a time.',
-    }),
-    ...(preview
-      ? [
-          el('button', {
-            className: 'primary',
-            textContent: 'Try Premium locally',
-            onclick: () => {
-              unlocked = true;
-              granted();
-            },
-          }),
-          el('p', {
-            textContent:
-              'Private beta · Free until reload. Local arrangements and lessons use score analysis. No account or upload.',
-          }),
-        ]
-      : []),
-    el('h3', { textContent: 'Optional AI coach' }),
-    el('p', {
-      textContent:
-        'Invite only. Enable separately for each import in My music. Only numerical bar summaries go to the coach service and OpenAI.',
-    }),
-    field,
-    unlock,
-    status,
-  );
+    });
+    return el('details', {}, [
+      el('summary', { textContent: 'Have an AI coach invite?' }),
+      copy('Opt in for each import to share numerical bar summaries with the coach service and OpenAI.'),
+      field,
+      check,
+      status,
+    ]);
+  }
   return () => {
-    status.textContent = '';
+    const active = canImport();
+    dialog.replaceChildren(
+      ...header(active ? 'Your Premium plan' : 'Learn your own music'),
+      ...(active
+        ? [
+            copy('Add a piece to import a new score. Your saved music stays playable if you switch back to Free.'),
+            action('Switch to Free', () => changePlan(false)),
+          ]
+        : [
+            copy(
+              'The library, song lessons, theory and practice are free. Premium adds your personal song studio.',
+            ),
+            el('div', { className: 'plan-summary' }, [
+              el('strong', { textContent: 'Bring a song you love' }),
+              copy('Add MIDI or MusicXML you have permission to use. Your file stays on this device.'),
+              el('strong', { textContent: 'Learn it at your level' }),
+              copy('Try simpler or fuller arrangements and work through short lessons at your own pace.'),
+            ]),
+            ...(preview ? [action('Continue to checkout', checkout, 'primary')] : []),
+            action('Stay on Free', close),
+          ]),
+      ...(!invite ? [coachInvite()] : []),
+    );
     dialog.showModal();
   };
 }

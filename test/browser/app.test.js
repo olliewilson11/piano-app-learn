@@ -270,9 +270,7 @@ test('a stray wrong note while the finished piece waits at the top changes nothi
 test('a file that is not sheet music is refused and the list stays as it was', async () => {
   await withPage(async (page, baseUrl) => {
     await openLibrary(page, baseUrl);
-
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
+    await page.getByRole('button',{name:'My music'}).click();
     await page.locator('input[type="file"]').setInputFiles(fixture('broken.musicxml'));
     await page.getByText('This file could not be read as sheet music').waitFor();
 
@@ -285,8 +283,6 @@ test('a notation file from the device joins the list, opens, survives a reload a
   await withPage(async (page, baseUrl) => {
     await openLibrary(page, baseUrl);
 
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
     await page.locator('input[type="file"]').setInputFiles(fixture('two-hands.musicxml'));
     await page.getByRole('button', { name: 'two-hands', exact: true }).waitFor();
     await page.locator('input[type="file"]').setInputFiles(fixture('two-hands.mxl'));
@@ -315,8 +311,6 @@ test('a piece is named after its file, with the underscores of a downloaded file
     await openLibrary(page, baseUrl);
     const bytes = fs.readFileSync(fixture('two-hands.musicxml'));
 
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
     await page.locator('input[type="file"]').setInputFiles({ name: 'Minuet_in_G_Major__Bach.musicxml', mimeType: '', buffer: bytes });
     await page.getByText('Added Minuet in G Major Bach').waitFor();
 
@@ -327,8 +321,6 @@ test('a piece is named after its file, with the underscores of a downloaded file
 test('the list of pieces is complete when the store on the device answers late', async () => {
   await withPage(async (page, baseUrl) => {
     await openLibrary(page, baseUrl);
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
     await page.locator('input[type="file"]').setInputFiles(fixture('two-hands.musicxml'));
     await page.getByRole('button', { name: 'two-hands', exact: true }).waitFor();
 
@@ -343,8 +335,6 @@ test('the list of pieces is complete when the store on the device answers late',
 test('in a repeat the notes turn blue the first time through, are wiped when the music goes back, and turn blue again', async () => {
   await withPage(async (page, baseUrl) => {
     await openLibrary(page, baseUrl);
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
     await page.locator('input[type="file"]').setInputFiles(fixture('repeat.musicxml'));
     await page.getByRole('button', { name: 'repeat', exact: true }).click();
     await waitForPlayer(page);
@@ -371,8 +361,6 @@ test('in a repeat the notes turn blue the first time through, are wiped when the
 test('the count of clean bars is out of the bars the chosen hand plays', async () => {
   await withPage(async (page, baseUrl) => {
     await openLibrary(page, baseUrl);
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
     await page.locator('input[type="file"]').setInputFiles(fixture('left-rests.musicxml'));
     await page.getByRole('button', { name: 'left-rests', exact: true }).click();
     await waitForPlayer(page);
@@ -609,8 +597,6 @@ test('a file the chooser greys out can be picked from all files instead', async 
   await withPage(async (page, baseUrl) => {
     await openLibrary(page, baseUrl);
 
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
     const unfiltered = page.waitForEvent('filechooser');
     await page.getByRole('button',{name:'My music'}).click();
     await page.getByRole('button', { name: /all files/ }).click();

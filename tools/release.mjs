@@ -90,11 +90,24 @@ if (process.argv.includes('--build')) {
     mkdirSync(dirname(resolve(dir, path)), { recursive: true });
     copyFileSync(path, resolve(dir, path));
   }
-  if (process.argv.includes('--public'))
-    writeFileSync(
-      dir + '/index.html',
-      readFileSync('index.html', 'utf8').replace(/<meta name="private-beta"[^>]*>/, ''),
-    );
+  const edition = process.argv.includes('--public') ? 'public' : 'preview';
+  const marker = '<meta name="app-edition" content="lab">';
+  const index = readFileSync('index.html', 'utf8');
+  if (!index.includes(marker)) throw Error('Missing app edition');
+  writeFileSync(dir + '/index.html', index.replace(marker, marker.replace('lab', edition)));
+  writeFileSync(
+    dir + '/welcome.html',
+    readFileSync('welcome.html', 'utf8')
+      .replace('<!-- import-plan -->Use', 'With Premium, use')
+      .replace(
+        '<!-- coach-privacy -->',
+        `<p>
+          The optional AI coach requires an invite and consent for each import. It sends note counts, chord
+          sizes, jump distances, bass counts and bar lengths to the coach service and OpenAI. The score and
+          title stay on this device. Local lessons work without the AI service.
+        </p>`,
+      ),
+  );
   writeFileSync(
     dir + '/_headers',
     "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Permissions-Policy: microphone=(self), midi=(self), camera=()\n  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'\n/sw.js\n  Cache-Control: no-cache\n",

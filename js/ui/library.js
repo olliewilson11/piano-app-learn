@@ -1,4 +1,4 @@
-import { premiumAccess, canImport, hasCoach, coachPlan } from './premium.js';
+import { commercial, premiumAccess, canImport, hasCoach, coachPlan } from './premium.js';
 import { editions, levels, versionID } from '../score/arrange.js';
 import { readScore, songTools, studyLessons } from './song-study.js';
 import { readMidi } from '../score/midi.js';
@@ -231,7 +231,9 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
   const study = songTools(host, open);
   const showPremium = premiumAccess(host, () => {
     navigate('My music');
-    message.textContent = 'Premium ready. Choose Add a piece.';
+    message.textContent = canImport()
+      ? 'Premium ready. Choose Add a piece.'
+      : 'Free plan active. Your saved music is still here.';
   });
   function navigate(page, topic) {
     request++;
@@ -276,11 +278,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
         hand = lesson.hand;
       }
       if (closed || sequence !== request) return;
-      if (lesson?.day) {
-        state.page = 'Courses';
-        state.topic = 'year';
-      }
-      state.top = lesson?.day ? 0 : window.scrollY;
+      state.top = window.scrollY;
       onOpen({
         id: full.id,
         title: full.title,
@@ -447,31 +445,33 @@ export function mountLibrary(host, { onOpen, onDiagnostics }) {
     overview.dataset.page = state.page;
     hero.hidden = state.page !== 'Library';
     hint.hidden = state.page !== 'My music';
-    studio.hidden = hint.hidden;
+    studio.hidden = hint.hidden || !commercial;
     add.classList.toggle('locked', !canImport());
-    studio.replaceChildren(
-      el('strong', {
-        textContent: canImport() ? 'Premium · Personal song studio' : 'Premium · Learn your own music',
-      }),
-      ...(hasCoach()
-        ? [
-            el('label', {}, [
-              consent,
-              ' Use AI for the next import. Send note counts, chord sizes, jump distances, bass counts and bar lengths to the coach service and OpenAI. No file or title.',
-            ]),
-          ]
-        : [
-            el('button', {
-              className: 'bar-button',
-              textContent: canImport() ? 'AI coach invite' : 'Explore Premium',
-              onclick: showPremium,
-            }),
-          ]),
-    );
+    add.setAttribute('aria-label', 'Add a piece');
+    if (commercial)
+      studio.replaceChildren(
+        el('strong', {
+          textContent: canImport() ? 'Premium · Personal song studio' : 'Premium · Learn your own music',
+        }),
+        ...(hasCoach()
+          ? [
+              el('label', {}, [
+                consent,
+                ' Use AI for the next import. Send note counts, chord sizes, jump distances, bass counts and bar lengths to the coach service and OpenAI. No file or title.',
+              ]),
+            ]
+          : []),
+        el('button', {
+          className: 'bar-button',
+          textContent: canImport() ? 'Manage Premium' : 'Explore Premium',
+          onclick: showPremium,
+        }),
+      );
     if (hint.hidden) consent.checked = false;
     heading.textContent = state.page === 'Library' ? 'Song library' : state.page;
     const inLibrary = ['Library', 'My music', 'Favourites'].includes(state.page);
-    const section = inLibrary || state.page === 'Keyboard' ? 'Library' : state.page === 'Progress' ? 'Progress' : 'Home';
+    const section =
+      inLibrary || state.page === 'Keyboard' ? 'Library' : state.page === 'Progress' ? 'Progress' : 'Home';
     for (const b of nav.children) selected(b, b.textContent === section);
     for (const b of extra.children) selected(b, b.textContent === state.page);
     overview.hidden = inLibrary;

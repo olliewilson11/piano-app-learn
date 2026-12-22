@@ -2,7 +2,7 @@
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function onRequestPost({ request, env }) {
   if (!env.PREMIUM_INVITE || !env.OPENAI_API_KEY) return reply({ error: 'Unavailable' }, 503);
-  if (request.headers.get('Authorization') !== 'Bearer ' + env.PREMIUM_INVITE)
+  if (request.headers.get('X-Coach-Invite') !== env.PREMIUM_INVITE)
     return reply({ error: 'Access required' }, 403);
   if (request.headers.get('Origin') !== new URL(request.url).origin) return reply({}, 403);
   if (Number(request.headers.get('Content-Length')) > 32000) return reply({}, 413);

@@ -209,7 +209,6 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
       el('button', { className: primary ? 'primary' : 'bar-button', textContent, onclick });
     const actions = el('div', { className: 'lesson-actions' });
     if (passed && lesson.next) actions.append(button('Next lesson', () => onNext(lesson.next), true));
-    if (passed && lesson.day) actions.append(button('Daily path', onBack, true));
     actions.append(button(action, () => lessonDialog.close(), !actions.childElementCount));
     if (action === 'Start' && !mic && !midi)
       actions.append(
@@ -365,8 +364,7 @@ export function mountPlayer(host, { piece, onBack, onNext, testing = false }) {
       let result;
       if (lessonPassed) {
         const saved = finishLesson(lesson);
-        result = lesson.day ? 'Day ' + lesson.day + ' complete' : 'Lesson complete';
-        result += ' · ' + percent(correct, attempts) + '% accuracy';
+        result = 'Lesson complete · ' + percent(correct, attempts) + '% accuracy';
         if (!saved) result += ' · Could not save on this device.';
       } else if (session.hand !== lesson.hand || mode.value !== 'Learn') {
         result =

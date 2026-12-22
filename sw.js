@@ -33,7 +33,6 @@ const FILES = [
   'js/score/midi.js',
   'js/score/arrange.js',
   'js/ui/song-study.js',
-  'js/ui/path.js',
   'js/ui/premium.js',
   'js/store/db.js',
   'js/ui/diagnostics.js',

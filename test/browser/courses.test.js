@@ -42,8 +42,6 @@ test('a local MIDI file becomes a playable score and pop is filterable', async (
     await page.getByText('City Lights', { exact: true }).click();
     await page.waitForFunction(() => window.__test);
     await click(page, 'Pieces');
-    await page.getByRole('button',{name:/Add a piece/}).click();
-    await page.getByRole('button',{name:'Try Premium locally'}).click();
     await page.locator('input[type=file]').setInputFiles({
       name: 'local_song.mid',
       mimeType: 'audio/midi',

@@ -1,6 +1,6 @@
 # Personal song studio pilot
 
-Library → Add a piece opens the Premium panel. The private beta offers a temporary local trial. A learner can use MIDI and MusicXML files, create practice variations and learn short sections without sending the music to a service. Existing saved scores remain readable. Audio recordings, streaming links, automatic PDF transcription and automatic rights detection are outside this importer.
+On GitHub Pages, Library → Add a piece opens the file picker. In the [Cloudflare pilot](cloudflare.md) it opens a simulated upgrade. Test access lasts for this tab and can be reset in My music. A learner can use MIDI and MusicXML files, create practice variations and learn short sections without sending the music to a service. Existing saved scores remain readable. Audio recordings, streaming links, automatic PDF transcription and automatic rights detection are outside this importer.
 
 ## Optional coach
 
@@ -12,4 +12,4 @@ The coach chooses a two-to-four-bar section length, practice cues, melody spacin
 
 ## Commercial work remaining
 
-The public build excludes the local trial button. The current client gate is suitable for a demonstration only. Static client code is user-controlled. A shared invite is deliberately limited to a private pilot. No subscriptions, billing or production account service are connected. Before enabling any live endpoint set request throttling, revocation, quotas, usage alerts and a spending ceiling. For public release verify signed-in subscription entitlements server-side on each chargeable operation, implement cancellation and restore access, and decide how to support existing offline scores. Review distribution and cloud processing rights separately.
+Only the private build enables simulated checkout. The current client gate is suitable for a demonstration only. Static client code is user-controlled. A shared invite is deliberately limited to a private pilot. No subscriptions, billing or production account service are connected. Before enabling any live endpoint set request throttling, revocation, quotas, usage alerts and a spending ceiling. For public release verify signed-in subscription entitlements server-side on each chargeable operation, implement cancellation and restore access, and decide how to support existing offline scores. Review distribution and cloud processing rights separately.

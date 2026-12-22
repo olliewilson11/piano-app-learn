@@ -6,7 +6,7 @@ function post(body, code = 'pilot') {
   const request = new Request('https://piano.test/api/coach', {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: { Origin: 'https://piano.test', Authorization: 'Bearer ' + code },
+    headers: { Origin: 'https://piano.test', 'X-Coach-Invite': code },
   });
   return onRequestPost({ request, env });
 }

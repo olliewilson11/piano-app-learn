@@ -1981,92 +1981,8 @@ nav button[aria-pressed='true']:after {
     padding-right: 43px;
   }
 }
-.course-tabs,
-.answers,
-.day-strip {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 18px 0;
-}
-.course-tabs {
-  margin: 0 0 24px;
-  background: #e7edfa;
-  border-radius: 14px;
-  padding: 5px;
-  width: fit-content;
-}
-.course-tabs button,
-.day-strip button,
-.path .primary {
-  padding: 12px 18px;
-  border-radius: 10px;
-}
-.course-tabs [aria-pressed='true'],
-.day-strip [aria-pressed='true'] {
-  background: #315de9;
-  color: white;
-}
-.path {
-  max-width: 850px;
-  margin: auto;
-}
-.path h2 {
-  font-size: 28px;
-  letter-spacing: -1px;
-  margin: 10px 0;
-}
-.path p {
-  color: var(--ink-soft);
-  font-size: 16px;
-  line-height: 1.6;
-}
-.path select {
-  padding: 12px;
-  margin-top: 18px;
-  width: 100%;
-  border: 1px solid #dfe4ef;
-  background: white;
-  color: var(--ink);
-  border-radius: 12px;
-  font: inherit;
-}
-.day-strip button {
-  flex: 1;
-  background: white;
-  color: #254dbc;
-  border: 1px solid #dfe5f1;
-  padding: 12px 4px;
-}
-.day-content {
-  padding: clamp(14px, 3vw, 32px);
-  background: white;
-  border: 1px solid #dfe5f1;
-  border-radius: 20px;
-}
-.day-content > div:first-child {
-  color: #315de9;
-  font-weight: 650;
-}
-.path .task {
-  background: #f4f7ff;
-}
-@media (max-width: 520px) {
-  .path .task {
-    flex-wrap: wrap;
-  }
-  .path .primary {
-    width: 100%;
-  }
-  .course-tabs button {
-    padding: 10px 13px;
-  }
-  .day-strip {
-    gap: 3px;
-  }
-}
 .add.locked:after {
-  content: 'Pro';
+  content: 'Premium';
   font-size: 10px;
   letter-spacing: 0.4px;
   padding: 3px 6px;
@@ -2081,6 +1997,38 @@ nav button[aria-pressed='true']:after {
   background: #edf2ff;
   padding: 16px;
   border-radius: 12px;
+}
+.premium {
+  width: min(94%, 480px);
+}
+.premium .eyebrow {
+  padding: 10px 0 18px;
+  color: var(--teal-deep);
+}
+.premium details {
+  margin-top: 16px;
+  font-size: 15px;
+}
+.premium summary {
+  cursor: pointer;
+}
+.plan-summary {
+  margin: 18px 0;
+  padding: 18px;
+  background: var(--stand);
+  border-radius: 16px;
+}
+.plan-summary p {
+  font-size: 15px;
+}
+.plan-summary p + strong {
+  display: block;
+  margin-top: 16px;
+}
+.premium .primary {
+  width: 100%;
+  font-weight: 600;
+  cursor: pointer;
 }
 .premium .primary,
 .premium input {
@@ -2136,17 +2084,6 @@ nav button[aria-pressed='true']:after {
 }
 .songs .detail select {
   font-size: 13px;
-}
-.answers button {
-  flex: 1;
-  min-height: 46px;
-  min-width: 65px;
-}
-.answers button:disabled {
-  opacity: 0.7;
-}
-.answers button:focus {
-  background: #e3f5ef;
 }
 .study-panel .chapter {
   align-items: flex-start;
