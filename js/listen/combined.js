@@ -19,7 +19,7 @@ export function assist(event, target, frames, peaksAt, review) {
 
 export function combinedInput(status, deliver) {
   let worker, engine, source, timer, deadline, base, sent, ack, through;
-  let paused = false;
+  let paused = false, draining = false, slowdowns = [];
   let id = 0, frames = [], pending = [], enabled = false, ready = false;
 
   function clear() {
@@ -50,6 +50,8 @@ export function combinedInput(status, deliver) {
     id++;
     worker?.terminate();
     worker = null;
+    draining = false;
+    slowdowns = [];
     ready = false;
   }
 
@@ -58,6 +60,23 @@ export function combinedInput(status, deliver) {
     release();
     status('fallback', (slow ? 'Model fell behind. ' : 'Model unavailable. ') +
       'Using the usual listener. Switch off and on to retry.');
+    for (const item of outstanding) if (valid(item)) deliver(item.event);
+  }
+
+  function catchUp() {
+    // A burst of blocks after a browser stall can overwhelm a fast device.
+    // Let the worker finish its existing queue, but discard those frames.
+    // Stop spending battery if the device consistently cannot keep up.
+    const now = performance.now();
+    slowdowns = slowdowns.filter(t => now - t < 15000);
+    if (slowdowns.length >= 2) return fail(true);
+    slowdowns.push(now);
+    const outstanding = pending;
+    clear();
+    draining = true;
+    ready = false;
+    timer = setTimeout(() => fail(true), 3000);
+    status('recovering', 'Using the usual listener while the piano model catches up.');
     for (const item of outstanding) if (valid(item)) deliver(item.event);
   }
 
@@ -116,7 +135,15 @@ export function combinedInput(status, deliver) {
           ready = true;
           return reset();
         }
-        if (data.type !== 'listening' || data.id !== id || !source) return;
+        if (data.type !== 'listening' || data.id !== id) return;
+        if (draining) {
+          if (data.seq !== sent) return;
+          clearTimeout(timer);
+          draining = false;
+          ready = true;
+          return reset();
+        }
+        if (!source) return;
         ack = data.seq;
         through = base + data.through;
         for (const f of data.frames) frames.push({ ...f, at: base + f.at });
@@ -145,7 +172,7 @@ export function combinedInput(status, deliver) {
         return;
       }
       if (paused) reset(block.length);
-      if ((sent - ack) * 1024 > source.rate * .55) return fail(true);
+      if ((sent - ack) * 1024 > source.rate * .55) return catchUp();
       // Structured cloning preserves the original for calibration and tuning.
       worker.postMessage({ type: 'block', id, block, seq: ++sent });
     },

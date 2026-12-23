@@ -59,6 +59,19 @@ test('a chord with the wrong third names the missing note and the note that was 
   assert.deepEqual(v.wrong, [64]);
 });
 
+test('an ambiguous G4 cannot be an extra G4 or earn credit on its own', () => {
+  for (const midi of [66.58, 67.42]) {
+    const v = checkStep(look(chord([midi], { overtones: [] })), [67]);
+    assert.equal(v.verdict, 'wrong');
+    assert.deepEqual(v.missing, [67]);
+    assert.deepEqual(v.heard, []);
+    assert.deepEqual(v.wrong, []);
+  }
+  for (const midi of [66, 68]) {
+    assert.deepEqual(checkStep(look(chord([midi])), [67]).wrong, [midi]);
+  }
+});
+
 test('a wrong note is reported once, without its own loud overtones', () => {
   const v = checkStep(look(chord([64], { overtones: [0.6, 0.4, 0.2] })), [60]);
 

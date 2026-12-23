@@ -25,7 +25,10 @@ test('worker results follow the sample clock, drop obsolete targets and fall bac
   const original = globalThis.Worker;
   globalThis.Worker = class {
     constructor() { worker = this; }
-    postMessage(m) { if (m.type === 'start') this.id = m.id; }
+    postMessage(m) {
+      if (m.type === 'start') this.id = m.id;
+      if (m.type === 'block') this.lastSeq = m.seq;
+    }
     terminate() { this.terminated = true; }
     send(data) { this.onmessage({ data: { id: this.id, ...data } }); }
   };
@@ -52,11 +55,38 @@ test('worker results follow the sample clock, drop obsolete targets and fall bac
   src.expect(chord);
   worker.send({ type:'listening', seq: 0, frames, through: 768 });
   assert.equal(results.length, 1);
-  for (let i=0; i<30; i++) model.block(new Float32Array(1024));
+  const overload = () => {
+    for (let i = 0; i < 30; i++) model.block(new Float32Array(1024));
+  };
+  model.reset();
+  src.count += 35040;
+  const pending = { ...event, strike: 2.71 };
+  model.check(pending);
+  overload();
+  assert.equal(states.at(-1), 'recovering');
+  assert.equal(results.at(-1), pending);
+  model.check(event);
+  assert.equal(results.at(-1), event);
+  const stale = worker.id;
+  const drain = () => worker.send({ type:'listening', seq:worker.lastSeq, frames, through:768 });
+  worker.send({ type:'listening', seq:worker.lastSeq - 1, frames, through:768 });
+  assert.equal(states.at(-1), 'recovering');
+  drain();
+  assert.equal(states.at(-1), 'active');
+  assert.notEqual(worker.id, stale);
+  src.count += 35040;
+  model.check({ ...event, strike: 3.44 });
+  worker.send({ type:'listening', id:stale, seq:worker.lastSeq, frames, through:768 });
+  assert.equal(results.length, 3);
+  worker.send({ type:'listening', seq:0, frames, through:768 });
+  assert.equal(results.at(-1).combined, true);
+  overload();
+  drain();
+  overload();
   assert.equal(worker.terminated, true);
   model.check(event);
   assert.equal(results.at(-1), event);
-  assert.deepEqual(states, ['loading', 'active', 'active', 'fallback']);
+  assert.deepEqual(states.slice(-5), ['recovering', 'active', 'recovering', 'active', 'fallback']);
   model.close();
 });
 

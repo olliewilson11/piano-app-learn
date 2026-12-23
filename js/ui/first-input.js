@@ -36,7 +36,7 @@ export function pianoInput(strike, message) {
     speakerTimer,
     ready = false;
   const combined = combinedInput(state => {
-    select.title = { active: 'Combined listener', loading: 'Loading piano model', fallback: 'Usual listener' }[state] || '';
+    select.title = { active: 'Combined listener', loading: 'Loading piano model', recovering: 'Piano model catching up', fallback: 'Usual listener' }[state] || '';
   }, event => {
     if (!listener || !expected || speakerTimer) return;
     if (event.type === 'unclear') heard.show([]);

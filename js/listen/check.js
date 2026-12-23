@@ -168,7 +168,9 @@ export function checkStep({ now, pre = null, later = null, noise = null }, expec
     // Beside a correct key keep the stricter knock rejection.
     const minimum = missing.length && tuned ? DECAY : 1 / ROSE;
     if (later && levelAt(later, p.f) < p.a * minimum) continue;
-    if (!explained(p.f)) {
+    // A peak 30–50 cents off can round to the requested key without
+    // confirming it. It cannot also be evidence of an extra key.
+    if (!expected.includes(midi) && !audible.includes(midi) && !explained(p.f)) {
       // The skirt of a correct key can still have energy where a brief
       // click made a neighbouring peak. Require a distinct second peak.
       if (later && !missing.length) {

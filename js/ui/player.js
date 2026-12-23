@@ -135,7 +135,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     coach.modelStatus.textContent = text;
     settings.dataset.listener = state;
     settings.title = modelBadge.title = text || 'Practice coach';
-    modelBadge.textContent = { active: assisted ? 'Combined · ' + assisted : 'Combined', loading: 'Loading AI…', fallback: 'Usual mic' }[state] || '';
+    modelBadge.textContent = { active: assisted ? 'Combined · ' + assisted : 'Combined', loading: 'Loading AI…', recovering: 'Usual mic', fallback: 'Usual mic' }[state] || '';
     modelBadge.hidden = !mic || !modelBadge.textContent;
   }, event => {
     if (event.combined) modelBadge.textContent = 'Combined · ' + ++assisted;
