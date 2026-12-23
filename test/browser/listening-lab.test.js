@@ -34,7 +34,7 @@ test('the optional lab waits for a tap, rejects invalid files and never opens th
 
 test('live checks keep matching readings together and never tell the listener which note to omit', async () => {
   await withPage(async (page, url, errors) => {
-    // Replay the real C sample three times with a scripted worker. An
+    // Replay the real C sample for each prompt with a scripted worker. An
     // isolated late bass partial must not erase a completed check.
     await page.route('**/js/listen/mic.js', route => route.fulfill({
       contentType: 'text/javascript',
@@ -66,6 +66,7 @@ test('live checks keep matching readings together and never tell the listener wh
           const frames = [];
           if (seq === 69) frames.push({ at: 1600, notes: [48, 60, 64, 67], confidence: { 48: 1, 60: 1, 64: 1, 67: 1 } });
           if (seq === 92) frames.push({ at: 2112, notes: [48], confidence: { 48: .99 } });
+          if (seq === 183) frames.push({ at: 4240, notes: [48, 60], confidence: { 48: 1, 60: 1 } });
           send({ type: 'listening', id, seq, through, frames, timings: [] });
         }
       };
@@ -74,22 +75,53 @@ test('live checks keep matching readings together and never tell the listener wh
     await page.locator('#load').tap();
     await page.locator('#mic').tap();
     await page.waitForFunction(() => !!window.playClip);
-    for (const trial of ['full', 'middle', 'bass']) {
+    for (const [trial, right] of Object.entries({
+      full: 'C4 E4 G4', top: 'C4 E4', middle: 'C4 G4', bottom: 'E4 G4', bass: 'C4 E4 G4',
+    })) {
       await page.locator('#trial').selectOption(trial);
       assert.equal(await page.locator('#combined').textContent(), '—');
+      assert.equal(await page.locator('#treble').textContent(), 'Right' + right);
       await page.evaluate(() => window.playClip());
       assert.equal(await page.locator('#combined').textContent(), 'All four notes verified');
       assert.equal(await page.locator('#model').textContent(), 'C3 C4 E4 G4');
     }
+    // Reproduce WebKit's second verdict on the decay about 400 ms
+    // after the initial strike, then try again after a real pause. A
+    // later complete verdict must not overwrite an unclear retry either.
+    await page.locator('#chords button').nth(1).tap();
+    await page.locator('#chords button').nth(0).tap();
+    await page.evaluate(async () => {
+      const { ChordListener } = await import('./review.js');
+      const update = ChordListener.prototype.update;
+      ChordListener.prototype.update = function (frames, through) {
+        const results = update.call(this, frames, through);
+        if (results.length) this.tail = { at: results[0].at + 400, complete: !results[0].complete,
+          unexpected: [], unresolved: [67] };
+        if (this.tail && through >= this.tail.at + 500) {
+          results.push(this.tail);
+          this.tail = null;
+        }
+        return results;
+      };
+      window.playClip();
+    });
+    assert.equal(await page.locator('#combined').textContent(), 'All four notes verified');
+    assert.equal(await page.locator('#model').textContent(), 'C3 C4 E4 G4');
+    await page.evaluate(() => window.playClip());
+    assert.match(await page.locator('#combined').textContent(), /^Unclear/);
+    assert.equal(await page.locator('#model').textContent(), 'C3 C4');
     await page.locator('#chords button').nth(1).tap();
     assert.equal(await page.locator('#combined').textContent(), '—');
     assert.equal(await page.locator('#trial').inputValue(), 'full');
     await page.locator('#mic').tap();
     await page.locator('#copy').tap();
     const report = await page.evaluate(() => window.report);
+    assert.match(report, /Live · C major · Without G4/);
+    assert.match(report, /Live · C major · Without C4/);
     assert.match(report, /Live · C major · Without E4/);
     assert.match(report, /Live · C major · Without C3/);
-    assert.equal(report.match(/Combined · All four notes verified/g)?.length, 3);
+    assert.equal(report.match(/Combined · All four notes verified/g)?.length, 4);
+    assert.match(report, /Live · C major · All four notes\nCombined · Unclear/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);
   }, { mobile: true, prefix: '/piano-app-learn' });

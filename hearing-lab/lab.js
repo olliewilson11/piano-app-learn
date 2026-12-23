@@ -12,7 +12,7 @@ const micStatus = text => { $('#mic-status').textContent = text; };
 const progress = $('progress');
 const total = assets.reduce((sum, file) => sum + file.bytes, 0);
 let worker, timer, mic, session = 0, selected = 0, sent, started, measurements;
-let recent, first, lastNotes, lastClassic, lastStrike, classic, reference, acknowledged;
+let recent, first, lastNotes, lastClassic, lastStrike, settled, classic, reference, acknowledged;
 let results = '', trial = 'full';
 const liveReports = new Map();
 
@@ -46,15 +46,17 @@ function select(i, mode = 'full') {
   const { notes } = chords[i];
   // Only change the instructions. Both listeners always get the same
   // audio and the practice listener expects all four notes on every trial.
+  $('#trial option[value=top]').textContent = 'Without ' + noteName(notes[3]) + ' (top)';
+  $('#trial option[value=bottom]').textContent = 'Without ' + noteName(notes[1]) + ' (low right)';
   $('#trial option[value=middle]').textContent = 'Without ' + noteName(notes[2]) + ' (middle)';
   $('#trial option[value=bass]').textContent = 'Without ' + noteName(notes[0]) + ' (bass)';
   $('#bass').replaceChildren(hand('Left'), mode === 'bass' ? 'Rest' : noteName(notes[0]));
-  const right = mode === 'middle' ? [notes[1], notes[3]] : notes.slice(1);
+  const right = notes.slice(1).filter((_, i) => mode !== ['bottom', 'middle', 'top'][i]);
   $('#treble').replaceChildren(hand('Right'), noteNames(right));
   [...$('#chords').children].forEach((btn, n) => btn.setAttribute('aria-pressed', String(i === n)));
   $('#model').textContent = $('#standard').textContent = '—';
   showCheck('—');
-  lastStrike = -Infinity;
+  settled = lastStrike = -Infinity;
   $('#live-speed').textContent = '';
   $('#live-speed').hidden = true;
   $('#copied').textContent = 'Includes timings and the latest reading for each test you tried. No audio.';
@@ -256,7 +258,11 @@ $('#mic').onclick = async () => {
       // The slower neural model gets the same block on its own thread.
       for (const event of classic.push(block)) {
         if (event.heard) {
-          lastStrike = event.strike * 1000;
+          // This lab asks for one isolated attempt per second. The
+          // acoustic trigger can fire again on the same decaying chord.
+          const at = event.strike * 1000;
+          if (at < lastStrike + 1000) continue;
+          lastStrike = at;
           lastClassic = names(event.heard);
           showCheck('Checking…');
           $('#standard').textContent = lastClassic;
@@ -281,7 +287,7 @@ function showLive(data) {
     if (!notes.length) continue;
     // Between isolated attempts a fading partial can trigger a lone
     // model re-attack. Keep the paired result through the requested pause.
-    if (at > lastStrike + 500 && at < lastStrike + 1000) continue;
+    if (at < settled + 1000 || (at > lastStrike + 500 && at < lastStrike + 1000)) continue;
     if (at - first >= 350) {
       recent.clear();
       first = at;
@@ -296,7 +302,10 @@ function showLive(data) {
     $('#model').textContent = lastNotes;
   }
   for (const result of classic.update(data.frames, data.through)) {
-    if (result.at < lastStrike || first > result.at + 500) continue;
+    // Keep the first verdict, even if it was unclear. A model recovery
+    // on the tail must not replace it or clear its matching note names.
+    if (result.at < settled + 1000 || result.at < lastStrike || first > result.at + 500) continue;
+    settled = lastStrike = result.at;
     showCheck(describe(result), result.complete);
     if (first < result.at + 70) {
       lastNotes = '';
