@@ -160,3 +160,45 @@ test('an uncorroborated middle key stays unclear even if the acoustic listener c
   assert.equal(result.complete, false);
   assert.deepEqual(result.unresolved, [59]);
 });
+
+test('a held fifth needs a fresh strike even when its bass harmonic swells', () => {
+  const sequence = [
+    { ...hit(288, []), active: [67] },
+    hit(416, chord, { 67: .71 }),
+  ];
+  const spectrumAt = t => ({ peaks: t < 300 ? [{ f: 392, a: .01 }] :
+    [{ f: 130.81, a: 1 }, { f: 392, a: .8 }] });
+  const old = reviewChord(chord, { ...overlap, heard: chord }, sequence, spectrumAt, hands);
+  assert.equal(old.complete, false);
+  assert.deepEqual(old.unresolved, [67]);
+  sequence[1] = hit(416, chord);
+  assert.equal(reviewChord(chord, overlap, sequence, spectrumAt, hands).complete, true);
+});
+
+test('an isolated model extra must persist beyond the attack noise', () => {
+  const frames = [hit(416, [...chord, 66])];
+  const peaks = [{ f: 130.81, a: 1 }, { f: 392, a: .5 }];
+  const listen = () => reviewChord(chord, overlap, frames, () => ({ peaks }), hands);
+  assert.equal(listen().complete, true);
+  peaks.push({ f: 369.99, a: .4 });
+  assert.deepEqual(listen().unexpected, [66]);
+});
+
+test('a covered attack needs acoustic evidence, cannot predate the target and is processed once', async () => {
+  const { AttackHistory } = await import('../../hearing-lab/attack.js');
+  const source = { flux: [], sensitivity: 1, fluxFloor: 2 };
+  const frames = [hit(416, chord), hit(448, chord)];
+  const history = new AttackHistory();
+  assert.deepEqual(new AttackHistory().missed(source, frames, 864), []);
+  source.flux = [{ t: .24, v: 1 }, { t: .25, v: 5 }, { t: .26, v: 1 }];
+  assert.deepEqual(new AttackHistory().missed(source, frames, 864, 300), []);
+  assert.deepEqual(history.missed(source, frames, 800), []);
+  assert.deepEqual(history.missed(source, frames, 832), [250]);
+  assert.deepEqual(history.missed(source, frames, 864), []);
+  assert.deepEqual(history.missed(source, [hit(928, [48])], 1408), []);
+  const reviewed = new AttackHistory();
+  reviewed.mark(255);
+  assert.deepEqual(reviewed.missed(source, frames, 864), []);
+  assert.equal(new AttackHistory().align(source, frames, 150), 250);
+  assert.equal(new AttackHistory().align(source, [hit(310, [48]), ...frames], 150), 150);
+});

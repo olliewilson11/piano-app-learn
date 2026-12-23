@@ -1,0 +1,167 @@
+// A chord in a phrase needs a different check from an isolated chord.
+// Resonating strings can be much louder than the keys being struck.
+// The model's attack scores and the spectrum use the same sample clock.
+const frequency = key => 440 * 2 ** ((key - 69) / 12);
+const partials = [12, 19, 24, 28, 31, 34, 36];
+const amplitude = (window, hz) => (window.peaks || []).reduce((high, p) =>
+  Math.abs(1200 * Math.log2(p.f / hz)) < 30 ? Math.max(high, p.a) : high, 0);
+const active = (frames, key) => frames.some(f => f.active?.includes(key) || f.notes.includes(key));
+
+export function inPhrase(keys, reading, frames, peaksAt) {
+  const first = frames.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
+    f.notes.some(n => f.confidence[n] >= .4));
+  if (!first || !peaksAt) return;
+  const previous = frames.filter(f => f.at >= first.at - 480 && f.at < first.at - 34);
+  // Preserve the isolated, hand-by-hand check for a cold start and for
+  // widely separated hands. Don't combine attacks belonging to a retry.
+  if (!previous.some(f => f.notes.length || f.active?.length)) return;
+  const group = frames.filter(f => f.at >= Math.max(reading.at + 70, first.at - 34) &&
+    f.at <= first.at + 165);
+  const late = frames.some(f => f.at > first.at + 165 && f.at <= first.at + 320 &&
+    f.notes.some(n => keys.includes(n) && !group.some(g => g.notes.includes(n))));
+  if (late) return;
+  let before, after, later;
+  function partialsAt(n) {
+    before ??= peaksAt(first.at - 210);
+    after ??= peaksAt(first.at);
+    later ??= peaksAt(first.at + 115);
+    const f = frequency(n);
+    const top = Math.max(1e-10, ...(after.peaks || []).map(p => p.a));
+    return [1, 2, 3, 4, 5].map(i => {
+      const now = amplitude(after, f * i);
+      const prior = amplitude(before, f * i);
+      const tail = amplitude(later, f * i);
+      const level = Math.max(now, tail) / top;
+      return { present: now > 0 || tail > 0, rising: Math.max(now, tail) > prior * 1.6, level };
+    });
+  }
+
+  const heard = [], unresolved = [], unexpected = [];
+  const candidates = new Set([...keys, ...(reading.wrong ?? []), ...group.flatMap(f => f.notes)]);
+  for (const n of candidates) {
+    const scores = group.map(f => f.confidence[n] || 0);
+    const peak = Math.max(...scores);
+    const ringing = active(previous, n);
+    const upper = keys.some(k => partials.includes(n - k));
+    const lower = keys.some(k => partials.includes(k - n));
+    if (keys.includes(n)) {
+      let found = peak >= .5;
+      if (ringing && keys.includes(n - 19) && peak < .85) {
+        const harmonics = partialsAt(n);
+        found = peak >= .45 && harmonics[0].rising && harmonics[2].level >= .05;
+      } else if (!found && peak >= .01) {
+        const harmonics = partialsAt(n);
+        const rising = harmonics.filter(p => p.rising).length;
+        const corroborated = scores.filter(s => s >= .005).length > 1;
+        const fundamental = harmonics[0];
+        if (ringing) {
+          found = peak >= .35 || (peak >= .10 && rising >= 2 && fundamental.present) ||
+            (upper && peak >= .18 && fundamental.rising);
+        } else if (keys.includes(n - 19)) {
+          // The third partial of the bass alone can look like G4 over C3.
+          found = peak >= .3 && corroborated;
+        } else {
+          found = peak >= .22 ||
+            (upper && corroborated && harmonics[2].rising && harmonics[2].level > .25) ||
+            (fundamental.present && corroborated && (fundamental.rising || peak >= .06)) || (rising >= 2 && peak >= .03 && !lower);
+        }
+      }
+      (found ? heard : unresolved).push(n);
+    } else {
+      // A spurious octave often has a high attack score, even when
+      // there was no second keystroke. Check independent pitches too.
+      if (reading.wrong?.includes(n) && !upper && !lower) {
+        const tone = partialsAt(n)[0];
+        if (peak >= .25 || (tone.rising && tone.level >= .1)) {
+          unexpected.push(n);
+          continue;
+        }
+      }
+      if (peak < .5 || (upper && peak < .9 && keys.length > 1)) continue;
+      const harmonics = partialsAt(n);
+      const rising = harmonics.filter(p => p.rising).length;
+      if (ringing && (rising < 2 || upper) && peak < .97) continue;
+      if (peak >= .94 || (harmonics[0].present && (!ringing || peak > .68)) ||
+          (!lower && rising >= 2 && !ringing)) unexpected.push(n);
+    }
+  }
+  return { complete: !unresolved.length && !unexpected.length, heard, unresolved, unexpected, phrase: true };
+}
+
+function transient(source, hit) {
+  const near = source.flux.filter(f => Math.abs(f.t * 1000 - (hit.at - 160)) <= 55);
+  const peak = near.reduce((best, f) => f.v > (best?.v ?? 0) ? f : best, null);
+  if (!peak || peak.v < source.fluxFloor / source.sensitivity) return null;
+  const levels = near.map(f => f.v).sort((a, b) => a - b);
+  return peak.v > levels[levels.length >> 1] ? peak.t * 1000 : null;
+}
+
+// The streaming check sometimes folds a fresh attack into the tail of
+// the preceding chord. Revisit a local peak only when there is a new
+// model onset, an acoustic transient and no matching verdict. The delay
+// allows even the last (469 ms) acoustic look to finish first.
+export class AttackHistory {
+  constructor() {
+    this.checked = [];
+    this.through = -Infinity;
+  }
+
+  mark(at) {
+    this.checked = this.checked.filter(t => t >= at - 1400);
+    this.checked.push(at);
+  }
+
+  align(source, frames, at) {
+    // A release can fire the acoustic trigger ahead of the chord. Only
+    // move the mark to a second transient when there was no model attack
+    // on the first one. Leave a genuine two-hand spread alone.
+    const hit = frames.find(f => f.at >= at + 70 && f.notes.length);
+    if (!hit || hit.at <= at + 235 || hit.at > at + 320) return at;
+    const adjusted = transient(source, hit);
+    if (adjusted === null || this.checked.some(t => t !== at && Math.abs(adjusted - t) < 140)) return at;
+    this.mark(adjusted);
+    return adjusted;
+  }
+
+  missed(source, frames, through, since = 0) {
+    const earliest = this.through;
+    this.through = through - 416;
+    this.checked = this.checked.filter(t => t >= through - 1400);
+    const recovered = [];
+    if (source.calibration || !source.flux.length) return recovered;
+    const hits = frames.filter(f => f.notes.some(n => f.confidence[n] >= .45));
+    for (const hit of hits) {
+      if (hit.at <= earliest || hit.at > this.through || hit.at - 160 < since) continue;
+      if (hits.some(f => f.at < hit.at && hit.at - f.at < 192)) continue;
+      // A lone partial re-triggering during decay is not another chord.
+      // It must not erase the previous result or fire on the next step.
+      const pitches = new Set(hits.filter(f => f.at >= hit.at && f.at <= hit.at + 160).flatMap(f => f.notes));
+      if (pitches.size < 2) continue;
+      const at = transient(source, hit);
+      if (at === null || at < since || this.checked.some(t => Math.abs(at - t) < 140)) continue;
+      this.mark(at);
+      recovered.push(at);
+    }
+    return recovered;
+  }
+}
+
+// Piano attacks can throw a burst of neighbouring model pitches on a
+// phone mic. A genuinely independent extra should have a fundamental
+// or independent low partials after the initial key noise.
+export function sustainedExtra(n, keys, at, peaksAt) {
+  if (!peaksAt) return true;
+  const sound = peaksAt(at + 100);
+  if (!sound.peaks?.length) return true;
+  const level = hz => amplitude(sound, hz);
+  const top = Math.max(...sound.peaks.map(p => p.a));
+  const f = frequency(n);
+  if (level(f) >= .06 * top) return true;
+  return [2, 3, 4, 5].filter(h => {
+    const shared = keys.some(k => {
+      const ratio = h * f / frequency(k);
+      return Math.abs(1200 * Math.log2(ratio / Math.round(ratio))) < 30;
+    });
+    return !shared && level(h * f) > .04 * top;
+  }).length >= 2;
+}

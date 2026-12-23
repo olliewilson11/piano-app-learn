@@ -32,9 +32,9 @@ for (const { input, notes, hands, played, kind, delay, balance } of examples) {
     }
     const frames = [];
     for (const frame of convert(block)) {
-      const { attacks, confidence } = await listener.run(frame);
+      const { attacks, confidence, active } = await listener.run(frame);
       through += FRAME_MS;
-      frames.push({ at: through, notes: attacks, confidence });
+      frames.push({ at: through, notes: attacks, confidence, active });
       // Only the old offline comparison was given the fixture start time.
       if (through <= (set === 'original' ? 250 : 240) + 500) {
         for (const key of attacks) detected.add(key);

@@ -36,6 +36,7 @@ export class StepListener {
     this.settledUntil = -Infinity;                    // end of the sound the last verdict was based on
     this.pending = [];                                // strikes waiting for their looks
     this.expected = null;
+    this.expectedSince = 0;
     this.targetAt = null; // Timed runs resolve the expected step at strike time.
     this.sensitivity = 1;
     this.noise = null;
@@ -55,6 +56,7 @@ export class StepListener {
 
   /** The next step, with optional MIDI groups per hand. Pass null to idle. */
   expect(step) {
+    this.expectedSince = this.count * 1000 / this.rate;
     this.expected = step ? {
       notes: [...step.notes],
       sounding: [...(step.sounding ?? [])],

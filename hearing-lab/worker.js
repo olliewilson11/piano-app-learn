@@ -55,8 +55,8 @@ async function compare(block) {
     const notes = await listener.run(frame);
     const elapsed = performance.now() - start;
     index++;
-    if (notes.attacks.length || Object.keys(notes.confidence).length) {
-      frames.push({ at: index * FRAME_MS, notes: notes.attacks, confidence: notes.confidence });
+    if (notes.active.length || Object.keys(notes.confidence).length) {
+      frames.push({ at: index * FRAME_MS, notes: notes.attacks, active: notes.active, confidence: notes.confidence });
     }
     if (!test || index * FRAME_MS >= 410) timings.push(elapsed);
   }

@@ -58,8 +58,7 @@ def matches(score):
             yield name, kind, round(t, 4), after
 
 
-def maestro(root):
-    from symusic import Score
+def midi_archive(root):
     archive = root / 'midi.zip'
     if not archive.exists():
         with urlopen(MIDI, timeout=180) as r:
@@ -69,6 +68,12 @@ def maestro(root):
         archive.write_bytes(data)
     if digest(archive.read_bytes()) != MIDI_HASH:
         raise ValueError('Check the local MIDI archive')
+    return archive
+
+
+def maestro(root):
+    from symusic import Score
+    archive = midi_archive(root)
     with zipfile.ZipFile(archive) as z:
         prefix = 'maestro-v3.0.0/'
         rows = csv.DictReader(io.TextIOWrapper(z.open(prefix + 'maestro-v3.0.0.csv')))
@@ -89,6 +94,90 @@ def maestro(root):
                 last = offset + 4 * round(sr * (t + min(.79, after - .01))) - 1
                 yield dict(file=f'{index}-{t}.pcm', path=path, split=row['split'], t=t, sr=sr,
                            keys=CHORDS[group], group=group, kind=kind, onsetMs=1260), read_range(path, first, last)
+
+
+# A fixed, paired challenge. Keep whole performances apart, including
+# recordings already used for the original three-chord experiment.
+def attacks(score, duration):
+    notes = sorted((n.time, n.pitch, n.velocity, n.duration)
+                   for tr in score.tracks for n in tr.notes)
+    for i, (t, _, _, _) in enumerate(notes):
+        if t < 1.3 or t > duration - 1:
+            continue
+        if i and round(t - notes[i-1][0], 4) < .30:
+            continue
+        j = i + 1
+        while j < len(notes) and notes[j][0] - t < .12:
+            j += 1
+        after = round(notes[j][0] - t, 4) if j < len(notes) else 2
+        if not 2 <= j-i <= 5 or after < .55:
+            continue
+        keys = sorted(n[1] for n in notes[i:j])
+        if keys[0] < 36 or keys[-1] > 88 or len(set(keys)) < len(keys):
+            continue
+        held = sorted({p for start, p, _, length in notes[max(0, i-100):i]
+                       if start + length > t and p not in keys and 36 <= p <= 88})
+        yield round(t, 5), after, keys, held
+
+
+def contrast(name, keys, held):
+    # Fix the control before decoding any audio. If the score drops a
+    # played key the performance has an extra, and vice versa.
+    h = hashlib.sha256(name.encode()).digest()
+    key = keys[h[0] % len(keys)]
+    rest = [n for n in keys if n != key]
+    choice = h[3] % 4
+    if choice == 0:
+        return 'extra', rest
+    if choice == 1:
+        step = 1 if h[1] % 2 else -1
+        other = next(key + d * step for d in (1, -1, 2, -2)
+                     if key + d * step not in keys and key + d * step >= 36)
+        return 'substitute', sorted(rest + [other])
+    if choice == 3 and held:
+        return 'held', sorted(keys + held[:1])
+    options = list(dict.fromkeys(k+d for k in keys for d in (3, 4, 7, 12, 19, -12, -7, -3, -4)
+                                 if 36 <= k+d <= 88 and k+d not in keys))
+    return 'omit', sorted(keys + [options[h[2] % len(options)]])
+
+
+def paired(root, split):
+    from symusic import Score
+    from random import Random
+    archive = midi_archive(root)
+    candidates = {}
+    with zipfile.ZipFile(archive) as z:
+        prefix = 'maestro-v3.0.0/'
+        rows = csv.DictReader(io.TextIOWrapper(z.open(prefix + 'maestro-v3.0.0.csv')))
+        for index, row in enumerate(rows):
+            if row['split'] != split:
+                continue
+            score = Score.from_midi(z.read(prefix + row['midi_filename'])).to('second')
+            if any(matches(score)):
+                continue
+            choices = list(attacks(score, float(row['duration'])))
+            if choices:
+                candidates[index] = (row['audio_filename'], choices)
+
+    rng = Random({'train': 8127, 'validation': 7331, 'test': 9797}[split])
+    indices = sorted(candidates)
+    rng.shuffle(indices)
+    for index in indices[:640]:
+        path, choices = candidates[index]
+        t, after, keys, held = rng.choice(choices)
+        name = f'{index}-{t}'
+        kind, control = contrast(name, keys, held)
+        header = read_range(path, 0, 1023)
+        with wave.open(io.BytesIO(header)) as wav:
+            if wav.getnchannels() != 2 or wav.getsampwidth() != 2:
+                raise ValueError('Expected stereo PCM16')
+            sr = wav.getframerate()
+        offset = header.index(b'data') + 8
+        first = offset + 4 * round(sr * (t - 1.26))
+        last = offset + 4 * round(sr * (t + min(.79, after - .01))) - 1
+        data = read_range(path, first, last)
+        yield dict(file=name+'.pcm', path=path, split=split, t=t, sr=sr, keys=keys,
+                   group=split, kind='complete', control=control, error=kind, onsetMs=1260), data
 
 
 # Time in seconds and candidate pitches from an independent spectrum inspection.
@@ -186,7 +275,10 @@ def tuning(root, mono=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    sources = {'maestro': (maestro, 71), 'phones': (phones, 42), 'tuning': (tuning, 78),
+    sources = {'paired-train': (lambda root: paired(root, 'train'), 640),
+               'paired-validation': (lambda root: paired(root, 'validation'), 125),
+               'paired-test': (lambda root: paired(root, 'test'), 152),
+               'maestro': (maestro, 71), 'phones': (phones, 42), 'tuning': (tuning, 78),
                'tuning-mono': (lambda root: tuning(root, mono=True), 78)}
     parser.add_argument('source', choices=sources)
     parser.add_argument('directory', type=Path, help='Use separate directories outside the published site')

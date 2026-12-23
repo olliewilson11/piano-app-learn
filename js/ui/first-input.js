@@ -39,6 +39,11 @@ export function pianoInput(strike, message) {
     select.title = { active: 'Combined listener', loading: 'Loading piano model', recovering: 'Piano model catching up', fallback: 'Usual listener' }[state] || '';
   }, event => {
     if (!listener || !expected || speakerTimer) return;
+    if (event.type === 'overlap') {
+      heard.show(event.heard);
+      message('I heard more than one note. Release the keys and play just one.');
+      return;
+    }
     if (event.type === 'unclear') heard.show([]);
     if (event.type !== 'verdict') return;
     heard.show(event.heard, event.verdict === 'wrong');

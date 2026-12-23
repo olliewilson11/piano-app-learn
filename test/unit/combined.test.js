@@ -139,3 +139,43 @@ test('no microphone means no worker, and pauses resume on the new sample clock',
   model.close();
   assert.ok(worker.stopped);
 });
+
+test('a disputed chord can be rechecked without charging a new mistake or crediting a held key', () => {
+  const previous = { ...hit(288, []), active: [67] };
+  const peaksAt = () => ({ peaks: [{ f: 130.81, a: 1 }] });
+  const acoustic = { ...event, type: 'verdict', verdict: 'right', heard: chord.notes, unchecked: [] };
+  const result = assist(acoustic, chord, [previous, hit(416, [48,60,64])], peaksAt, reviewChord);
+  assert.equal(result.type, 'overlap');
+  assert.deepEqual(result.heard, [48,60,64]);
+  assert.equal(result.verdict, undefined);
+  const wrong = { ...acoustic, verdict: 'wrong', wrong: [65], heard: [48,60,65] };
+  assert.equal(assist(wrong, chord, [previous, hit(416, [...chord.notes,65])], peaksAt, reviewChord), wrong);
+  assert.equal(assist(wrong, chord, [previous, hit(416, chord.notes)], peaksAt, reviewChord).combined, true);
+});
+
+test('tuning correction normalises the model pitch and preserves the wall-clock duration', async () => {
+  const { modelRate } = await import('../../js/listen/combined.js');
+  const { resampler, FRAME_MS } = await import('../../hearing-lab/model.js');
+  for (const rate of [44100, 48000]) {
+    for (const hz of [430, 440, 450]) {
+      const adjusted = modelRate(rate, 1200 * Math.log2(hz / 440));
+      const input = Float32Array.from({ length: 3 * rate }, (_, i) => Math.sin(i * 2 * Math.PI * hz / rate));
+      const frames = resampler(adjusted)(input);
+      const clock = frames.length * FRAME_MS * adjusted / rate;
+      assert.ok(Math.abs(clock - 3000) < 34);
+      const data = Float32Array.from(frames.flatMap(f => [...f]));
+      const crossings = data.reduce((count, x, i) => count + (x >= 0 && data[i - 1] < 0), 0);
+      assert.ok(Math.abs(16000 * crossings / data.length - 440) < .5);
+    }
+  }
+});
+
+test('a clear single note can be disputed by a simultaneous extra but not the next beat', () => {
+  const good = { type: 'verdict', strike: .25, verdict: 'right', heard: [64], unchecked: [], wrong: [] };
+  const target = { notes: [64] };
+  const check = extra => assist(good, target, [hit(416, [64]), hit(extra, [66])], null, reviewChord);
+  assert.deepEqual(check(448).heard, [64, 66]);
+  assert.equal(check(448).type, 'overlap');
+  assert.equal(check(576), good);
+  assert.equal(assist(good, { ...target, sounding: [66] }, [hit(416, [64,66])], null, reviewChord), good);
+});

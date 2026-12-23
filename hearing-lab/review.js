@@ -1,7 +1,10 @@
-// Combine evidence for a single isolated chord in the Listening lab.
+// Combine evidence for one chord in practice or the Listening lab.
 // All times are sample-clock milliseconds, independent of worker speed.
+import { inPhrase, AttackHistory, sustainedExtra } from './attack.js';
 import { StepListener } from '../js/listen/stream.js';
 import { spectrum, pickPeaks, levelAt } from '../js/listen/spectrum.js';
+
+export { AttackHistory };
 
 const frequency = key => 440 * 2 ** ((key - 69) / 12);
 const close = (a, b) => Math.abs(1200 * Math.log2(a / b)) < 30;
@@ -39,6 +42,17 @@ function upperEvidence(key, keys, lower, { peaks, spec }) {
   });
 }
 
+// A fifth above the octave can disappear from the attack list while
+// two strong low partials and a third, higher partial remain audible.
+// Require the whole pattern, not just the bass string's third harmonic.
+function strongFifth(key, sound) {
+  if (!sound?.peaks?.length) return false;
+  const top = Math.max(...sound.peaks.map(p => p.a));
+  const [fundamental, second, third] = [1, 2, 3].map(h => sound.peaks.reduce((a, p) =>
+    close(p.f, h * frequency(key)) ? Math.max(a, p.a / top) : a, 0));
+  return fundamental > .5 && fundamental > 1.2 * second && second > .2 && third > .055;
+}
+
 function peak(frames, key) {
   return frames.reduce((best, frame) => {
     const score = frame.confidence[key] || 0;
@@ -52,11 +66,19 @@ function peak(frames, key) {
 function handAttack(hand, group) {
   const hits = hand.map(key => peak(group, key)).filter(hit => hit.score >= 0.5);
   if (!hits.length) return null;
-  const strength = t => hits.reduce((sum, hit) => sum + (Math.abs(hit.at - t) <= 32 ? hit.score : 0), 0);
+  const strength = t => hits.reduce((sum, hit) => sum + (Math.abs(hit.at - t) <= 34 ? hit.score : 0), 0);
   return hits.reduce((a, b) => strength(a.at) >= strength(b.at) ? a : b).at;
 }
 
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
+  const spectra = new Map();
+  const read = peaksAt;
+  if (read) peaksAt = t => {
+    if (!spectra.has(t)) spectra.set(t, read(t));
+    return spectra.get(t);
+  };
+  const phrase = inPhrase(keys, reading, frames, peaksAt);
+  if (phrase) return phrase;
   const confirmed = new Set(reading.heard.filter(k => keys.includes(k)));
   const window = frames.filter(frame => frame.at >= reading.at + 70 && frame.at <= reading.at + 500);
   const first = window.find(frame => frame.notes.length);
@@ -65,7 +87,8 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   for (const frame of group) {
     for (const k of frame.notes) {
       if (!keys.includes(k) && frame.confidence[k] >= 0.9 &&
-          !keys.some(key => harmonic(k, key) || harmonic(key, k))) unexpected.add(k);
+          !keys.some(key => harmonic(k, key) || harmonic(key, k)) &&
+          sustainedExtra(k, keys, frame.at, peaksAt)) unexpected.add(k);
     }
   }
 
@@ -83,7 +106,7 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   for (const [i, hand] of hands.entries()) {
     const at = anchors[i];
     if (at === null || unexpected.size) continue;
-    const near = group.filter(frame => Math.abs(frame.at - at) <= 64);
+    const near = group.filter(frame => Math.abs(frame.at - at) <= 67);
     // A clean attack outside the bass harmonic series anchors the hand.
     // An ambiguous note that appears only later needs acoustic evidence.
     const anchorKeys = hand.filter(n => confirmed.has(n) && !keys.some(k => harmonic(n, k)));
@@ -92,7 +115,13 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
     for (const key of hand) {
       const { score, at: onset } = peak(near, key);
       const lower = keys.find(base => harmonic(key, base));
+      if (key - lower === 19 && score < .05 && strongAnchor && near.some(f => f.notes.includes(lower)) &&
+          strongFifth(key, peaksAt?.(at + 96))) {
+        confirmed.add(key);
+        continue;
+      }
       if (confirmed.has(key)) {
+        if (key - lower === 19 && score < .01 && !upperEvidence(key, keys, lower, peaksAt?.(at) ?? {})) confirmed.delete(key);
         if (lower && score < 0.01 && anchors.some(t => t !== null && Math.abs(t - at) > 80)) confirmed.delete(key);
         continue;
       }
@@ -101,9 +130,13 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
         continue;
       }
       if (reading.missing?.includes(key)) continue;
-      const together = near.some(frame => anchored(frame, 0.6) && onset <= frame.at && frame.at - onset <= 32) &&
+      const together = near.some(frame => anchored(frame, 0.6) && onset <= frame.at && frame.at - onset <= 34) &&
         near.some(frame => frame.at === onset && frame.notes.includes(key));
-      if (together || (strongAnchor && lower && score >= 0.01 && upperEvidence(key, keys, lower, peaksAt(at)))) confirmed.add(key);
+      const body = key - lower === 12 && score >= .25 && strongAnchor && peaksAt?.(at).peaks;
+      const octave = body && [1, 2].every(h => body.some(p =>
+        close(p.f, frequency(key) * h) && p.a > .25 * Math.max(...body.map(q => q.a))));
+      if (octave || together || (strongAnchor && lower && score >= 0.01 &&
+          upperEvidence(key, keys, lower, peaksAt?.(at) ?? {}))) confirmed.add(key);
     }
   }
   const unresolved = keys.filter(k => !confirmed.has(k));
@@ -119,12 +152,18 @@ export class ChordListener extends StepListener {
     this.expect({ notes, hands });
     this.reviews = [];
     this.frames = [];
+    this.history = new AttackHistory();
+    this.since = 0;
   }
 
   push(block) {
+    if (this.calibration) this.since = this.calibration.until * 1000 / this.rate;
     const events = super.push(block);
     for (const event of events) {
-      if (event.heard) this.reviews.push({ ...event, at: event.strike * 1000 });
+      if (event.heard) {
+        this.history.mark(event.strike * 1000);
+        this.reviews.push({ ...event, at: event.strike * 1000 });
+      }
     }
     return events;
   }
@@ -132,8 +171,13 @@ export class ChordListener extends StepListener {
   update(frames, through) {
     this.frames.push(...frames);
     const results = [];
+    for (const at of this.history.missed(this, this.frames, through, this.since)) {
+      this.reviews.push({ at, heard: [], recovered: true });
+    }
+    this.reviews.sort((a, b) => a.at - b.at);
     while (this.reviews.length && this.reviews[0].at + 500 <= through) {
       const reading = this.reviews.shift();
+      reading.at = this.history.align(this, this.frames, reading.at);
       const peaksAt = t => {
         const start = Math.round((t - 120) * this.rate / 1000);
         const end = Math.round((t + 20) * this.rate / 1000);
@@ -141,7 +185,8 @@ export class ChordListener extends StepListener {
         return samples ? pitchPeaks(samples, this.rate) : {};
       };
       const { notes, hands } = this.expected;
-      results.push({ at: reading.at, ...reviewChord(notes, reading, this.frames, peaksAt, hands) });
+      const result = reviewChord(notes, reading, this.frames, peaksAt, hands);
+      results.push({ at: reading.at, ...result });
     }
     this.frames = this.frames.filter(frame => frame.at >= through - 1000);
     return results;

@@ -2,23 +2,49 @@
 // readings. The streaming listener owns the clock, strike and score target.
 // A model prediction alone can never invent an attack or a new mistake.
 export function assist(event, target, frames, peaksAt, review) {
-  if (!target?.notes.length || event.wrong?.length || !frames.length) return event;
+  if (!target?.notes.length || !frames.length) return event;
   const { notes, sounding = [] } = target;
   const hands = target.hands ?? (target.targets && [0, 1]
     .map(staff => target.targets.filter(n => n.staff === staff).map(n => n.midi))
     .filter(group => group.length));
-  const allowed = frames.map(frame => ({
-    ...frame, notes: frame.notes.filter(n => !sounding.includes(n)),
-  }));
+  const allowed = sounding.length ? frames.map(frame => ({
+    ...frame, notes: frame.notes.filter(n => !sounding.includes(n) || notes.includes(n)),
+  })) : frames;
   const reading = { ...event, at: event.strike * 1000, heard: event.heard ?? [] };
   const result = review(notes, reading, allowed, peaksAt, hands);
-  if (!result.complete) return event;
+  if (!result.complete) {
+    // Keep a clear single note fast, but don't ignore a second strong
+    // simultaneous attack. A subsequent melody note is a different step.
+    if (notes.length === 1 && event.verdict === 'right' && result.unexpected.length) {
+      const onset = allowed.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
+        f.notes.includes(notes[0]));
+      const extras = result.unexpected.filter(n => onset && allowed.some(f =>
+        Math.abs(f.at - onset.at) <= 66 && f.notes.includes(n) && f.confidence[n] >= .70));
+      if (extras.length) return { type: 'overlap', strike: event.strike, heard: [...notes, ...extras], extra: true };
+    }
+    // Contradictory evidence should neither advance nor cost the learner
+    // a mistake. Never promote a model-only extra to a wrong note.
+    if ((event.recovered || (notes.length > 1 && event.verdict === 'right')) && (result.phrase || result.unexpected.length ||
+        allowed.some(f => f.notes.length && f.at >= reading.at + 70 && f.at <= reading.at + 235))) {
+      return { type: 'overlap', strike: event.strike, heard: [...result.heard, ...result.unexpected],
+        extra: result.unexpected.length > 0 };
+    }
+    return event;
+  }
+  if (event.verdict === 'right' && !event.unchecked.length) return event;
   return { ...event, type: 'verdict', verdict: 'right', heard: [...notes],
     wrong: [], missing: [], unchecked: [], combined: true };
 }
 
+// The model assumes A4 = 440 Hz. Convert the input pitch and then
+// convert frame times back to the device clock to avoid cumulative drift.
+export function modelRate(rate, cents) {
+  const tuned = rate / 2 ** (cents / 1200);
+  return tuned >= 16000 && tuned <= 192000 ? tuned : rate;
+}
+
 export function combinedInput(status, deliver) {
-  let worker, engine, source, timer, deadline, base, sent, ack, through;
+  let worker, engine, source, timer, deadline, base, sent, ack, through, history, scale;
   let paused = false, draining = false, slowdowns = [];
   let id = 0, frames = [], pending = [], enabled = false, ready = false;
 
@@ -40,7 +66,10 @@ export function combinedInput(status, deliver) {
     paused = false;
     base = through = (source.count - offset) * 1000 / source.rate;
     sent = ack = 0;
-    worker.postMessage({ type: 'start', id, sampleRate: source.rate });
+    history = new engine.AttackHistory();
+    const sampleRate = modelRate(source.rate, source.tuneCents);
+    scale = sampleRate / source.rate;
+    worker.postMessage({ type: 'start', id, sampleRate });
     status('active', 'Active. The number beside Combined counts extra steps verified in this song.');
   }
 
@@ -85,6 +114,25 @@ export function combinedInput(status, deliver) {
       (item.timeline || item.target === source.expected);
   }
 
+  function peaksAt(t) {
+    const start = Math.round((t - 120) * source.rate / 1000);
+    const end = Math.round((t + 20) * source.rate / 1000);
+    const pcm = source._slice(start, end - start);
+    return pcm ? engine.pitchPeaks(pcm, source.rate * scale) : {};
+  }
+
+  function recover() {
+    if (source.targetAt || !source.expected) return;
+    const target = source.expected;
+    const since = Math.max(base, source.expectedSince);
+    for (const at of history.missed(source, frames, through, since)) {
+      if (target !== source.expected) break;
+      const event = { type: 'unclear', strike: at / 1000, heard: [], recovered: true };
+      const result = assist(event, target, frames, peaksAt, engine.reviewChord);
+      if (result.combined || result.type === 'overlap') deliver(result);
+    }
+  }
+
   function flush() {
     clearTimeout(deadline);
     while (pending.length) {
@@ -94,20 +142,32 @@ export function combinedInput(status, deliver) {
         deadline = setTimeout(flush, remaining);
         return;
       }
-      pending.shift();
-      if (!valid(item)) continue;
+      if (!valid(item)) {
+        pending.shift();
+        continue;
+      }
       const { target, timeline, event } = item;
       // A neural onset trails the key by about 160 ms. Do not borrow
       // evidence from another beat or from a later retry.
       const group = frames.filter(f => f.at <= item.end &&
         (!timeline || timeline((f.at - 160) / 1000) === target));
-      const peaksAt = t => {
-        const start = Math.round((t - 120) * source.rate / 1000);
-        const end = Math.round((t + 20) * source.rate / 1000);
-        const pcm = source._slice(start, end - start);
-        return pcm ? engine.pitchPeaks(pcm, source.rate) : {};
-      };
-      deliver(assist(event, target, group, peaksAt, engine.reviewChord));
+      const at = event.strike * 1000;
+      if (!timeline && !item.aligned) {
+        const adjusted = history.align(source, group, at);
+        if (adjusted !== at) item.aligned = adjusted;
+      }
+      const strike = item.aligned ? { ...event, strike: item.aligned / 1000 } : event;
+      const result = assist(strike, target, group, peaksAt, engine.reviewChord);
+      // A tentative early chord may still be waiting for the other hand.
+      // Finish only disputed, untimed chords on the lab's 500 ms clock.
+      if (!timeline && target.notes.length > 1 && through >= item.end &&
+          item.end < at + 500 && result.verdict !== 'right') {
+        item.end = at + 500;
+        item.until = performance.now() + Math.max(0, item.end - through) + 125;
+        continue;
+      }
+      pending.shift();
+      deliver(result);
     }
   }
 
@@ -145,10 +205,11 @@ export function combinedInput(status, deliver) {
         }
         if (!source) return;
         ack = data.seq;
-        through = base + data.through;
-        for (const f of data.frames) frames.push({ ...f, at: base + f.at });
+        through = base + data.through * scale;
+        for (const f of data.frames) frames.push({ ...f, at: base + f.at * scale });
         frames = frames.filter(f => f.at >= through - 1200);
         flush();
+        if (ready && source) recover();
       };
       current.postMessage({ type: 'load', warmup: true });
     } catch {
@@ -171,18 +232,21 @@ export function combinedInput(status, deliver) {
         paused = true;
         return;
       }
-      if (paused) reset(block.length);
+      if (paused || scale !== modelRate(source.rate, source.tuneCents) / source.rate) reset(block.length);
       if ((sent - ack) * 1024 > source.rate * .55) return catchUp();
       // Structured cloning preserves the original for calibration and tuning.
       worker.postMessage({ type: 'block', id, block, seq: ++sent });
     },
     check(event) {
-      if (!ready || !source || event.wrong?.length ||
-          (event.verdict === 'right' && !event.unchecked.length)) return deliver(event);
+      if (!ready || !source) return deliver(event);
       const timeline = source.targetAt;
       const target = timeline ? timeline(event.strike) : source.expected;
       if (!target?.notes.length || event.strike * 1000 < base) return deliver(event);
-      const end = Math.min(event.strike * 1000 + 500, source.count * 1000 / source.rate + 32);
+      history.mark(event.strike * 1000);
+      if (target.notes.length === 1 && event.wrong?.length) return deliver(event);
+      const at = event.strike * 1000;
+      const earliest = target.notes.length === 1 ? at : at + 288;
+      const end = Math.min(at + 500, Math.max(earliest, source.count * 1000 / source.rate + 32));
       pending.push({ event, timeline, target, end, until: performance.now() + 125 });
       flush();
     },

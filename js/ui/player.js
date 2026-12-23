@@ -904,7 +904,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       readout.show(v.heard);
       if (!independent && coach.options.feedback) {
         say('');
-        feedback.textContent = 'Notes overlap. Try again with one hand slightly ahead of the other.';
+        feedback.textContent = v.extra ? 'I heard another note too. Release the keys and try again.' :
+          'Notes overlap. Try again with one hand slightly ahead of the other.';
       } else say('Unclear chord. Try again.');
       return;
     }

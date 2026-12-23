@@ -1,10 +1,58 @@
 # How well does the combined listener hear a real piano?
 
-**It verified 20 of 37 complete four-key chords in recorded performances.** It also verified one of 18 chords whose top key was absent and three of 16 whose top key was already held. We should improve how the listener handles ringing notes before using these checks for strict grading.
+## Paired performance test
+
+**Song practice made 276 correct decisions out of 304 (90.8%).** The previous version made 222 (73.0%). This falls short of the 98% goal. These are decisions about matching a written chord in a concert recording. Microphone quality, iPhone performance, full-song tracking and the accuracy of individual pitch names need separate checks.
+
+| Listener | Correct chords verified | Wrong scores rejected | False passes | Missing decisions | Total correct |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Practice at `7bfb6bf` | 111/152 | 111/152 | 33 | 18 | 222/304 |
+| Updated practice | 133/152 | 143/152 | 9 | 0 | 276/304 |
+| Lab at `7bfb6bf` | 104/152 | 129/152 | 15 | 18 | 233/304 |
+| Updated lab | 133/152 | 144/152 | 8 | 0 | 277/304 |
+
+The updated player accepted six of 55 performances with an extra key, two of 44 with a missing key, one of 18 with a held key in place of a new strike and none of 35 substitutions. The player still missed 19 complete chords. The lab and player have different decision deadlines.
+
+The final player also got 228/250 on the validation recordings. On the earlier C, F and G study, both paths verified 36/37 complete chords and accepted none of the 34 controls, compared with 20/37 and four false passes in the original lab. Those three chords informed development.
+
+Both paths verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The mixes share individual key recordings. Of 18 unlabelled phone excerpts, the updated lab agreed with three candidate scores, down from four. The audio has no key log, so the direction of that change is inconclusive. We still lack labelled smartphone performances.
+
+### What changed
+
+The worker now reports sustained keys separately from attacks. During a phrase the listener uses earlier activity and the change in pitch strength around the attack to help distinguish a new key from a ringing string. For isolated attacks, a short burst of model extras needs support in the sound after the initial key noise. A fresh group of model attacks can recover a missed acoustic transient, but a single fading pitch cannot. The song player rechecks disputed chords and can request a retry without assigning a new error. It accounts for the tuning from Coach in both the model input and the audio clock.
+
+### Protocol
+
+- We excluded every recording used in the earlier C, F and G study. Development used recordings from the MAESTRO training partition, including additional passages from the same performances. Validation used 125 other recordings. We froze the detector before scoring the remaining 152 eligible recordings from the official test partition. The selection seeds and label generator are in [prepare-acoustic.py](../tools/prepare-acoustic.py). The test partition is now a regression set. Further tuning needs new recordings for an independent estimate.
+- Each recording supplied one MIDI-labelled chord with two to five new notes, spanning at most 120 ms in MIDI pitches 36–88. The preceding gap was at least 300 ms and the next attack at least 550 ms after the start. These gaps favour separated chords. Rapid passages and notes below C2 are outside this test.
+- We replayed the identical audio twice. One score matched the MIDI. The other asked for a missing, different or previously held note, or left out a played key. We picked that change by a hash of the recording and position before listening. The first matched verdict counted, including an uncertain verdict that withheld credit. A missing verdict counted as a failure on either trial. This measures acceptance and rejection, so a rejection can still give incomplete pitch feedback.
+- The model ran on the original downmixed piano audio using the pinned WebAssembly runtime and 1,024-sample blocks. We reused its frame outputs for both score targets and releases. The replay runs the actual lab and practice decision logic with simulated worker delivery, without network delay or a worker backlog. One score stays selected through each excerpt. We use the reference time only for clipping and scoring. The hit window runs from 90 ms before to 140 ms after the MIDI onset.
+- The two decisions from the same recording are correlated. The optional gate computes exact one-sided 95% lower confidence bounds separately for verification and rejection. For practice these were 82.2% and 89.9%. The gate requires both bounds above 98% in both modes. This assumes independent recordings within a class. Performances can share equipment, players and rooms.
+
+### Reproduction
+
+Use the dependencies and model files listed at the end of this page. All audio stays outside the published repository. The final command exits unsuccessfully when the reliability gate is missed.
+
+```sh
+python3 tools/prepare-acoustic.py paired-train ../piano-development
+python3 tools/prepare-acoustic.py paired-validation ../piano-validation
+python3 tools/prepare-acoustic.py paired-test ../piano-test
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-test --require-98
+```
+
+### Slower verifier experiment
+
+We also tried [Kong et al.’s high-resolution model](https://doi.org/10.5281/zenodo.4034264) using the [Piano Duet live ONNX conversion](https://huggingface.co/ericfithian/piano-duet-live-transcription-onnx/tree/a9391f1876dffd1215b9f78de0429a7fa3a02e24) (CC BY 4.0). For offline analysis we kept only the dependencies of the onset output. Neither the model nor the recordings are bundled here.
+
+For each distinct group of Online AMT attacks we analysed 400 ms before and after its estimated onset. The two-model exploratory comparison weighted the high-resolution attack scores twice as heavily as Online AMT. It got 290/304 decisions correct, missing 11 complete chords and accepting three wrong scores. This is a model experiment using the same recordings, with no live song scheduling. Even the smaller onset graph took over two seconds per 800 ms window in a loaded, single-thread WebAssembly test here. That measurement does not predict iPhone performance. The live player keeps the original model and download size.
+
+## Original three-chord study
+
+**The earlier listener verified 20 of 37 complete four-key chords in recorded performances.** It also verified one of 18 chords whose top key was absent and three of 16 whose top key was already held. We should improve how the listener handles ringing notes before using these checks for strict grading.
 
 This is an offline replay through the Listening lab at revision `2260600`. It uses the same Online AMT weights, resampler, 1,024-sample input blocks, strike detector and combined chord check as the lab. The model and detector reset at the start of each clip. The tests omit room calibration, browser mic processing, device load and the song player's separate timing and fallback rules. A failed verification can mean an unclear reading or no reading at all. It does not imply a player error.
 
-## Acoustic performances with known keys
+### Acoustic performances with known keys
 
 The [MAESTRO v3.0.0 corpus](https://magenta.tensorflow.org/datasets/maestro) pairs real Disklavier performances with MIDI captured at the piano. We searched all 1,276 performances by MIDI alone and found 71 relevant attacks across 47 recordings. The same four keys were requested whether the pianist played three or four. The MIDI was used to select and score clips. Neither detector received it.
 
@@ -30,7 +78,7 @@ The first attack follows a gap of at least 300 ms. The group contains all attack
 
 The first combined decision with a detected strike from 90 ms before to 140 ms after the marked onset counts. No matching decision counts as unverified. Model pitch coverage is the union of attacks 70–500 ms after the marked onset. This reference window helps diagnose omissions and cannot be used as a real-time score. The lab itself uses the detected strike.
 
-## Actual phone recordings
+## Original phone recordings
 
 We selected 18 passages by inspecting the spectra independently of the listener. These sources document phone capture but provide no key log. The targets are listening hypotheses. **Only the MIDI-backed recordings support an accuracy comparison.** Freesound previews are compressed, and the original recordings may contain pedal, extra keys, detuning or room noise.
 
@@ -46,7 +94,7 @@ We also tried 24 **mixes** from [Tesabob2001's individually named keys](https://
 
 [Fraunhofer IDMT-PIANO-MM](https://www.idmt.fraunhofer.de/en/publications/datasets/piano-mm.html) includes three phone models and seven acoustic pianos. Its [archive](https://doi.org/10.5281/zenodo.7544248) returned HTTP 403 from the test environment. None of the numbers above uses it.
 
-## Could tuning explain an unclear fifth?
+## Original tuning experiment
 
 We replayed the same three lab voicings using the bundled samples. We shifted all four keys, shifted just the top key, or removed the top key and shifted the other three. A cent is one hundredth of a semitone. Negative means flat. For context, shifting an instrument down 10 cents from A4 = 440 Hz gives roughly 437.5 Hz.
 
