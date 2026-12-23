@@ -194,3 +194,36 @@ test('a slow microphone stays in room measurement until it actually receives a s
     assert.deepEqual(errors, []);
   });
 });
+
+test('Combined listener is opt-in, saved per device and falls back safely when the model is unavailable', async () => {
+  await withPage(async (page, url, errors) => {
+    const requests = [];
+    await page.context().route('https://**/*', async route => {
+      requests.push(route.request().url());
+      await route.abort();
+    });
+    await watch(page, url);
+    await click(page, 'Free play Ode to Joy');
+    await click(page, 'Coach');
+    const option = page.getByRole('checkbox', { name: 'Combined listener' });
+    assert.equal(await option.isChecked(), false);
+    assert.equal(requests.length, 0);
+    await option.check();
+    await page.getByText(/Model unavailable/).waitFor();
+    assert.equal(requests.length, 1);
+    assert.equal(await page.evaluate(() => window.requests), 0);
+    await click(page, 'Done');
+    await click(page, 'Allow microphone');
+    await page.locator('.heard').waitFor();
+    await page.getByText('Usual mic').waitFor();
+    await click(page, 'Mic off');
+    await click(page, 'Back');
+    await click(page, 'Free play Neon Tide');
+    await click(page, 'Coach');
+    assert.equal(await option.isChecked(), true);
+    await option.uncheck();
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('coach')).combined), false);
+    assert.equal(await page.evaluate(() => window.requests), 1);
+    assert.deepEqual(errors, []);
+  }, { mobile: true, prefix: '/piano-app-learn' });
+});

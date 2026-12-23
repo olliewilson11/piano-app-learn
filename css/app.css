@@ -3000,3 +3000,9 @@ details[open]:is(.year-map, .year-report) > summary:before,
   .guide select { padding-inline:5px; }
   .input-monitor { padding-left:6px; }
 }
+
+/* Keep the model state visible without adding a row above the score. */
+.coach-button[data-listener=active] { box-shadow: inset 0 -3px #009778; }
+.coach-button[data-listener=loading] { box-shadow: inset 0 -3px #7766ee; }
+.coach-button[data-listener=fallback] { box-shadow: inset 0 -3px #ce7926; }
+.model-badge { color: var(--teal-deep, #087669); font-size: .78rem; font-weight: 700; white-space: nowrap; }

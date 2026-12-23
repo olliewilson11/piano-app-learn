@@ -26,6 +26,7 @@ const FILES = [
   'js/listen/mic.js',
   'js/listen/spectrum.js',
   'js/listen/stream.js',
+  'js/listen/combined.js',
   'js/listen/wav.js',
   'js/practice/session.js',
   'js/practice/first-week.js',

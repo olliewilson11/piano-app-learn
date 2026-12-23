@@ -1,5 +1,5 @@
 import { assets, verify } from './assets.js';
-import { createListener, FRAME_MS, resampler } from './model.js';
+import { createListener, FRAME, FRAME_MS, resampler } from './model.js';
 
 let listener, convert, test, liveId, index;
 const send = (type, data = {}) => postMessage({ type, ...data });
@@ -92,9 +92,16 @@ async function benchmark(examples) {
   send('results', { timings, rows });
 }
 
-async function handle({ type, id, examples, sampleRate, block, seq }) {
+async function handle({ type, id, examples, sampleRate, block, seq, warmup }) {
   if (type === 'load') {
     await load();
+    if (warmup) {
+      // Compile the graph away from the audio queue. Reset before the
+      // first microphone frame so the warm-up cannot affect a verdict.
+      const testTone = Float32Array.from({ length: FRAME }, (_, i) => .1 * Math.sin(i * .17));
+      for (let i = 0; i < 8; i++) await listener.run(testTone);
+      listener.reset();
+    }
     send('ready');
   } else if (type === 'benchmark') {
     await benchmark(examples);

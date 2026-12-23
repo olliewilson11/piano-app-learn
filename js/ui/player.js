@@ -14,6 +14,7 @@ import { el } from './dom.js';
 import { noteName, noteNames } from './note-names.js';
 import { ScoreView } from '../score/view.js';
 import { Session } from '../practice/session.js';
+import { combinedInput } from '../listen/combined.js';
 import { StepListener } from '../listen/stream.js';
 import { openMic } from '../listen/mic.js';
 import { makeCoach, correction, drawKeys, pitchReadout } from './coach.js';
@@ -102,6 +103,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   const coach = makeCoach(
     () => {
       pressed.clear();
+      combined.enable(coach.options.combined);
       if (message.textContent === intro && lessonKeys && coach.options.keys) say('');
       if (!coach.options.feedback) feedback.textContent = '';
       if (listener) {
@@ -126,6 +128,18 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       pauseDetection();
       coach.panel.showModal();
     },
+  });
+  const modelBadge = el('span', { className: 'model-badge', hidden: true, attrs: { role: 'status' } });
+  let assisted = 0;
+  const combined = combinedInput((state, text) => {
+    coach.modelStatus.textContent = text;
+    settings.dataset.listener = state;
+    settings.title = modelBadge.title = text || 'Practice coach';
+    modelBadge.textContent = { active: 'Combined', loading: 'Loading AI…', fallback: 'Usual mic' }[state] || '';
+    modelBadge.hidden = !mic || !modelBadge.textContent;
+  }, event => {
+    if (event.combined) modelBadge.textContent = 'Combined · ' + ++assisted;
+    acoustic(event);
   });
   const tempo = el(
     'select',
@@ -326,6 +340,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       controls,
       micButton,
       mute,
+      modelBadge,
       remeasure,
       connect,
       message,
@@ -369,6 +384,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     lastMiss = null;
     expecting = null;
     listener?.expect(null);
+    combined.reset();
   }
   function readoutSource() {
     return coach.options.heard && !calibrating && !playing && (mic || midi) ? inputSource() : null;
@@ -689,6 +705,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     lessonButton.disabled = true;
     if (mic) {
       listener.expect(null);
+      combined.reset();
       expecting = null;
       const offset = listener.count / listener.rate + (4 * beat) / 1000;
       run.offset = offset;
@@ -781,6 +798,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (listener) {
       listener.targetAt = null;
       listener.expect(null);
+      combined.reset();
       expecting = null;
     }
     delete host.dataset.timed;
@@ -987,6 +1005,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     else keys.hidden = true;
     listen.disabled = !current || calibrating || opening;
     mute.hidden = remeasure.hidden = !mic;
+    modelBadge.hidden = !mic || !modelBadge.textContent;
     hint.disabled = playing || opening || calibrating;
     view.showStep(current ? current.index : null);
     view.showLoop(loop ? loop.bar : null);
@@ -1124,9 +1143,13 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     const firstTime = !listener || listener.rate !== mic.sampleRate;
     if (firstTime) listener = new StepListener({ sampleRate: mic.sampleRate, tuneCents: tuningOffset() });
     listener.sensitivity = coach.options.sensitivity;
+    combined.attach(listener);
+    combined.enable(coach.options.combined);
     mic.onBlock((block) => {
       if (opened !== mic) return;
-      for (const event of listener.push(block)) if (event.type !== 'strike') acoustic(event);
+      const events = listener.push(block);
+      combined.block(block);
+      for (const event of events) if (event.type !== 'strike') combined.check(event);
       if (calibrating && !listener.calibration) {
         clearTimeout(calibrationTimer);
         calibrating = false;
@@ -1155,6 +1178,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   async function stopMic() {
     const open = mic;
     mic = null;
+    modelBadge.hidden = true;
+    combined.attach(null);
     if (calibrating) {
       clearTimeout(calibrationTimer);
       calibrating = false;
@@ -1398,6 +1423,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       host.classList.remove('night');
       stopPlayback();
       stopMic();
+      combined.close();
       wakeLock?.release().catch(() => {});
       document.removeEventListener('visibilitychange', onVisible);
       resizeObserver.disconnect();

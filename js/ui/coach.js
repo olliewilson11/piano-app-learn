@@ -105,6 +105,23 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     })]),
     autoMic,
   ]));
+  // The optional model and its licence notices live on the test site.
+  const lab = document.querySelector('meta[name="app-edition"]')?.content === 'lab';
+  options.combined = lab && options.combined === true;
+  const modelStatus = el('small', { attrs: { role: 'status' } });
+  if (lab) {
+    const toggle = el('input', { type: 'checkbox', checked: options.combined,
+      attrs: { 'aria-label': 'Combined listener' } });
+    toggle.onchange = () => {
+      options.combined = toggle.checked;
+      save('combined');
+    };
+    panel.append(el('label', {}, [
+      el('span', {}, ['Combined listener · Beta', el('small', {
+        textContent: 'Checks uncertain song notes with an on-device piano model. About 86 MB from GitHub and jsDelivr on first use. Audio stays on your device.',
+      }), modelStatus]), toggle,
+    ]));
+  }
   for (const [id, label, help] of [
     [
       'heard',
@@ -224,7 +241,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   };
   panel.append(el('label', {}, ['Strike sensitivity', sensitivity]));
   panel.append(el('button', { className: 'primary', textContent: 'Done', onclick: () => panel.close() }));
-  return { panel, options, rememberMic };
+  return { panel, options, rememberMic, modelStatus };
 }
 
 // Keep the target chord in view, including keys outside the middle octaves.

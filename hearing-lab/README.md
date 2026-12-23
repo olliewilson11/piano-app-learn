@@ -1,6 +1,12 @@
 # On-device listening lab
 
-[Try the experiment on GitHub Pages](https://olliewilson11.github.io/piano-app-learn/hearing-lab/). It lives at a separate URL. The lesson player, scoring, normal install and commercial build are unchanged.
+[Try the experiment on GitHub Pages](https://olliewilson11.github.io/piano-app-learn/hearing-lab/). This page is an ungraded comparison. On the GitHub Pages test site you can also opt into the combined listener in a song.
+
+## Testing songs
+
+Open **Songs → Free play → Coach → Combined listener**. Allow the one-time download over Wi-Fi, select **Done** and use the microphone. The choice is remembered across songs. Switch it off in Coach to return to the usual listener. The mic permission is separate. MIDI and on-screen keys bypass the model. The model is disabled in preview and commercial builds.
+
+The song player uses the acoustic listener's score position and strike time. Clear results and wrong keys go through immediately. For uncertain pitches it gives the on-device model up to 125 ms of extra time to corroborate the current step. The number next to **Combined** counts extra steps verified during this song. Held keys and the unselected hand are allowed. The usual listener takes over during loading, on failure or if more than 550 ms of audio queues up. A model-assisted pass counts towards progress, so use this experimental setting for testing. Loading the model makes requests to GitHub and jsDelivr. Microphone audio stays on the device.
 
 ## Testing on a phone
 
