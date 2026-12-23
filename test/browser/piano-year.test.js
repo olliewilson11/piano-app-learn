@@ -15,6 +15,7 @@ test(
         const { readScore, analyse } = await import('/js/ui/song-study.js');
         const { timeline, assess, strike } = await import('/js/practice/performance.js');
         const { Session } = await import('/js/practice/session.js');
+        const { excerpts } = await import('/js/practice/year-excerpts.js');
         const cache = new Map();
         let tasks = 0,
           concerts = 0;
@@ -25,6 +26,22 @@ test(
             const score = task.file
               ? await readScore({ file: key }, { file: key }, true)
               : await analyse(yearStudy(key)?.source || readingScore(readingPiece(key)));
+            if (task.file) {
+              const rows = excerpts[key];
+              if (rows?.length !== score.steps.length) throw Error('Stale practice line for ' + key);
+              for (const [i, step] of score.steps.entries()) {
+                const [bar, time, right, left] = rows[i];
+                if (bar !== step.bar + 1 || time !== Math.round((step.at ?? step.t) * 192))
+                  throw Error('Practice rhythm diverged from ' + key);
+                for (const [staff, voice] of [right,left].entries()) {
+                  const hand = step.notes.filter(n => n.staff === staff);
+                  if (!hand.length && !voice) continue;
+                  const outer = (staff ? Math.min : Math.max)(...hand.map(n => n.midi));
+                  if (voice?.[0] !== outer || !hand.some(n => n.midi === outer && Math.round(n.duration * 192) === voice[1]))
+                    throw Error('Practice pitches diverged from ' + key);
+                }
+              }
+            }
             cache.set(key, score.steps);
           }
           const steps = cache.get(key).filter((s) => s.bar >= task.start - 1 && s.bar < task.end);
@@ -166,7 +183,8 @@ test('the final recital rejects silence and a slow take, then saves an accurate 
       .waitFor();
     await page.reload();
     await click(page, 'Progress');
-    await page.getByText('1 / 260 sessions', { exact: true }).waitFor();
+    // A concert earns its own pass. The five workshop skills still remain.
+    await page.getByText('0 / 260 sessions', { exact: true }).waitFor();
     await page.locator('.year-report summary').click();
     await page.getByText(/1 \/ 52 performances passed/).waitFor();
     assert.deepEqual(errors, []);

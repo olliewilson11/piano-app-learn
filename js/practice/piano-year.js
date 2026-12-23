@@ -208,19 +208,19 @@ export const sessions = weeks.flatMap((week) =>
   })),
 );
 export const yearTasks = new Map(weeks.flatMap((w) => w.tasks.map((t) => [t.id, t])));
-export const workshopKey = (day) => 'first-week-' + day;
+export const workshopKey = (day, number = 1) => number === 1 ? 'first-week-' + day : 'workshop-' + number + '-' + day;
 export function finished(session, progress) {
   if (!session.items.every((t) => progress[t.id]?.passed)) return false;
   // Preserve completed score-only sessions earned before the workshops shipped.
-  return session.week.number !== 1 || progress[workshopKey(session.day)]?.passed !== false;
+  return progress[workshopKey(session.day, session.week.number)]?.passed !== false;
 }
-function workshopState(progress, day) {
-  const legacy = sessions[day].items.every((t) => progress[t.id]?.passed);
-  return (progress[workshopKey(day)] ??= { passed: legacy, blocks: [] });
+function workshopState(progress, day, number) {
+  const legacy = sessions[(number - 1) * 5 + day].items.every((t) => progress[t.id]?.passed);
+  return (progress[workshopKey(day, number)] ??= { passed: legacy, blocks: [] });
 }
-export function saveWorkshop(day, index, state) {
+export function saveWorkshop(day, index, state, number = 1) {
   const progress = yearProgress();
-  const course = workshopState(progress, day);
+  const course = workshopState(progress, day, number);
   course.blocks[index] = state;
   if (!state.done) course.resume = index;
   if (course.blocks.filter((b) => b?.done).length === 5) course.passed = true;
@@ -245,7 +245,7 @@ export function yearProgress() {
 }
 export function saveYear(task, passed, { accuracy, rhythm, uncertain, bpm, errors, assisted } = {}) {
   const progress = yearProgress();
-  if (task.yearWeek === 1) workshopState(progress, task.day);
+  if (task.yearWeek) workshopState(progress, task.day, task.yearWeek);
   const old = progress[task.id];
   const result = { accuracy, rhythm, uncertain, bpm, assisted };
   const weakest = Object.keys(errors || {}).sort((a, b) => errors[b] - errors[a])[0];

@@ -6,7 +6,7 @@ The library has 147 songs and 24 technique exercises. There are 207 stored score
 
 ## Piano year
 
-Week one now includes [five guided beginner sessions](docs/piano-year.md#week-one-at-the-piano), each with five interactive skills, extra patterns based on mistakes and a song check.
+All 260 sessions include five guided skills, extra patterns based on mistakes and song checks. See [week one](docs/piano-year.md#week-one-at-the-piano), [the rest of the year](docs/piano-year.md#weeks-2-to-52-at-the-piano) and the [teaching references](docs/piano-year.md#teaching-references).
 
 [Start Piano year](https://olliewilson11.github.io/piano-app-learn/#piano-year) or choose **Learn → Piano year**. The [52-week course](docs/piano-year.md) offers five sessions per week across four terms, starting from middle C. It combines 52 studies, ear patterns, sight-reading, tap-along rhythm practice, repertoire, recall and timed performances. The last three weeks present the library’s Intermediate editions of Paper Satellites, Für Elise · Theme and The Spa. Progress keeps year results separately from practice history and individual song lessons, including a count of fully checked performances.
 
@@ -41,7 +41,7 @@ The same four destinations appear at the bottom on phones in portrait and in the
 
 Guided lessons open with instructions. Choose **Start** to dismiss them or **Start with mic** to begin room measurement. **Lesson** pauses checking while you read the instructions again. **Resume** keeps your place. On a phone in landscape, the lesson toolbar starts hidden. Tap **Controls** to show it or **Hide controls** to give the score more room.
 
-After a successful **Allow microphone** or **Start with mic**, this browser remembers your input. Free play reconnects when the score opens. In lessons, **Start** uses the microphone and **Start without mic** skips it once. The first week exercises share the preference. The app releases the mic when you leave practice. Song previews and demonstrations do not enable it.
+After a successful **Allow microphone** or **Start with mic**, this browser remembers your input. Free play reconnects when the score opens. In lessons, **Start** uses the microphone and **Start without mic** skips it once. Guided Piano year exercises share the preference. The app releases the mic when you leave practice. Song previews and demonstrations do not enable it.
 
 **Mic off** stops listening and clears the preference. **Coach → Use mic for new songs** changes the default without interrupting the current song. Browser permission is separate. If Safari keeps asking, open the page menu on this site and set **Website Settings → Microphone → Allow** if you want to grant ongoing access.
 
@@ -54,13 +54,15 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 
 The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) combines the practice listener with an on-device piano model. Try full chords and deliberate omissions without affecting lesson scores. The first test downloads about 86 MB after you opt in. Audio stays on your device. See [test instructions and results](hearing-lab/README.md).
 
-**Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the week one exercises.
+**Coach → Combined listener** on GitHub Pages adds a second on-device check for uncertain microphone readings during real songs. It requires an initial download of about 86 MB. The usual listener works while loading or if the model falls behind. The choice is saved locally. [See testing guidance](hearing-lab/README.md#testing-songs) before using it for scored practice.
+
+**Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the guided Piano year exercises.
 
 For two-handed chords in **Note by note**, the microphone checks the notes on each staff together. Either hand can land first. If it can’t distinguish a hand from the other hand’s overtones, the marker waits without recording a mistake. Release the pedal and play the chord again with one hand a little ahead of the other. Individual notes that remain uncertain can stay grey even when the marker moves on. In timed modes the written beat still determines which notes belong together.
 
 **Coach → Follow my playing** is on by default for microphone practice in **Note by note**. After a miss, retry the highlighted note or carry on. The marker can catch up by one missed step. Playing two distinct notes from a recent phrase can also bring the marker back. It looks for a unique match within six earlier steps in this bar or the previous one, with no more than 2.5 seconds between strikes. If the match is ambiguous the marker waits.
 
-The miss still counts in Results. Guided lessons bring you back to missed steps at the end. Turn following off to wait for every note. Loops, independent checks, individual week one exercises, MIDI and screen keys keep their own checks. Timed modes keep moving to the beat. Both settings are saved on this device. The matching runs locally and does not store recordings.
+The miss still counts in Results. Guided lessons bring you back to missed steps at the end. Turn following off to wait for every note. Loops, independent checks, individual Piano year exercises, MIDI and screen keys keep their own checks. Timed modes keep moving to the beat. Both settings are saved on this device. The matching runs locally and does not store recordings.
 
 ## Practice modes
 

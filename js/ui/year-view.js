@@ -1,5 +1,6 @@
 import { keyAccent } from './notes.js';
 import { moveHint } from '../practice/first-week.js';
+import { yearStudio } from './year-studio.js';
 import { firstWeek } from './first-week.js';
 import { rhythmLab } from './year-rhythm.js';
 import { el } from './dom.js';
@@ -221,7 +222,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   const node = el('section', { className: 'piano-year' }, [
     roadmap(session, progress, jump),
     box(
-      week.number === 1 ? 'year-week first-week' : 'year-week',
+      'year-week first-week',
       text('div', 'Term ' + (week.term + 1) + ' · ' + week.termName, 'eyebrow'),
       text('h2', 'Week ' + week.number + ' · ' + week.title),
       text(
@@ -243,34 +244,18 @@ export function pianoYear(topic, pieces, open, navigate, study) {
           () => study?.stop(),
           !current,
         )
-      : box(
-          'year-plan',
-          text('div', 'Session ' + (day + 1) + ' · about ' + week.minutes + ' min', 'eyebrow'),
-          text('h3', session.name),
-          text('p', week.prompts[day]),
-          el('details', {}, [
-            text('summary', 'How to practise'),
-            text('p', sessionGuides[day]),
-            text(
-              'p',
-              'Allow 5 minutes to prepare, ' +
-                (week.minutes - 10) +
-                ' to work in small sections and 5 for a complete take. Use a piano with the mic, connect MIDI or enable Practice keyboard in Coach. Stop if you feel discomfort.',
-            ),
-            text(
-              'p',
-              'Read from left to right. The upper staff usually belongs to the right hand and the lower to the left. The yellow marker shows your place. BPM means beats per minute. In Note by note you set the pace. With the mic you can retry a miss or keep playing. The performance measures pitch and timing after four count-in beats. Check tone, posture and note lengths yourself. Repeat sessions as needed.',
-            ),
-          ]),
-          el('details', {}, [
-            text('summary', 'Related lesson · ' + lesson.title),
-            text('p', lesson.explanation),
-            button('Open related lesson', () => navigate('Skill', lesson.slug)),
-          ]),
-        ),
+      : yearStudio(session, pieces, progress, () => jump(session), () => study?.stop()),
   ]);
   node.getTopic = () => session.id;
-  if (week.number === 1) {
+  if (week.number > 1) {
+    node.querySelector('.first-plan').append(
+      el('details', {}, [text('summary', 'How to practise'), text('p', sessionGuides[day]),
+        text('p', 'Use the mic or MIDI for single-note drills and the score player for both hands. Try the tap pad for rhythm. Listen for tone, releases and pedal yourself.')]),
+      el('details', {}, [text('summary', 'Related lesson · ' + lesson.title),
+        text('p', lesson.explanation), button('Open related lesson', () => navigate('Skill', lesson.slug))]),
+    );
+  }
+  {
     const focus = node.querySelector('.first-plan');
     node.dispose = focus.dispose;
     node.startSession = focus.startSession;
@@ -281,6 +266,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
       text('div', passed + ' of ' + session.items.length + ' complete', 'check-count'),
       text(
         'p',
+        week.number > 1 ? 'Put the skills into the written music. Pass the guided skills and these checks to finish the session.' :
         'Follow the top row from left to right. The yellow marker shows where you are. ' +
           (day === 4 ? 'Count four beats, then play in time.' : 'Take your time. Play one note at a time.'),
         'first-caption',
@@ -364,7 +350,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   const lastConcert = progress[week.tasks.at(-1).id]?.last;
   if (main && (day === 1 || day === 3 || (day === 4 && lastConcert && !lastConcert.passed))) {
     const lab = rhythmLab(main, week.tasks.at(-1), lastConcert?.bar || week.main.start, study);
-    if (week.number === 1) lab.querySelector('summary').textContent += ' · Optional';
+    lab.querySelector('summary').textContent += ' · Optional';
     node.append(lab);
   }
   session.items.forEach(addTask);
@@ -388,7 +374,7 @@ export function pianoYear(topic, pieces, open, navigate, study) {
         finished(session, progress) ? 'primary' : 'bar-button',
       ),
     );
-  if (week.number === 1 && finished(session, progress)) {
+  if (finished(session, progress)) {
     footer.classList.add('session-complete');
     node.querySelector('.year-week').after(footer);
   } else node.append(footer);
@@ -431,16 +417,15 @@ export function yearReport(navigate) {
     text('summary', 'Piano year · Skills and performance results'),
   ]);
   const blocks = sessions
-    .slice(0, 5)
-    .flatMap((s) => data[workshopKey(s.day)]?.blocks || [])
+    .flatMap((s) => data[workshopKey(s.day, s.week.number)]?.blocks || [])
     .filter(Boolean);
   if (blocks.length)
     report.append(
       text(
         'p',
-        'Week 1 guided practice · ' +
+        'Guided practice · ' +
           blocks.filter((b) => b.done).length +
-          ' / 25 skills · ' +
+          ' / 1,300 skills · ' +
           Math.round(blocks.reduce((n, b) => n + b.ms, 0) / 60000) +
           ' active min · ' +
           blocks.reduce((n, b) => n + b.misses, 0) +

@@ -9,6 +9,7 @@ import {
   finished,
   concertPass,
   saveYear,
+  saveWorkshop,
   yearProgress,
   resumeSession,
   rememberSession,
@@ -85,6 +86,8 @@ test('concerts require the assigned hand, pitch, rhythm and tempo and preserve v
     assert.equal(resumeSession(yearProgress()), session);
     assert.equal(yearProgress()[task.id].last.bar, 10);
     saveYear(task, true, { ...score, uncertain: 2 });
+    assert.ok(!finished(session, yearProgress()));
+    for (let i = 0; i < 5; i++) saveWorkshop(session.day, i, { done: true }, session.week.number);
     assert.ok(finished(session, yearProgress()));
     assert.ok(!yearProgress()[task.id].verified);
     assert.equal(resumeSession(yearProgress()), sessions[0]);

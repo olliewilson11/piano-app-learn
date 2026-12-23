@@ -3006,3 +3006,46 @@ details[open]:is(.year-map, .year-report) > summary:before,
 .coach-button[data-listener=loading] { box-shadow: inset 0 -3px #7766ee; }
 .coach-button[data-listener=fallback] { box-shadow: inset 0 -3px #ce7926; }
 .model-badge { color: var(--teal-deep, #087669); font-size: .78rem; font-weight: 700; white-space: nowrap; }
+
+/* Piano year. Give the exercise and the response separate visual space. */
+.year-studio .workshop-link, .year-studio .workshop-source {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.year-studio .workshop-caption { display:block; color:var(--ink-soft); margin:6px 0; font-size:13px; }
+.year-studio .first-guide { min-width:0; }
+.year-studio .first-guide svg { display:block; width:100%; color:#252245; }
+.year-studio .note-line {
+  display:flex; align-items:stretch; justify-content:center; gap:3px;
+  padding:8px 0; margin:auto; width:100%; font-variant-numeric:tabular-nums;
+}
+.year-studio .note-line > span {
+  border-radius:10px; color:#302758; background:#f0effb;
+  display:grid; place-items:center; flex:1 1 0; min-width:0; gap:3px;
+  padding:9px 0; font-size:clamp(12px,3.55vw,18px);
+}
+.year-studio .note-line small { color:inherit; font-size:12px; }
+.year-studio .note-line .sounding { background:#4e3dc3; color:white; }
+.year-studio svg .sounding { color:#6042cc; }
+.year-studio .note-line[hidden], .year-studio .key-window[hidden] { display:none; }
+.year-studio .check-choices { display:grid; gap:9px; }
+.year-studio .check-choices button { line-height:1.35; white-space:normal; padding:11px; }
+.year-studio .key-window { overflow:auto; max-width:100%; position:relative; padding:4px 0; }
+.year-studio .keyboard button { font-size:14px; }
+.year-studio .keyboard .black { font-size:11px; }
+.year-studio .first-desk .year-row { flex-wrap:wrap; }
+.year-studio .first-desk .year-row button { font-size:14px; min-height:44px; }
+.year-studio .first-desk details { min-width:0; }
+.year-studio .first-desk summary { cursor:pointer; text-align:center; font-weight:650; }
+.year-studio .first-feedback { overflow-wrap:anywhere; }
+.year-studio .workshop-clue { text-align:center; font-weight:650; font-size:18px; margin:12px auto; }
+@media (max-width:360px) {
+  .year-studio .first-desk { padding-inline:8px; }
+  .year-studio .note-line > span { font-size:11px; }
+}
+.hand-pads { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+.hand-pads button { min-height:84px; background:#eeeaff; color:#39299e; border:1px solid #dad5ff; border-radius:15px; font-weight:700; }
+.hand-pads button:nth-child(2) { background:#dcfbef; color:#166750; border-color:#99ddc9; }
+.hand-pads button:active { transform:translateY(2px); }

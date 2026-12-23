@@ -18,6 +18,32 @@ The active time estimate uses intervals of up to 25 seconds between interactions
 
 **Hear my take** plays back the notes you entered successfully with their spacing. It uses piano sounds and does not save a recording. For question marks in creative exercises, choose C, D or E using the screen keys or MIDI. The microphone checks specified pitches. Tap-pad exercises always use the large on-screen pad. The first week's reading and recall checks require 80%. Prior completed sessions keep their credit.
 
+## Weeks 2 to 52 at the piano
+
+Every day starts with five guided skills. Choose **Start lesson** to follow them in order, or open an individual skill. For each skill, read the teaching point, hear the example, play ten short turns and answer a check. After ten you can carry on with variations or go directly to the check. The guide works out to four, five, six or seven minutes per skill depending on the term. The clock estimates active time in the same way as Week 1. It cannot measure the quality of an attempt.
+
+- **Explore** the new idea in a short example. Try the movement in a technical study. Find it in the opening of the weekly piece.
+- **Coordinate** bass and melody. Where the score uses both hands, tap **Left**, **Right** or **Both** at each new attack. Ignore any keys you are still holding. Move to the score to play both parts.
+- **Listen and read** by copying a call, reading a short staff and trying the same skill in a second piece. Staff strips practise pitches in even beats. A sharp lasts on that line or space until cancelled. The score has the original rhythm and spelling.
+- **Rehearse** an earlier piece from memory. Invent a short reply from three chord tones and finish on the root. From Week 16, listen for the change between a major and a minor triad, then work out which key to change.
+- **Perform** after trying a fresh starting point, listening to the bass and practising a short timed take. The weekly performance in the score player has a count-in.
+
+**Numbers below the notes** give the number of crotchet beats to the next attack. For instance, a gap of 1½ at 60 BPM means one and a half seconds. Start on your own first tap or key. On a timing error, try **Fix the pair** to isolate the two starts, then return to the full phrase. **Hear my take** reconstructs the spacing of the keys you entered. **Hear model** plays the example. The screen keys and MIDI also work for improvised answers. Use the mic for single pitches and the pads for timing and hand coordination.
+
+The short practice lines use the highest new right-hand note and lowest new left-hand note from each written attack. The app labels changed patterns as variations. The full score keeps the other chord tones, rests and ties. New sessions require the five skill checks and the day's song checks. Completed sessions from earlier versions keep their credit, even if you open the new drills. **Save & exit** resumes at the next unfinished turn or skill check in this browser.
+
+## Teaching references
+
+The reading list *Free piano courses, beginner to advanced* guided the progression. These links identify the specific outlines and study collections used to plan the course. The teaching text and drills here are original. The music for the song checks comes from this library.
+
+| Reference | What to look at | How to try it here |
+| --- | --- | --- |
+| Michael Clark, [Baylor Piano Basics](https://openbooks.library.baylor.edu/pianobasics/) | Class Piano I, units 1–5. Keyboard orientation, intervals, primary chords, scales and arpeggios recur alongside reading and repertoire. Class Piano II introduces minor harmony. | Start with finger numbers and the two clefs in Weeks 1–3. Find a chord inside *Lightly Row* in Week 11. Move from the thumb crossing in Week 14 to the D arpeggio in Week 21. Compare natural and harmonic minor in Weeks 33–35. |
+| Margaret Starr McLain, [Class Piano](https://muse.jhu.edu/book/84802) | The overview brings together playing by ear, reading, harmonising and improvisation. Chapters 2–7 cover triads, fingering, minor and scale patterns. Chapters 10–11 return to chords and rhythm. | Listen to the changing third in Week 16. Play the D major pattern in Week 22. Invent an answer in Week 25, then return to the written tune. In Week 28, separate the hands by ear and by attack before combining them. |
+| [Beyer, Op. 101](https://imslp.org/wiki/Vorschule_im_Klavierspiel%2C_Op.101_%28Beyer%2C_Ferdinand%29), [Czerny, Op. 599](https://imslp.org/wiki/Erster_Lehrmeister%2C_Op.599_%28Czerny%2C_Carl%29) and [Burgmüller, Op. 100](https://imslp.org/wiki/25_Etudes_Faciles%2C_Op.100_%28Burgmuller%2C_Johann_Friedrich%29) | The reading list suggests this order from beginner studies to early intermediate character pieces. | Use short movements first, then longer passages. Listen for different characters across phrases in Week 45 and changes in touch and pedal in Week 48. The three final pieces have independent tempo and accuracy targets. |
+
+The Baylor and McLain resources have non-commercial restrictions. McLain also restricts adaptations. No exercises, scans or lesson text from either book are included. Check the rights on any particular edition before adding repertoire. The advanced studies further down the reading list go beyond this year's intermediate target.
+
 ## Plan your week
 
 Try five sessions with two flexible rest or catch-up days. The 260 sessions allow about 119 hours and 10 minutes if you follow the suggested practice routines. This is a practice budget including preparation, repetitions and listening. The app does not enforce a timer, and playing the written notes once takes much less time. A beginner may need several weeks for one project.
@@ -29,7 +55,7 @@ Try five sessions with two flexible rest or catch-up days. The 260 sessions allo
 | Independent hands | 27–39 | 30 | 90% pitch and 75% on time |
 | Recital studio | 40–52 | 35 | 90% pitch and 80% on time |
 
-1. **Explore.** Read the teaching point and try the technical study. Choose **Show me** to hear the study and follow the illuminated keys. The short studies use even crotchets to isolate movements. Play the start of the chosen piece with its actual rhythm. Use the related syllabus lesson for a deeper explanation, a question and more music.
+1. **Explore.** Read the teaching point and try the technical study. Choose **Show me** to hear the study and follow the illuminated keys. The short studies use even crotchets to isolate movements. Play the start of the chosen piece with its actual rhythm. Use the related Theory lesson for a deeper explanation, a question and more music.
 2. **Coordinate.** Tap the rhythmic pattern without pitches. Compare the timing of your taps with the song. Practise the bass or the join, then work on the second phrase. In a two-handed passage you can rehearse either hand separately, then select Both for a scored take.
 3. **Listen and read.** Echo a short pattern on the screen. The pattern can be revealed for support. Scan the unfamiliar sight-reading score and read it before listening. Apply the same idea to another score. Reading assignments have stable notes for retries. Use Theory for fresh timed reading tests.
 4. **Rehearse.** Revisit an older piece without prompts. Put the current piece together, initially below target tempo where possible. Record yourself privately if useful. Compare the bass and melody and listen for tension or uneven releases.
@@ -128,3 +154,7 @@ Prepare each of the three works to play from start to finish without note cues. 
 | 50 | Recital I · Paper Satellites | Paper Satellites | 1–8 | 96 | City Lights |
 | 51 | Recital II · Für Elise theme | Für Elise · Theme | 1–16 | 84 | Autumn Waltz |
 | 52 | Recital III · The Spa | The Spa | 1–32 | 72 | Sweetest Lassie |
+
+## Maintaining the exercises
+
+After changing the assigned MusicXML files, run `node tools/year-excerpts.mjs` with the browser test dependencies installed. The score test checks every extracted pitch, attack time and duration against the parsed files. Run `npm test` and `node --test test/browser/piano-year.test.js test/browser/workshops.test.js`. For a full walkthrough, run `TEST_EVERY_WORKSHOP=1 node test/browser/workshops.test.js`. This last test uses a simulated clock and playback for the full sequence. Separate tests cover real browser playback, feedback and resuming after an interruption. Physical piano input and lesson duration need learner testing.
