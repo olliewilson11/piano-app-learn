@@ -136,7 +136,7 @@ Run `node tools/benchmark-chords.mjs` with FFmpeg on the path to compare C, F an
 - **premature** counts advances before the second hand entered. **falseCredit** counts advances that marked an absent note as played.
 - **overlap** counts examples that prompted a retry without a penalty.
 
-The chord tests use FFmpeg on the path to mix the bundled Salamander recordings into the two annotated sequences. The browser plays a shorter version of the 20-chord script through the real audio worklet. For extra acoustic tests, place the original PCM16 recordings in `test/local/rec1.wav` and `test/local/rec3.wav`. Each available recording runs alongside the sample mixes under its own label. The original recordings stay out of Git. A pass on the mixes cannot establish phone microphone accuracy.
+The chord tests use FFmpeg on the path to mix the bundled Salamander recordings into the two annotated sequences. The browser plays a shorter version of the 20-chord script through the real audio worklet. No personal recordings are required. The filenames `rec1.wav` and `rec3.wav` refer to optional local tests from the initial build plan. The repository contains their chord and timing annotations only. Any matching PCM16 file in `test/local/` runs alongside the sample mixes under its own label. A pass on the mixes cannot establish phone microphone accuracy.
 
 ## Third-party music
 

@@ -10,7 +10,7 @@ import { performances } from '../helpers/piano-script.js';
 const BLUE = '#1f6feb', GREY = '#8b949e';
 
 // Exercise the entire 20-chord score through Chrome's microphone pipeline.
-// Keep a short sample performance available even without the private take.
+// Always run a short sample performance, with an optional local recording as a separate case.
 for (const {label, file, audio} of performances('rec3.wav', true)) {
   test(label + ' · twenty chords advance the score with no red notes', {timeout:150000}, async t => {
     let rec3 = file;

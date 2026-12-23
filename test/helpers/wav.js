@@ -56,7 +56,7 @@ export function writeWav(file, samples, sampleRate) {
   fs.writeFileSync(file, buf);
 }
 
-/** Path of one of the owner's recordings in test/local, or null when it is not on this machine. */
+/** Return the path to an optional WAV file in test/local, or null if absent. */
 export function localRecording(name) {
   const file = path.join(ROOT, 'test', 'local', name);
   return fs.existsSync(file) ? file : null;

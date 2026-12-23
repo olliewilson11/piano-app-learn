@@ -1,4 +1,4 @@
-// What was played in the owner's test recordings: [strike time in seconds, MIDI notes].
+// Chord sequences from the initial build plan, stored as [strike time in seconds, MIDI notes].
 export const REC1 = [
   [1.70, [60, 64, 67]], [5.32, [67, 71, 74]], [9.39, [71, 74, 78]], [14.27, [53, 59, 62, 65]], [17.62, [55, 59, 64]],
 ];

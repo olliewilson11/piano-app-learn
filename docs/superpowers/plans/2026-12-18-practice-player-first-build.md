@@ -4,7 +4,7 @@
 
 **Goal:** A web app, added to an iPhone or iPad home screen, that loads one piece from a notation file, shows it as sheet music, listens through the microphone and marks each note right or wrong in wait mode.
 
-**Architecture:** A static site with no build step: plain ES modules served from the repository root. The listening logic is pure JavaScript that takes blocks of samples, so it is tested in Node against real recordings of the owner's piano. Everything that needs a browser (drawing the music, the microphone, storage) is a thin layer tested in headless Chrome.
+**Architecture:** A static site with no build step: plain ES modules served from the repository root. The listening logic is pure JavaScript that takes blocks of samples, so Node can test it with recorded audio. Everything that needs a browser (drawing the music, the microphone, storage) is a thin layer tested in headless Chrome.
 
 **Tech Stack:** OpenSheetMusicDisplay 3.0.0 (BSD-3-Clause, vendored) for parsing and drawing MusicXML. Web Audio (AudioWorklet) for the microphone and playback. IndexedDB for storage. Node 22 `node --test` for unit tests. `playwright-core` driving the installed Chrome for browser tests. GitHub Pages for hosting.
 
@@ -36,7 +36,7 @@ The owner does two things: creates an empty GitHub repository at the start of ta
 - All paths are relative, because the site is served from a sub-path.
 - Third-party code: OpenSheetMusicDisplay 3.0.0 only, vendored in `vendor/`.
 - Own name, look and content. The only built-in piece is an original arrangement of a public-domain melody.
-- The owner's recordings live in `test/local/` and are never committed.
+- The optional WAV files referenced below have no verified attribution. Git ignores `test/local/`. The current suite also renders these sequences from the bundled piano samples.
 
 ## Review Focus
 

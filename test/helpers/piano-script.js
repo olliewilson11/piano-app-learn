@@ -1,5 +1,5 @@
 // Reproducible performances of the annotated sequences, mixed from the
-// Salamander Grand Piano samples. Private microphone takes run separately.
+// Salamander Grand Piano samples. Optional local recordings run separately.
 import { mixNote, rate } from '../../tools/chord-fixtures.mjs';
 import { REC1, REC3_HELD, REC3_FAST, REC3_FAST_FROM } from './recordings.js';
 import { localRecording, readWav } from './wav.js';

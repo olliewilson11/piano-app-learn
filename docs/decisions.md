@@ -19,7 +19,7 @@ This is the full list in the order the calls were made, with what each one costs
 | 29 | After Listen the microphone reopens without asking for quiet again | If the phone moved meanwhile, "Re-measure room" is one tap |
 | 32 | With a connection the app always fetches its newest files. Without one it uses the copies it kept | Each start with a connection makes a round of small requests |
 | 34 | A piece with repeat signs is practised straight through once. Grace notes and ornaments are not judged | A repeated section is played once unless its bars are tapped again |
-| 35 | The listener assumes the piano is within 30 cents of concert pitch. Your recordings pass as they are | A piano further out of tune would show false reds until a tuning setting is added |
+| 35 | The listener assumes the piano is within 30 cents of concert pitch | A piano further out of tune would show false reds until a tuning setting is added |
 
 ## Every call, in order
 
@@ -34,9 +34,9 @@ This is the full list in the order the calls were made, with what each one costs
 
 5. One test of the Fourier layer uses a 470 Hz neighbour where the plan said 452 Hz. At 452 Hz the test could not have failed. No cost.
 6. Two examples of hidden notes in the plan were wrong by the plan's own rule and were corrected. A wrong note is also reported once, without its overtones, so "Heard:" names the key that was pressed. No cost.
-7. A note counts as played only when it gets clearly louder at the strike, and a step whose notes are only ringing on is never right. On your second recording five of twenty chords were detected as two strikes about 0.13 s apart. The second detection was being accepted as the next chord because its notes were still in the air, which produced two false reds. Cost: a soft, very quick repeat of a note that is still ringing gets no response and has to be played again.
+7. A note counts as played only when it gets clearly louder at the strike, and a step whose notes are only ringing on is never right. The original test notes report that five of twenty chords were detected as two strikes about 0.13 s apart. The second detection was being accepted as the next chord because its notes were still in the air, which produced two false reds. Cost: a soft, very quick repeat of a note that is still ringing gets no response and has to be played again.
 8. A strike that starts inside the sound a verdict was based on gets no verdict of its own. That is 0.2 s after the strike, or 0.34 s when a second look was needed. Without this, the late note of a rolled chord also played the next step. Cost: notes played faster than five a second are not all judged.
-9. The test on your recording also demands no red at all and one step per chord, which is stricter than the plan. No cost.
+9. The twenty-chord test also demands no red at all and one step per chord, which is stricter than the plan. No cost.
 
 ### Practice logic
 
@@ -80,7 +80,7 @@ This is the full list in the order the calls were made, with what each one costs
 ### From the final review
 
 34. A piece with repeat signs is practised straight through once, and grace notes and ornaments are not judged. Cost: a repeated section is played once unless its bars are tapped again.
-35. The listener assumes the piano is within 30 cents of concert pitch, and nothing in the app measures or sets the tuning. Your recordings pass as they are. Cost: a piano further out of tune would show false reds until a tuning setting is added.
+35. The listener assumes the piano is within 30 cents of concert pitch, and nothing in the app measures or sets the tuning. Cost: a piano further out of tune would show false reds until a tuning setting is added.
 
 ## Changed after the first test on the piano
 
