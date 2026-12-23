@@ -151,18 +151,53 @@ def phones(root):
                 yield clip(f'{keys[0]}-{delay}-{n}.pcm', x, group, keys, 'complete' if n == len(keys) else 'no top')
 
 
+def tuning(root, mono=False):
+    """Same notes, source samples and interpolation as hearing-lab/examples.js."""
+    import numpy as np
+    sr = 44100
+    folder = Path(__file__).resolve().parents[1] / 'samples'
+    names = {45:'A2', 48:'C3', 54:'Fs3', 57:'A3', 60:'C4', 63:'Ds4', 66:'Fs4'}
+    waves = {}
+    # Web Audio examples use the first channel. Also test a mono downmix
+    # to check how sensitive the outcome is to a different signal path.
+    channels = ['-ac', '1'] if mono else ['-af', 'pan=mono|c0=c0']
+    for key, name in names.items():
+        raw = subprocess.check_output(['ffmpeg', '-loglevel', 'error', '-i', str(folder / (name + '.mp3')),
+                                       *channels, '-ar', str(sr), '-f', 'f32le', '-'])
+        waves[key] = np.frombuffer(raw, dtype='<f4')
+    offsets = range(-40, 41, 10)
+    for name, keys in CHORDS.items():
+        for variant in ('whole', 'top', 'omitted'):
+            for cents in offsets:
+                if variant == 'top' and cents == 0:
+                    continue  # identical to the whole chord at zero
+                samples = np.zeros(sr, dtype=np.float32)
+                for key in (keys[:-1] if variant == 'omitted' else keys):
+                    base = min(names, key=lambda n: abs(n-key))
+                    shift = cents if variant != 'top' or key == keys[-1] else 0
+                    speed = 2 ** ((key-base)/12 + shift/1200)
+                    wave = waves[base]
+                    times = np.arange(sr - sr//4) * speed
+                    samples[sr//4:] += np.interp(times, np.arange(len(wave)), wave, right=0) / 4
+                data = np.repeat(np.rint(np.clip(samples, -1, 1) * 32767).astype('<i2'), 2).tobytes()
+                yield dict(file=f'{name}-{variant}-{cents}.pcm', group=f'{variant} {cents:+d}c',
+                           keys=keys, sr=sr, kind=name, onsetMs=250), data
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', choices=['maestro', 'phones'])
+    sources = {'maestro': (maestro, 71), 'phones': (phones, 42), 'tuning': (tuning, 78),
+               'tuning-mono': (lambda root: tuning(root, mono=True), 78)}
+    parser.add_argument('source', choices=sources)
     parser.add_argument('directory', type=Path, help='Use separate directories outside the published site')
     args = parser.parse_args()
     root = args.directory
     (root / 'excerpts').mkdir(parents=True, exist_ok=True)
     records = []
-    for row, data in (maestro if args.source == 'maestro' else phones)(root):
+    prepare, expected = sources[args.source]
+    for row, data in prepare(root):
         (root / 'excerpts' / row['file']).write_bytes(data)
         records.append(dict(row, sha256=digest(data)))
-    expected = 71 if args.source == 'maestro' else 42
     if len(records) != expected:
         raise ValueError(f'Expected {expected} examples, found {len(records)}')
     (root / 'manifest.json').write_text(json.dumps(records, indent=2))

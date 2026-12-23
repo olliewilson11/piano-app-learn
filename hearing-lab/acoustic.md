@@ -46,6 +46,32 @@ We also tried 24 **mixes** from [Tesabob2001's individually named keys](https://
 
 [Fraunhofer IDMT-PIANO-MM](https://www.idmt.fraunhofer.de/en/publications/datasets/piano-mm.html) includes three phone models and seven acoustic pianos. Its [archive](https://doi.org/10.5281/zenodo.7544248) returned HTTP 403 from the test environment. None of the numbers above uses it.
 
+## Could tuning explain an unclear fifth?
+
+We replayed the same three lab voicings using the bundled samples. We shifted all four keys, shifted just the top key, or removed the top key and shifted the other three. A cent is one hundredth of a semitone. Negative means flat. For context, shifting an instrument down 10 cents from A4 = 440 Hz gives roughly 437.5 Hz.
+
+The two signals use the same source files. One uses the first channel, as the browser lab does. The other averages both channels. FFmpeg decodes both versions. Changing sample playback rate shifts pitch and slightly changes the decay. This experiment models neither a specific phone nor an acoustic piano's individual strings.
+
+The table lists the chords the combined check verified. A dash means none. In the two omitted columns a verification would be a false pass. At zero cents the two complete variants are identical and share one run.
+
+| Cents | First channel, all shifted | Top only | Omitted | Mono, all shifted | Top only | Omitted |
+| ---: | --- | --- | --- | --- | --- | --- |
+| -40 | — | — | — | — | — | — |
+| -30 | — | G | — | — | F G | — |
+| -20 | F G | F G | — | F G | F G | — |
+| -10 | C F G | C F G | — | F G | C F G | — |
+| 0 | C F G | same | — | C F G | same | — |
+| 10 | C F G | C F G | — | C F G | C F G | — |
+| 20 | C F G | F G | — | C F G | F G | — |
+| 30 | — | F | — | — | F G | — |
+| 40 | — | F | — | — | F | — |
+
+At −10 cents with the mono mix, the raw model reported C3 G3 C4 E4 and the combined check left G4 unclear. F and G both passed. The first channel passed C at the same offset. Even at zero offset, the mono model reported G3 instead of G4 while the combined check recovered G4. That makes the raw note list alone an unreliable tuning indicator.
+
+Across 156 replays, no single uniform offset gave the combination of G4 unclear, F verified and D4 unclear. None of the 54 tests with the top key removed earned a complete pass. These controlled checks reuse the same source notes and cannot establish how often acoustic pianos will pass.
+
+The lab tests against the default pitch reference. The Coach tuning setting feeds the usual listener in songs and lessons. The live lab report has no measured tuning offset, per-key level or recording from which to establish why a particular note was missed.
+
 ## Reproduce the checks
 
 Use Node 24, Python 3, FFmpeg and the three [pinned model files](assets.js) in one directory. Keep source audio and extracts outside the published repository. The scripts fetch material only when explicitly run. Use the concert recordings for non-commercial research under their licence. No recordings are distributed with the app.
@@ -57,6 +83,10 @@ node tools/benchmark-acoustic.mjs /path/to/model-files ../phone-clips --details
 python3 tools/prepare-acoustic.py maestro ../concert-clips
 node tools/benchmark-acoustic.mjs /path/to/model-files ../concert-clips --details
 node tools/benchmark-acoustic.mjs /path/to/model-files ../concert-clips --cold
+python3 tools/prepare-acoustic.py tuning ../pitch-clips
+node tools/benchmark-acoustic.mjs /path/to/model-files ../pitch-clips --details
+python3 tools/prepare-acoustic.py tuning-mono ../mono-clips
+node tools/benchmark-acoustic.mjs /path/to/model-files ../mono-clips --details
 ```
 
 The concert preparation verifies the official MIDI archive digest and fetches stereo PCM16 ranges from a [pinned WAV mirror](https://huggingface.co/datasets/ddPn08/maestro-v3.0.0/tree/67e586b1dcf5925c94a6729fcd5eb7f23d504fac). The phone preparation verifies the original preview digests, decodes to mono at 44.1 kHz, and extracts the marked passages or combines named notes. Each local manifest includes a digest per clip. The replay verifies both clip and model files.
