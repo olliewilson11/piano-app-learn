@@ -1,0 +1,169 @@
+"""Build private, repeatable inputs for benchmark-acoustic.mjs. See hearing-lab/README.md."""
+import argparse
+import csv
+import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+from urllib.request import Request, urlopen
+import wave
+import zipfile
+
+# MAESTRO v3.0.0, Hawthorne et al., CC BY-NC-SA 4.0. Use only in offline research.
+MIDI = 'https://storage.googleapis.com/magentadata/datasets/maestro/v3.0.0/maestro-v3.0.0-midi.zip'
+MIDI_HASH = '70470ee253295c8d2c71e6d9d4a815189e35c89624b76d22fce5a019d5dde12c'
+AUDIO = ('https://huggingface.co/datasets/ddPn08/maestro-v3.0.0/resolve/'
+         '67e586b1dcf5925c94a6729fcd5eb7f23d504fac/')
+CHORDS = {'C': [48, 60, 64, 67], 'F': [41, 53, 57, 60], 'G': [43, 55, 59, 62]}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_range(path, start, end):
+    with urlopen(Request(AUDIO + path, headers={'Range': f'bytes={start}-{end}'}), timeout=60) as r:
+        if r.status != 206 or not r.headers['Content-Range'].startswith(f'bytes {start}-{end}/'):
+            raise ValueError(f'Expected a partial WAV response for {path}')
+        data = r.read()
+        if len(data) != end - start + 1:
+            raise ValueError(f'Incomplete audio for {path}')
+        return data
+
+
+def matches(score):
+    # Label key-downs independently of any audio detector. Keep the two
+    # negative controls separate, since a previously held key can still ring.
+    notes = sorted((n.time, n.pitch, n.duration) for tr in score.tracks for n in tr.notes)
+    for i, (t, _, _) in enumerate(notes):
+        before = t - notes[i-1][0] if i else t
+        if round(before, 3) < .30:
+            continue
+        j = i + 1
+        while j < len(notes) and notes[j][0] - t < .12:
+            j += 1
+        after = round(notes[j][0] - t, 3) if j < len(notes) else 5
+        if after < .55 or j-i not in (3, 4):
+            continue
+        played = sorted(n[1] for n in notes[i:j])
+        for name, keys in CHORDS.items():
+            if played == keys:
+                kind = 'complete'
+            elif played == keys[:-1]:
+                held = any(k == keys[-1] and start + length > t for start, k, length in notes[:i])
+                kind = 'held' if held else 'no top'
+            else:
+                continue
+            yield name, kind, round(t, 4), after
+
+
+def maestro(root):
+    from symusic import Score
+    archive = root / 'midi.zip'
+    if not archive.exists():
+        with urlopen(MIDI, timeout=180) as r:
+            data = r.read()
+        if digest(data) != MIDI_HASH:
+            raise ValueError('Unexpected MAESTRO archive')
+        archive.write_bytes(data)
+    if digest(archive.read_bytes()) != MIDI_HASH:
+        raise ValueError('Check the local MIDI archive')
+    with zipfile.ZipFile(archive) as z:
+        prefix = 'maestro-v3.0.0/'
+        rows = csv.DictReader(io.TextIOWrapper(z.open(prefix + 'maestro-v3.0.0.csv')))
+        for index, row in enumerate(rows):
+            score = Score.from_midi(z.read(prefix + row['midi_filename'])).to('second')
+            events = list(matches(score))
+            if not events:
+                continue
+            path = row['audio_filename']
+            header = read_range(path, 0, 1023)
+            with wave.open(io.BytesIO(header)) as wav:
+                if wav.getnchannels() != 2 or wav.getsampwidth() != 2:
+                    raise ValueError('Expected stereo PCM16')
+                sr = wav.getframerate()
+            offset = header.index(b'data') + 8
+            for group, kind, t, after in events:
+                first = offset + 4 * round(sr * (t - 1.26))
+                last = offset + 4 * round(sr * (t + min(.79, after - .01))) - 1
+                yield dict(file=f'{index}-{t}.pcm', path=path, split=row['split'], t=t, sr=sr,
+                           keys=CHORDS[group], group=group, kind=kind, onsetMs=1260), read_range(path, first, last)
+
+
+# Time in seconds and candidate pitches from an independent spectrum inspection.
+# These have NO reference MIDI. An agreement is a diagnostic only.
+FIELD = {
+    # xtrgamr, PIANO LOOP, CC BY 4.0, iPhone Voice Memos.
+    '256684_4157918': [([55, 59], [2.465, 4.865, 7.315]), ([67], [1.275, 3.665, 8.565]), ([69], [6.145])],
+    # DeVern, Old Piano - Somber Chords, CC0, unspecified phone.
+    '427307_2866779': [([53, 57, 60, 64, 71], [2.255, 3.345, 11.155]),
+                      ([45, 57, 60, 64], [19.035]), ([55, 59, 62], [24.075])],
+    # starvingpony, Newcombe Piano 3, CC0, smartphone.
+    '411801_3553350': [([45, 52], [11.985, 19.265, 43.185]), ([50], [15.695]),
+                      ([48], [37.805]), ([59], [41.815])],
+}
+# Tesabob2001, Piano Keys C3-C6, CC0. Only the first four specifically
+# mention an iPhone. The type of instrument in this pack is unconfirmed.
+SINGLES = {54:203501, 58:203502, 66:203500, 78:203499, 48:203479, 60:203478, 64:203471,
+           67:203492, 55:203493, 59:203463, 62:203472, 53:203468, 57:203458}
+
+
+def phones(root):
+    import numpy as np
+    sr = 44100
+    hashes = json.loads(Path(__file__).with_name('phone-previews.json').read_text())
+
+    def read(key):
+        src = root / (key.split('_')[0] + '.mp3')
+        if not src.exists():
+            with urlopen(f'https://cdn.freesound.org/previews/{key[:3]}/{key}-hq.mp3', timeout=90) as r:
+                data = r.read()
+            if digest(data) != hashes[key]:
+                raise ValueError('Unexpected preview for ' + key)
+            src.write_bytes(data)
+        if digest(src.read_bytes()) != hashes[key]:
+            raise ValueError('Check the cached preview for ' + key)
+        raw = subprocess.check_output(['ffmpeg', '-loglevel', 'error', '-i', str(src),
+                                       '-ac', '1', '-ar', str(sr), '-f', 'f32le', '-'])
+        return np.frombuffer(raw, dtype='<f4')
+
+    def clip(file, x, group, keys, kind):
+        data = np.repeat(np.rint(np.clip(x, -1, 1) * 32767).astype('<i2'), 2).tobytes()
+        return dict(file=file, group=group, keys=keys, sr=sr, kind=kind, onsetMs=260), data
+
+    for source, events in FIELD.items():
+        x = read(source)
+        name = source.split('_')[0]
+        for keys, times in events:
+            for t in times:
+                yield clip(f'{name}-{t}.pcm', x[round((t-.26)*sr):round((t+.72)*sr)], name, keys, 'field')
+
+    singles = {key: read(f'{number}_1622584') for key, number in SINGLES.items()}
+    for group, keys in [('iPhone F#', [54, 58, 66, 78]), ('pack C', CHORDS['C']),
+                        ('pack G', CHORDS['G'][1:]), ('pack F', CHORDS['F'][1:])]:
+        for n in (len(keys), len(keys)-1):
+            for delay in (0, .12, -.12):
+                x = np.zeros(round(sr * 1.1))
+                for j, key in enumerate(keys[:n]):
+                    start = round((.26 + max(0, delay if j else -delay)) * sr)
+                    x[start:start+len(singles[key])] += singles[key] * .15
+                yield clip(f'{keys[0]}-{delay}-{n}.pcm', x, group, keys, 'complete' if n == len(keys) else 'no top')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', choices=['maestro', 'phones'])
+    parser.add_argument('directory', type=Path, help='Use separate directories outside the published site')
+    args = parser.parse_args()
+    root = args.directory
+    (root / 'excerpts').mkdir(parents=True, exist_ok=True)
+    records = []
+    for row, data in (maestro if args.source == 'maestro' else phones)(root):
+        (root / 'excerpts' / row['file']).write_bytes(data)
+        records.append(dict(row, sha256=digest(data)))
+    expected = 71 if args.source == 'maestro' else 42
+    if len(records) != expected:
+        raise ValueError(f'Expected {expected} examples, found {len(records)}')
+    (root / 'manifest.json').write_text(json.dumps(records, indent=2))
+    print(f'Prepared {expected} {args.source} examples')

@@ -29,6 +29,10 @@ The lab uses the MIT-licensed [ONNX Runtime Web](https://onnxruntime.ai/docs/tut
 
 When microphone practice begins or you start the lab test, GitHub supplies the 71,955,821-byte model and jsDelivr supplies the 13,552,777-byte runtime. These hosts see ordinary download requests. The lab verifies pinned SHA-256 hashes before use. See [licences](licences.txt) and [files](assets.js). The licences permit commercial use with conditions including retaining notices. Review training-data provenance, hosting terms and third-party notices before commercial distribution. For production, host versioned assets under our own control and budget for bandwidth.
 
+## Real pianos and phone recordings
+
+[See the acoustic piano replay results and reproduction steps](acoustic.md). In concert recordings the combined check verified 20 of 37 complete chords. The isolated sample results below overstate how reliably it handles music already in progress.
+
 ## What the numbers mean
 
 Every 32 ms of input produces one model frame. The device test discards a warm-up pass and reports the mean and 95th percentile of inference time on the active portions of three examples. These figures exclude capture, resampling, UI and the time the model needs to hear a note. In sample replays the first attacks often appeared after 166 ms of audio. Sustained compute above 32 ms can create a backlog. Live testing stops when queued audio exceeds 550 ms. Desktop WebKit emulation cannot establish performance, battery use or sustained accuracy on a physical iPhone.
