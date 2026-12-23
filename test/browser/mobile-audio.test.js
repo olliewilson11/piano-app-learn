@@ -433,3 +433,34 @@ test('silent direct playback replays the first note on media and keeps the score
     assert.deepEqual(errors, []);
   });
 });
+
+test('a delayed keyboard check still hears the original attack and retries only silence', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.goto(url + '/test/fixtures/page.html');
+    const result = await page.evaluate(async () => {
+      const { tapPiano, primePlayback, mediaSelected, stopPlayback } = await import('/js/audio/playback.js');
+      primePlayback();
+      const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+      await delay(120);
+      const connect = AudioNode.prototype.connect;
+      const states = [];
+      for (const mute of [false, true]) {
+        if (mute) AudioNode.prototype.connect = function (target, ...args) {
+          if (this instanceof OscillatorNode || this instanceof AudioBufferSourceNode) return target;
+          return connect.call(this, target, ...args);
+        };
+        tapPiano(60);
+        // Simulate a late UI timer without blocking the actual audio clock.
+        const start = performance.now();
+        while (performance.now() - start < 260) {}
+        await delay(180);
+        states.push(mediaSelected());
+        stopPlayback();
+      }
+      AudioNode.prototype.connect = connect;
+      return states;
+    });
+    assert.deepEqual(result, [false, true]);
+    assert.deepEqual(errors, []);
+  });
+});

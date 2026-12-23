@@ -148,14 +148,18 @@ export function stopPlayback() {
 function signalCheck(node) {
   const ctx = node.context;
   const meter = ctx.createAnalyser();
-  meter.fftSize = ctx.sampleRate <= 48000 ? 8192 : ctx.sampleRate <= 96000 ? 16384 : 32768;
+  // At 48 kHz the old 8192-sample history expired after 171 ms.
+  // A busy main thread can deliver the 95 ms timer much later than that.
+  // Retain the attack but only inspect samples from this note onwards.
+  meter.fftSize = 32768;
   node.connect(meter);
   const data = new Float32Array(meter.fftSize);
   return (attack) => {
     const elapsed = ctx.currentTime - attack;
     if (elapsed < 0.045 || elapsed > data.length / ctx.sampleRate) return false;
     meter.getFloatTimeDomainData(data);
-    return !data.some((sample) => Math.abs(sample) > 0.00001);
+    const frames = Math.ceil(elapsed * ctx.sampleRate);
+    return !data.subarray(-frames).some((sample) => Math.abs(sample) > 0.00001);
   };
 }
 
