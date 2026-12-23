@@ -14,8 +14,10 @@ const STEPS = [
 /** Count every oscillator the page starts, and listen in on what reaches the speaker. */
 const instrument = (page) => page.evaluate(() => {
   window.started = [];
+  window.startTimes = [];
   const start = OscillatorNode.prototype.start;
   OscillatorNode.prototype.start = function (...args) {
+    window.startTimes.push(args[0]);
     window.started.push(Math.round(this.frequency.value * 10) / 10);
     return start.apply(this, args);
   };
@@ -37,23 +39,26 @@ const instrument = (page) => page.evaluate(() => {
 
 const freq = (midi) => Math.round(440 * 2 ** ((midi - 69) / 12) * 10) / 10;
 
-test('steps are played at their times, the last note rings for a beat, and nothing sounds once playing is done', async () => {
+test('steps are played at their times, the last note rings for a beat, and nothing sounds once playing is done', { timeout: 15000 }, async () => {
   await withPage(async (page, baseUrl) => {
     await page.goto(baseUrl + PAGE);
     await instrument(page);
 
     const result = await page.evaluate(async (steps) => {
       const { playSteps } = await import('/js/audio/playback.js');
-      const began = performance.now();
       const playing = playSteps(steps, { bpm: 120 });
       await new Promise((resolve) => setTimeout(resolve, 300));
       const during = window.loudness();
       await playing;
-      const seconds = (performance.now() - began) / 1000;
-      return { seconds, during, after: window.loudness(), started: window.started };
+      // Compare timestamps from the clock that actually renders the notes.
+      // Browser startup and suspended wall time are not part of the music.
+      const seconds = window.tap.context.currentTime - window.startTimes[0];
+      const offsets = window.startTimes.map(t => Math.round((t - window.startTimes[0]) * 1000));
+      return { seconds, offsets, during, after: window.loudness(), started: window.started };
     }, STEPS);
 
     // The second step starts 0.5 s in and rings for one beat, another 0.5 s.
+    assert.deepEqual(result.offsets, [0, 0, 0, 500]);
     assert.ok(result.seconds > 0.95 && result.seconds < 1.3, `took ${result.seconds} s`);
     assert.ok(result.during > 0.02, `level while playing ${result.during}`);
     assert.ok(result.after < 0.001, `level when done ${result.after}`);
@@ -112,8 +117,9 @@ test('starting to play again stops what was playing, and playing nothing is done
       stopPlayback();                                         // nothing playing: no error
       const began = performance.now();
       await playSteps([], { bpm: 60 });
-      await playSteps(steps, { hand: 'left', bpm: 60 }).then(() => 0);
-      const emptyAndLeft = performance.now() - began;
+      const emptyMs = performance.now() - began;
+      await playSteps(steps, { hand: 'left', bpm: 60 });
+      const leftSeconds = window.tap.context.currentTime - window.startTimes[0];
       let firstSettled = false;
       const first = playSteps(steps, { bpm: 20 }).then(() => { firstSettled = true; });
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -121,10 +127,11 @@ test('starting to play again stops what was playing, and playing nothing is done
       await new Promise((resolve) => setTimeout(resolve, 100));
       const settledByRestart = firstSettled;
       await Promise.all([first, second]);
-      return { emptyAndLeft, settledByRestart };
+      return { emptyMs, leftSeconds, settledByRestart };
     }, STEPS);
 
-    assert.ok(result.emptyAndLeft < 1300, `took ${result.emptyAndLeft} ms`);   // one left-hand note at 60 bpm rings one second
+    assert.ok(result.emptyMs < 100, `empty score took ${result.emptyMs} ms`);
+    assert.ok(result.leftSeconds > .95 && result.leftSeconds < 1.3, `left note took ${result.leftSeconds} s`);
     assert.equal(result.settledByRestart, true);
   });
 });

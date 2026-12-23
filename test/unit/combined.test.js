@@ -59,3 +59,53 @@ test('worker results follow the sample clock, drop obsolete targets and fall bac
   assert.deepEqual(states, ['loading', 'active', 'active', 'fallback']);
   model.close();
 });
+
+test('piano assets are reusable, verified on read, and work even without cache space',async t => {
+  const {loadAsset} = await import('../../hearing-lab/assets.js');
+  const {createHash} = await import('node:crypto');
+  const data = new Uint8Array([3, 1, 4]);
+  const asset = {url:'https://example.org/piano', bytes:3, hash:createHash('sha256').update(data).digest('hex')};
+  const previous = globalThis.caches;
+  let cached, calls = 0;
+  const download = async () => { calls++; return data; };
+  const cache = {match:async()=>cached?.clone(),put:async (_,response)=>{ cached = response; }};
+  globalThis.caches = {open:async()=>cache};
+  t.after(()=>{ if(previous) globalThis.caches=previous; else delete globalThis.caches; });
+  assert.deepEqual(await loadAsset(asset,download),data);
+  assert.deepEqual(await loadAsset(asset,download),data);
+  assert.equal(calls,1);
+  cached = new Response(new Uint8Array([1,2,3]));
+  assert.deepEqual(await loadAsset(asset,download),data);
+  assert.equal(calls,2);
+  cached = undefined;
+  cache.put = async () => {throw Error('full');};
+  assert.deepEqual(await loadAsset(asset,download),data);
+  await assert.rejects(loadAsset(asset,async()=>new Uint8Array([9,9,9])),/File check failed/);
+});
+
+test('no microphone means no worker, and pauses resume on the new sample clock',async t => {
+  let worker;
+  const old = globalThis.Worker;
+  globalThis.Worker = class {
+    constructor(){worker=this;this.messages=[];}
+    postMessage(m){this.messages.push(m);}
+    terminate(){this.stopped=true;}
+  };
+  t.after(()=>{globalThis.Worker=old;});
+  const model = combinedInput(()=>{},()=>{});
+  await model.enable(true);
+  assert.equal(worker,undefined);
+  const src = new StepListener({sampleRate:44100});
+  model.attach(src);
+  await model.enable(true);
+  worker.onmessage({data:{type:'ready'}});
+  const block=new Float32Array(1024);
+  for(let n=0;n<30;n++) {src.push(block);model.block(block);}
+  assert.equal(worker.messages.filter(m=>m.type==='block').length,0);
+  src.expect(chord);
+  src.push(block);
+  model.block(block);
+  assert.equal(worker.messages.at(-1).seq,1);
+  model.close();
+  assert.ok(worker.stopped);
+});

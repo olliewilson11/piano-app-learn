@@ -1,6 +1,7 @@
 import { openMic } from '../listen/mic.js';
 import { StepListener } from '../listen/stream.js';
-import { coachSettings, pitchReadout, saveSetting } from './coach.js';
+import { combinedInput } from '../listen/combined.js';
+import { combinedEnabled, coachSettings, pitchReadout, saveSetting } from './coach.js';
 import { el } from './dom.js';
 
 // The current turn owns the expected note. Drop pending strikes during
@@ -34,6 +35,21 @@ export function pianoInput(strike, message) {
     expected,
     speakerTimer,
     ready = false;
+  const combined = combinedInput(state => {
+    select.title = { active: 'Combined listener', loading: 'Loading piano model', fallback: 'Usual listener' }[state] || '';
+  }, event => {
+    if (!listener || !expected || speakerTimer) return;
+    if (event.type === 'unclear') heard.show([]);
+    if (event.type !== 'verdict') return;
+    heard.show(event.heard, event.verdict === 'wrong');
+    const detected = event.heard.length === 1 ? event.heard[0] : null;
+    const different = event.wrong[0] ?? (detected !== expected ? detected : null);
+    const note = event.verdict === 'right' && !event.unchecked.length ? expected : different;
+    // Worker replies can arrive later than the acoustic verdict. Use the
+    // microphone sample clock for timed exercises, including unclear attacks.
+    if (note != null) strike(note, performance.now() - (listener.count / listener.rate - event.strike) * 1000);
+    else message('I could not hear a clear note. Release the key and try again.');
+  });
   function expect(note) {
     expected = note;
     listener?.expect(ready && !speakerTimer && note ? { notes: [note] } : null);
@@ -55,6 +71,8 @@ export function pianoInput(strike, message) {
     request++;
     ready = false;
     if (device) device.onmidimessage = device.onstatechange = null;
+    combined.close();
+    select.title = '';
     mic?.close();
     mic = device = listener = null;
     select.value = 'touch';
@@ -99,18 +117,14 @@ export function pianoInput(strike, message) {
         });
         listener.sensitivity = settings.sensitivity || 1;
         listener.calibrate();
+        combined.attach(listener);
+        combined.enable(combinedEnabled(coachSettings()));
         mic.onEnded(() => fallback('Microphone stopped.'));
         mic.onBlock((block) => {
-          for (const event of listener.push(block)) {
-            if (event.type === 'unclear') heard.show([]);
-            if (event.type !== 'verdict' || !expected) continue;
-            heard.show(event.heard, event.verdict === 'wrong');
-            const detected = event.heard.length === 1 ? event.heard[0] : null;
-            const different = event.wrong[0] ?? (detected !== expected ? detected : null);
-            const note = event.verdict === 'right' && !event.unchecked.length ? expected : different;
-            if (note != null) strike(note, performance.now() - (event.t - event.strike) * 1000);
-            else message('I could not hear a clear note. Release the key and try again.');
-          }
+          if (stream !== mic) return;
+          const events = listener.push(block);
+          combined.block(block);
+          for (const event of events) if (event.type !== 'strike') combined.check(event);
           if (!ready && !listener.calibration) {
             ready = true;
             showMonitor();

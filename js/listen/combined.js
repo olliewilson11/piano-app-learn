@@ -1,4 +1,4 @@
-// Song practice can use the lab model to resolve uncertain microphone
+// Song and lesson practice use the lab model to resolve uncertain microphone
 // readings. The streaming listener owns the clock, strike and score target.
 // A model prediction alone can never invent an attack or a new mistake.
 export function assist(event, target, frames, peaksAt, review) {
@@ -19,6 +19,7 @@ export function assist(event, target, frames, peaksAt, review) {
 
 export function combinedInput(status, deliver) {
   let worker, engine, source, timer, deadline, base, sent, ack, through;
+  let paused = false;
   let id = 0, frames = [], pending = [], enabled = false, ready = false;
 
   function clear() {
@@ -27,7 +28,7 @@ export function combinedInput(status, deliver) {
     frames = [];
   }
 
-  function reset() {
+  function reset(offset = 0) {
     clear();
     id++;
     if (!ready) return;
@@ -36,7 +37,8 @@ export function combinedInput(status, deliver) {
       status('idle', 'Ready when you turn on the microphone.');
       return;
     }
-    base = through = source.count * 1000 / source.rate;
+    paused = false;
+    base = through = (source.count - offset) * 1000 / source.rate;
     sent = ack = 0;
     worker.postMessage({ type: 'start', id, sampleRate: source.rate });
     status('active', 'Active. The number beside Combined counts extra steps verified in this song.');
@@ -92,6 +94,8 @@ export function combinedInput(status, deliver) {
 
   async function enable(value) {
     if (enabled === value) return;
+    // Settings can change before a microphone has ever been requested.
+    if (value && !source) return;
     enabled = value;
     release();
     if (!enabled) return status('off', '');
@@ -134,6 +138,13 @@ export function combinedInput(status, deliver) {
     reset() { if (ready) reset(); },
     block(block) {
       if (!ready || !source) return;
+      // While measuring the room, reading instructions or playing a demo
+      // there is no target. Resume on the first new block, in sample time.
+      if (!source.expected && !source.targetAt) {
+        paused = true;
+        return;
+      }
+      if (paused) reset(block.length);
       if ((sent - ack) * 1024 > source.rate * .55) return fail(true);
       // Structured cloning preserves the original for calibration and tuning.
       worker.postMessage({ type: 'block', id, block, seq: ++sent });
@@ -148,6 +159,6 @@ export function combinedInput(status, deliver) {
       pending.push({ event, timeline, target, end, until: performance.now() + 125 });
       flush();
     },
-    close() { source = null; release(); },
+    close() { source = null; enabled = false; release(); },
   };
 }

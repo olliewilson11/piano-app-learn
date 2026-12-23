@@ -221,9 +221,63 @@ function workshopState(progress, day, number) {
 export function saveWorkshop(day, index, state, number = 1) {
   const progress = yearProgress();
   const course = workshopState(progress, day, number);
+  // Freeze the time at the first pass. Reviewing a skill can still add
+  // to the learner's lifetime practice total without distorting the pilot.
+  if (state.done && !course.blocks[index]?.done && Number.isFinite(state.ms)) {
+    (course.firstSkills ??= [])[index] = Math.round(state.ms);
+  }
   course.blocks[index] = state;
   if (!state.done) course.resume = index;
   if (course.blocks.filter((b) => b?.done).length === 5) course.passed = true;
+  return writeProgress(progress);
+}
+// Only the gaps between actual responses count in the score player.
+// Loading, count-ins, demonstrations and long pauses do not earn time.
+export function checkClock(task) {
+  if (!task?.yearWeek) return null;
+  const id = task.repair ? task.id.split('-repair-')[0] : task.id;
+  let last = null, elapsed = 0;
+  return {
+    play(now = performance.now()) {
+      if (last !== null && now - last <= 12000) elapsed += Math.max(0, now - last);
+      last = now;
+    },
+    flush() {
+      if (last === null) return;
+      const progress = yearProgress();
+      if (!progress[id]?.passed) {
+        const course = workshopState(progress, task.day, task.yearWeek);
+        const times = (course.checks ??= {});
+        times[id] = (times[id] || 0) + Math.round(elapsed);
+        writeProgress(progress);
+      }
+      last = null;
+      elapsed = 0;
+    },
+  };
+}
+
+export const paceChoices = ['Too short', 'About right', 'Too long'];
+export function sessionPace(session, progress) {
+  const {day, week, items} = session;
+  const course = progress[workshopKey(day, week.number)];
+  // Older passes, missing measurements and unfinished work are not zero-minute lessons.
+  if (!course?.passed || !finished(session, progress) ||
+      course.firstSkills?.filter(Number.isFinite).length !== 5 ||
+      !items.every(t => Number.isFinite(course.checks?.[t.id]))) return null;
+  const guided = course.firstSkills.reduce((sum,ms) => sum + ms, 0);
+  const checks = items.reduce((sum,t) => sum + course.checks[t.id], 0);
+  return {
+    week: week.number, day: day + 1, targetMinutes: week.minutes,
+    guidedSeconds: Math.round(guided / 1000), checkSeconds: Math.round(checks / 1000),
+    activeSeconds: Math.round((guided + checks) / 1000),
+    feedback: paceChoices.includes(course.pace) ? course.pace : null,
+  };
+}
+export function rateSession(session, choice) {
+  const progress = yearProgress();
+  if (!paceChoices.includes(choice) || !sessionPace(session, progress)) return false;
+  progress[workshopKey(session.day, session.week.number)].pace = choice;
   return writeProgress(progress);
 }
 export function concertPass(task, hand, bpm, score) {

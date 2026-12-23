@@ -195,7 +195,7 @@ test('a slow microphone stays in room measurement until it actually receives a s
   });
 });
 
-test('Combined listener is opt-in, saved per device and falls back safely when the model is unavailable', async () => {
+test('Combined is on by default but downloads only with a mic, falls back and remembers opt-out', async () => {
   await withPage(async (page, url, errors) => {
     const requests = [];
     await page.context().route('https://**/*', async route => {
@@ -206,24 +206,83 @@ test('Combined listener is opt-in, saved per device and falls back safely when t
     await click(page, 'Free play Ode to Joy');
     await click(page, 'Coach');
     const option = page.getByRole('checkbox', { name: 'Combined listener' });
-    assert.equal(await option.isChecked(), false);
-    assert.equal(requests.length, 0);
-    await option.check();
-    await page.getByText(/Model unavailable/).waitFor();
-    assert.equal(requests.length, 1);
-    assert.equal(await page.evaluate(() => window.requests), 0);
+    assert.equal(await option.isChecked(), true);
+    await page.getByRole('checkbox', { name: /Show heard notes/ }).uncheck();
+    await page.getByRole('checkbox', { name: /Show heard notes/ }).check();
     await click(page, 'Done');
+    assert.equal(requests.length, 0);
+    assert.equal(await page.evaluate(() => window.requests), 0);
     await click(page, 'Allow microphone');
     await page.locator('.heard').waitFor();
     await page.getByText('Usual mic').waitFor();
-    await click(page, 'Mic off');
-    await click(page, 'Back');
-    await click(page, 'Free play Neon Tide');
+    assert.equal(requests.length, 1);
     await click(page, 'Coach');
+    await page.getByText(/Model unavailable/).waitFor();
     assert.equal(await option.isChecked(), true);
     await option.uncheck();
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('coach')).combined), false);
+    await click(page, 'Done');
+    await click(page, 'Back');
+    await page.reload();
+    await click(page, 'Songs');
+    await click(page, 'Free play Neon Tide');
+    await page.locator('.heard').waitFor();
+    await click(page, 'Coach');
+    assert.equal(await option.isChecked(), false);
+    assert.equal(requests.length, 1);
+    await option.check();
+    await page.getByText(/Model unavailable/).waitFor();
+    assert.equal(requests.length, 2);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('coach')).combined), true);
     assert.equal(await page.evaluate(() => window.requests), 1);
     assert.deepEqual(errors, []);
   }, { mobile: true, prefix: '/piano-app-learn' });
+});
+
+test('Piano year shares the default listener and releases it when switching to screen keys', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.addInitScript(() => {
+      window.models = 0;
+      window.Worker = class {
+        constructor() { window.models++; }
+        postMessage(m) {
+          if (m.type === 'load') queueMicrotask(() => this.onmessage({data:{type:'ready'}}));
+        }
+        terminate() { window.models--; }
+      };
+    });
+    await watch(page,url,true);
+    await click(page,'Start lesson');
+    const input = page.getByLabel('Piano input');
+    assert.equal(await page.evaluate(() => window.models),0);
+    await input.selectOption('mic');
+    await page.waitForFunction(() => document.querySelector('[aria-label="Piano input"]').title === 'Combined listener');
+    assert.equal(await page.evaluate(() => window.models),1);
+    await input.selectOption('touch');
+    assert.equal(await page.evaluate(() => window.models),0);
+    await page.evaluate(() => localStorage.setItem('coach',JSON.stringify({combined:false})));
+    await input.selectOption('mic');
+    await page.locator('.first-studio .heard').waitFor();
+    assert.equal(await page.evaluate(() => window.models),0);
+    assert.deepEqual(errors,[]);
+  }, {mobile:true});
+});
+
+test('packaged builds never start the lab model even with a saved preference', async () => {
+  await withPage(async (page,url,errors) => {
+    await page.goto(url + '/test/fixtures/page.html');
+    const result = await page.evaluate(async () => {
+      const { makeCoach } = await import('/js/ui/coach.js');
+      const edition = document.createElement('meta');
+      edition.name = 'app-edition';
+      document.head.append(edition);
+      localStorage.setItem('coach',JSON.stringify({combined:true}));
+      return ['preview','public'].map(name => {
+        edition.content = name;
+        const coach = makeCoach(()=>{},()=>{},{});
+        return [coach.options.combined,!!coach.panel.querySelector('[aria-label="Combined listener"]')];
+      });
+    });
+    assert.deepEqual(result,[[false,false],[false,false]]);
+    assert.deepEqual(errors,[]);
+  });
 });

@@ -5,7 +5,7 @@ import { aggregate } from '../practice/analytics.js';
 import { clearHistory } from '../store/history.js';
 
 const text = (tag, textContent) => el(tag, { textContent });
-function download(data, name) {
+export function download(data, name) {
   const href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   el('a', { href, download: name + '.json' }).click();
   setTimeout(() => URL.revokeObjectURL(href), 5000);

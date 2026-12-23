@@ -1,5 +1,6 @@
 import { keyAccent } from './notes.js';
 import { moveHint } from '../practice/first-week.js';
+import { download } from './insights.js';
 import { yearStudio } from './year-studio.js';
 import { firstWeek } from './first-week.js';
 import { rhythmLab } from './year-rhythm.js';
@@ -11,6 +12,10 @@ import {
   sessions,
   yearStudy,
   yearProgress,
+  checkClock,
+  sessionPace,
+  paceChoices,
+  rateSession,
   workshopKey,
   finished,
   rememberSession,
@@ -126,7 +131,7 @@ function demonstrateStudy(week, task, study) {
   return box('year-echo', line, keys, row(listen, hint));
 }
 
-function echoCard(task, after) {
+function echoCard(task, after, clock) {
   let pos = 0,
     assisted = false;
   const keys = box('keyboard');
@@ -149,6 +154,7 @@ function echoCard(task, after) {
     help.disabled = true;
   });
   drawKeys(keys, task.echo, false, new Set(), (midi) => {
+    clock.play();
     stopPlayback();
     tapPiano(midi, 440);
     if (midi !== task.echo[pos]) {
@@ -167,6 +173,7 @@ function echoCard(task, after) {
     pos++;
     feedback.textContent = pos + ' / ' + task.echo.length + ' notes';
     if (pos === task.echo.length) {
+      clock.flush();
       if (saveYear(task, true, { assisted })) after();
       else {
         pos = 0;
@@ -282,14 +289,19 @@ export function pianoYear(topic, pieces, open, navigate, study) {
     );
     if (task.echo) {
       part.append(text('h4', 'Play back ' + task.echo.length + ' notes'));
-      if (!result?.passed) part.append(echoCard(task, () => jump(session)));
-      else {
-        const retry = el('details', {}, [
-          text('summary', 'Try the pattern again'),
-          echoCard(task, () => jump(session)),
-        ]);
-        part.append(retry);
-      }
+      const clock = checkClock(task);
+      const pause = () => clock.flush();
+      document.addEventListener('visibilitychange', pause);
+      const dispose = node.dispose;
+      node.dispose = () => {
+        pause();
+        document.removeEventListener('visibilitychange', pause);
+        dispose?.();
+      };
+      const exercise = echoCard(task, () => jump(session), clock);
+      part.append(result?.passed
+        ? el('details', {}, [text('summary', 'Try the pattern again'), exercise])
+        : exercise);
     } else {
       const piece = task.pieceId
         ? yearStudy(task.pieceId) || readingPiece(task.pieceId)
@@ -377,6 +389,8 @@ export function pianoYear(topic, pieces, open, navigate, study) {
   if (finished(session, progress)) {
     footer.classList.add('session-complete');
     node.querySelector('.year-week').after(footer);
+    const pace = sessionPace(session, progress);
+    if (pace) footer.after(paceCard(session, pace));
   } else node.append(footer);
   if ((day === 4 && week.number > 1) || week.number >= 50) {
     const stage = box(
@@ -401,6 +415,45 @@ export function pianoYear(topic, pieces, open, navigate, study) {
     node.append(stage);
   }
   return node;
+}
+
+const timeLabel = seconds => (seconds >= 60 ? Math.floor(seconds / 60) + 'm ' : '') + (seconds % 60) + 's';
+function paceCard(session, pace) {
+  const status = el('small', { attrs: { role: 'status' } });
+  const choices = box('pace-choices');
+  const select = value => {
+    for (const option of choices.children) option.setAttribute('aria-pressed', String(option.textContent === value));
+    status.textContent = value ? 'Saved on this device. You can change your answer.' : 'Optional · Saved on this device.';
+  };
+  for (const label of paceChoices) choices.append(button(label, () => {
+    if (rateSession(session, label)) select(label);
+    else status.textContent = 'Could not save feedback on this device.';
+  }));
+  select(pace.feedback);
+  return box('year-plan pace-card',
+    text('div', 'First completion · ' + pace.targetMinutes + ' min target', 'eyebrow'),
+    text('h3', timeLabel(pace.activeSeconds) + ' active'),
+    text('p', timeLabel(pace.guidedSeconds) + ' guided · ' + timeLabel(pace.checkSeconds) + ' in song checks'),
+    text('strong', 'How did the lesson length feel?'), choices, status);
+}
+
+function paceReport(rows) {
+  const report = el('details', {className:'year-report pace-report'}, [
+    text('summary', 'Lesson length · ' + rows.length + (rows.length === 1 ? ' session' : ' sessions')),
+    text('p', 'First completions only. Estimates include guided activities and short gaps between responses in song checks. Breaks and later reviews are excluded.'),
+  ]);
+  for (const target of new Set(rows.map(r => r.targetMinutes))) {
+    const group = rows.filter(r => r.targetMinutes === target);
+    const times = group.map(r => r.activeSeconds).sort((a,b) => a - b);
+    const median = Math.round((times[Math.floor((times.length - 1) / 2)] + times[Math.floor(times.length / 2)]) / 2);
+    report.append(text('strong', target + ' min target · ' + timeLabel(median) + ' median · ' + times.length + (times.length === 1 ? ' session' : ' sessions')));
+  }
+  const latest = rows.slice(-5).reverse();
+  for (const r of latest) report.append(text('p', 'Week ' + r.week + ' · Day ' + r.day + ' · ' +
+    timeLabel(r.activeSeconds) + ' of ' + r.targetMinutes + ' min' + (r.feedback ? ' · ' + r.feedback : '')));
+  report.append(button('Download lesson timings', () => download(rows, 'piano-year-timings')),
+    text('p', 'Includes week, day, target, active times and optional feedback. The file stays on your device until you share it.'));
+  return report;
 }
 
 // This ledger outlives the rolling 300-attempt practice log.
@@ -499,5 +552,6 @@ export function yearReport(navigate) {
     );
     report.append(detail);
   }
-  return [summary, report];
+  const timed = sessions.map(s => sessionPace(s, data)).filter(Boolean);
+  return timed.length ? [summary, report, paceReport(timed)] : [summary, report];
 }

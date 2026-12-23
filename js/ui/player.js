@@ -1,6 +1,6 @@
 import { noteAccent } from './notes.js';
 import { moveHint } from '../practice/first-week.js';
-import { concertPass, saveYear } from '../practice/piano-year.js';
+import { checkClock, concertPass, saveYear } from '../practice/piano-year.js';
 import { stagesFor } from './syllabus-data.js';
 import { finishLesson } from './courses.js';
 import { practiceStats, timingStats } from '../practice/analytics.js';
@@ -103,7 +103,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   const coach = makeCoach(
     () => {
       pressed.clear();
-      combined.enable(coach.options.combined);
+      if (mic) combined.enable(coach.options.combined);
       if (message.textContent === intro && lessonKeys && coach.options.keys) say('');
       if (!coach.options.feedback) feedback.textContent = '';
       if (listener) {
@@ -135,7 +135,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     coach.modelStatus.textContent = text;
     settings.dataset.listener = state;
     settings.title = modelBadge.title = text || 'Practice coach';
-    modelBadge.textContent = { active: 'Combined', loading: 'Loading AI…', fallback: 'Usual mic' }[state] || '';
+    modelBadge.textContent = { active: assisted ? 'Combined · ' + assisted : 'Combined', loading: 'Loading AI…', fallback: 'Usual mic' }[state] || '';
     modelBadge.hidden = !mic || !modelBadge.textContent;
   }, event => {
     if (event.combined) modelBadge.textContent = 'Combined · ' + ++assisted;
@@ -166,6 +166,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     hidden: true,
     onclick: () => {
       coach.rememberMic(false);
+      combined.enable(false);
       stopMic();
       micButton.hidden = false;
       say('');
@@ -197,6 +198,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     }
   }
   const lesson = piece.lesson;
+  const check = checkClock(lesson);
   const independent = !!lesson?.independent;
   const firstWeek = lesson?.yearWeek === 1;
   const target = independent && !firstWeek ? 90 : 80;
@@ -381,6 +383,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
 
   let lastMiss = null;
   function pauseDetection() {
+    check?.flush();
     lastMiss = null;
     expecting = null;
     listener?.expect(null);
@@ -394,7 +397,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   }
   /** Tell the listener which step to wait for, but only when that has changed. */
   function expectCurrent() {
-    if (!listener || !mic || calibrating || playing || run || lessonDialog.open || coach.panel.open || summary.open)
+    if (document.hidden || !listener || !mic || calibrating || playing || run || lessonDialog.open || coach.panel.open || summary.open)
       return;
     const current = session.current;
     const wanted = current ? `${current.index}/${session.hand}` : 'nothing';
@@ -437,6 +440,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (finished) saveRound(true);
   }
   function saveRound(finished = false) {
+    check?.flush();
     if (!attempts) {
       if (lesson && finished)
         showLesson('Try again', 'No steps verified. Try one hand or use the practice keyboard.');
@@ -591,6 +595,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (run) {
       const relative = ms - run.start;
       if (relative < -250) return;
+      check?.play();
       const e = nearest(run.events, relative);
       if (midi) readout.show(notes);
       if (e) strike(e, notes, relative);
@@ -790,6 +795,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
 
   function endRun(completed) {
     if (!run) return;
+    check?.flush();
     const { events, frame, extras, source } = run;
     stopPlayback();
     cancelAnimationFrame(frame);
@@ -892,7 +898,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   }
 
   function acoustic(v) {
-    if (closed || !mic || playing || calibrating || coach.panel.open || summary.open || lessonDialog.open) return;
+    if (closed || document.hidden || !mic || playing || calibrating || coach.panel.open || summary.open || lessonDialog.open) return;
     if (v.type === 'overlap') {
       lastMiss = null;
       readout.show(v.heard);
@@ -930,6 +936,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     }
     const ms = (v.strike - run.offset) * 1000;
     if (ms < -250) return;
+    check?.play();
     readout.show(v.heard);
     const event = nearest(run.events, ms);
     if (!event) {
@@ -1026,6 +1033,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     const barBefore = barOf(session.current);
     const index = session.current?.index;
     const expectedCount = session.current?.notes.length;
+    check?.play();
     const result = session.onVerdict(verdict);
     if (result.ignored) {
       if (verdict.verdict === 'right' && session.current)
@@ -1167,6 +1175,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   }
 
   function micStopped(reason) {
+    combined.enable(false);
     if (run) endRun(false);
     stopMic();
     refresh();

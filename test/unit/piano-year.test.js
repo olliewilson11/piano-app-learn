@@ -110,3 +110,43 @@ test('tap rhythm preserves offbeats, anchors at the first tap and diagnoses a ru
   assert.match(tapResult(clip, [100, 1100, 1300, 3100], 60), /Tap 3 came early/);
   assert.match(tapResult(clip, [100, 1400, 1600, 3100], 60), /Tap 2 came late/);
 });
+
+test('lesson timing includes retries, excludes breaks and freezes at the first completed set', async () => {
+  const { checkClock, sessionPace, rateSession } = await import('../../js/practice/piano-year.js');
+  const original = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = { getItem:k=>store.get(k), setItem:(k,v)=>store.set(k,v) };
+  try {
+    const session = sessions[7]; // Week 2 has an echo, a reading and a transfer check on day three.
+    assert.equal(session.items.length,3);
+    for (let i = 0; i < 5; i++) saveWorkshop(2,i,{ms:210000,done:true},2);
+    assert.equal(sessionPace(session,yearProgress()),null);
+    assert.equal(rateSession(session,'Too short'),false);
+    for (const task of session.items) {
+      const clock = checkClock(task);
+      for (const t of [0,4000,90000,92000]) clock.play(t);
+      clock.flush();
+      saveYear(task,false);
+      clock.play(93000);
+      clock.play(97000);
+      clock.flush();
+      saveYear(task,true);
+      clock.play(98000);
+      clock.play(104000);
+      clock.flush();
+    }
+    saveWorkshop(2,0,{done:true,ms:600000},2);
+    assert.equal(rateSession(session,'About right'),true);
+    assert.equal(rateSession(session,'other'),false);
+    assert.deepEqual(sessionPace(session,yearProgress()),{
+      week:2,day:3,targetMinutes:20,guidedSeconds:1050,checkSeconds:30,activeSeconds:1080,feedback:'About right',
+    });
+    const old = Object.fromEntries(session.items.map(t=>[t.id,{passed:true}]));
+    assert.ok(finished(session,old));
+    assert.equal(sessionPace(session,old),null);
+    assert.equal(checkClock({id:'ordinary-song'}),null);
+  } finally {
+    if (original) globalThis.localStorage = original;
+    else delete globalThis.localStorage;
+  }
+});

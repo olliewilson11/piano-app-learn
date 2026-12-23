@@ -1,7 +1,6 @@
-// The step check against recordings of a real piano. Skipped when the recordings are not on this machine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readWav, localRecording } from '../helpers/wav.js';
+import { performances } from '../helpers/piano-script.js';
 import { spectrum, noiseProfile } from '../../js/listen/spectrum.js';
 import { hiddenNotes, checkStep } from '../../js/listen/check.js';
 import { REC1, REC3_HELD } from '../helpers/recordings.js';
@@ -37,30 +36,30 @@ function oneNoteOff(chord) {
 }
 
 for (const [name, chords] of [['rec1.wav', REC1], ['rec3.wav', REC3_HELD]]) {
-  const file = localRecording(name);
-
-  test(`${name}: every chord that was played is right`, { skip: !file }, () => {
-    const wav = readWav(file);
-    for (const [strike, chord] of chords) {
-      const v = checkStep(looks(wav, strike), chord);
-      assert.ok(v, `no verdict for the chord at ${strike} s`);
-      assert.equal(v.verdict, 'right', `chord at ${strike} s: missing ${v.missing}, wrong ${v.wrong}`);
-    }
-  });
-
-  test(`${name}: at least 95% of chords with one note changed are not right`, { skip: !file }, () => {
-    const wav = readWav(file);
-    let total = 0, rejected = 0;
-    const accepted = [];
-    for (const [strike, chord] of chords) {
-      const l = looks(wav, strike);
-      for (const variant of oneNoteOff(chord)) {
-        total++;
-        const v = checkStep(l, variant);
-        if (v && v.verdict !== 'right') rejected++;
-        else accepted.push(`${strike}s as ${variant}`);
+  for (const {label, audio} of performances(name)) {
+    test(`${label}: every chord that was played is right`, () => {
+      const wav = audio();
+      for (const [strike, chord] of chords) {
+        const v = checkStep(looks(wav, strike), chord);
+        assert.ok(v, `no verdict for the chord at ${strike} s`);
+        assert.equal(v.verdict, 'right', `chord at ${strike} s: missing ${v.missing}, wrong ${v.wrong}`);
       }
-    }
-    assert.ok(rejected / total >= 0.95, `${rejected} of ${total} rejected; accepted: ${accepted.join(' | ')}`);
-  });
+    });
+
+    test(`${label}: at least 95% of chords with one note changed are not right`, () => {
+      const wav = audio();
+      let total = 0, rejected = 0;
+      const accepted = [];
+      for (const [strike, chord] of chords) {
+        const l = looks(wav, strike);
+        for (const variant of oneNoteOff(chord)) {
+          total++;
+          const v = checkStep(l, variant);
+          if (v && v.verdict !== 'right') rejected++;
+          else accepted.push(`${strike}s as ${variant}`);
+        }
+      }
+      assert.ok(rejected / total >= 0.95, `${rejected} of ${total} rejected; accepted: ${accepted.join(' | ')}`);
+    });
+  }
 }

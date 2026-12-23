@@ -63,6 +63,10 @@ export function pitchReadout() {
   return { node, reset, show, get source() { return source; } };
 }
 
+// The packaged builds omit the listening lab and its worker.
+const hasPianoModel = () => document.querySelector('meta[name="app-edition"]')?.content === 'lab';
+export const combinedEnabled = settings => hasPianoModel() && settings.combined !== false;
+
 export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   const options = {
     names: true,
@@ -105,11 +109,9 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     })]),
     autoMic,
   ]));
-  // The optional model and its licence notices live on the test site.
-  const lab = document.querySelector('meta[name="app-edition"]')?.content === 'lab';
-  options.combined = lab && options.combined === true;
+  options.combined = combinedEnabled(options);
   const modelStatus = el('small', { attrs: { role: 'status' } });
-  if (lab) {
+  if (hasPianoModel()) {
     const toggle = el('input', { type: 'checkbox', checked: options.combined,
       attrs: { 'aria-label': 'Combined listener' } });
     toggle.onchange = () => {
@@ -118,7 +120,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     };
     panel.append(el('label', {}, [
       el('span', {}, ['Combined listener · Beta', el('small', {
-        textContent: 'Checks uncertain song notes with an on-device piano model. About 86 MB from GitHub and jsDelivr on first use. Audio stays on your device.',
+        textContent: 'On by default for songs and Piano year. First mic use downloads about 86 MB from GitHub and jsDelivr. Audio stays on this device. Turn off to use the usual listener alone.',
       }), modelStatus]), toggle,
     ]));
   }

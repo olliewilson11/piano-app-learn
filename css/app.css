@@ -3049,3 +3049,9 @@ details[open]:is(.year-map, .year-report) > summary:before,
 .hand-pads button { min-height:84px; background:#eeeaff; color:#39299e; border:1px solid #dad5ff; border-radius:15px; font-weight:700; }
 .hand-pads button:nth-child(2) { background:#dcfbef; color:#166750; border-color:#99ddc9; }
 .hand-pads button:active { transform:translateY(2px); }
+
+.pace-choices { display:flex; gap:6px; margin-top:10px; }
+.pace-choices button { flex:1; white-space:normal; min-height:46px; padding:6px; font-size:14px; }
+.pace-choices button:nth-child(2) { flex:1.18; }
+.pace-choices button[aria-pressed=true] { background:#4e3dc3; color:white; }
+.pace-report strong { display:block; margin:12px 0; }

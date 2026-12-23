@@ -1,7 +1,6 @@
-// The live listener against recordings of a real piano. Skipped when the recordings are not on this machine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readWav, localRecording } from '../helpers/wav.js';
+import { performances } from '../helpers/piano-script.js';
 import { REC1, REC3_HELD, REC3_FAST, REC3_FAST_FROM } from '../helpers/recordings.js';
 import { StepListener } from '../../js/listen/stream.js';
 
@@ -29,35 +28,34 @@ function replay(wav, chords, { from = 0, until = Infinity } = {}) {
   return { verdicts, reached: index };
 }
 
-const rec1 = localRecording('rec1.wav');
-const rec3 = localRecording('rec3.wav');
-
-test('rec1.wav: five chords, five verdicts, all right', { skip: !rec1 }, () => {
-  const { verdicts, reached } = replay(readWav(rec1), REC1.map(([, chord]) => chord));
+for (const {label, audio} of performances('rec1.wav')) test(label + ' · five chords, five verdicts, all right', () => {
+  const { verdicts, reached } = replay(audio(), REC1.map(([, chord]) => chord));
 
   assert.deepEqual(verdicts, ['right', 'right', 'right', 'right', 'right']);
   assert.equal(reached, 5);
 });
 
-test('rec3.wav: eight held chords then twelve quick ones are all right, in order', { skip: !rec3 }, () => {
-  const chords = [...REC3_HELD.map(([, chord]) => chord), ...REC3_FAST];
+for (const {label, audio} of performances('rec3.wav')) {
+  test(label + ' · eight held chords then twelve quick ones are all right, in order', () => {
+    const chords = [...REC3_HELD.map(([, chord]) => chord), ...REC3_FAST];
 
-  const { verdicts, reached } = replay(readWav(rec3), chords);
+    const { verdicts, reached } = replay(audio(), chords);
 
-  assert.equal(reached, 20, `reached chord ${reached}; verdicts: ${verdicts.join(',')}`);
-  assert.equal(verdicts.filter((v) => v === 'right').length, 20);
-  assert.equal(verdicts.filter((v) => v === 'wrong').length, 0, `verdicts: ${verdicts.join(',')}`);
-});
+    assert.equal(reached, 20, `reached chord ${reached}; verdicts: ${verdicts.join(',')}`);
+    assert.equal(verdicts.filter((v) => v === 'right').length, 20);
+    assert.equal(verdicts.filter((v) => v === 'wrong').length, 0, `verdicts: ${verdicts.join(',')}`);
+  });
 
-test('rec3.wav: a chord detected as two strikes moves the session on one step, not two', { skip: !rec3 }, () => {
-  // Chord 7 is struck at 55.05 s and chord 8 not until 59.80 s.
-  const { reached } = replay(readWav(rec3), REC3_HELD.map(([, chord]) => chord), { until: 58 });
+  test(label + ' · a chord detected as two strikes moves the session on one step, not two', () => {
+    // Chord 7 is struck at 55.05 s and chord 8 not until 59.80 s.
+    const { reached } = replay(audio(), REC3_HELD.map(([, chord]) => chord), { until: 58 });
 
-  assert.equal(reached, 7);
-});
+    assert.equal(reached, 7);
+  });
 
-test('rec3.wav: expecting F major when C major is played is wrong', { skip: !rec3 }, () => {
-  const { verdicts } = replay(readWav(rec3), [[53, 57, 60]], { from: REC3_FAST_FROM });
+  test(label + ' · expecting F major when C major is played is wrong', () => {
+    const { verdicts } = replay(audio(), [[53, 57, 60]], { from: REC3_FAST_FROM });
 
-  assert.equal(verdicts[0], 'wrong');
-});
+    assert.equal(verdicts[0], 'wrong');
+  });
+}

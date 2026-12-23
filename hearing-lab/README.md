@@ -1,10 +1,10 @@
 # On-device listening lab
 
-[Try the experiment on GitHub Pages](https://olliewilson11.github.io/piano-app-learn/hearing-lab/). This page is an ungraded comparison. On the GitHub Pages test site you can also opt into the combined listener in a song.
+[Try the experiment on GitHub Pages](https://olliewilson11.github.io/piano-app-learn/hearing-lab/). This page is an ungraded comparison. On the GitHub Pages test site, microphone practice uses the combined listener by default.
 
 ## Testing songs
 
-Open **Songs → Free play → Coach → Combined listener**. Allow the one-time download over Wi-Fi, select **Done** and use the microphone. The choice is remembered across songs. Switch it off in Coach to return to the usual listener. The mic permission is separate. MIDI and on-screen keys bypass the model. The model is disabled in preview and commercial builds.
+Open **Songs → Free play** and use the microphone. Allow about 86 MB for the first model download, preferably over Wi-Fi. Opening a score with the mic off does not start a download. Switch off **Coach → Combined listener** to use the usual listener alone. Earlier opt-outs are respected across songs, guided Piano year skills and score checks. Microphone permission is separate. MIDI and on-screen keys bypass the model. The model is disabled in preview and commercial builds.
 
 The song player uses the acoustic listener's score position and strike time. Clear results and wrong keys go through immediately. For uncertain pitches it gives the on-device model up to 125 ms of extra time to corroborate the current step. The number next to **Combined** counts extra steps verified during this song. Held keys and the unselected hand are allowed. The usual listener takes over during loading, on failure or if more than 550 ms of audio queues up. A model-assisted pass counts towards progress, so use this experimental setting for testing. Loading the model makes requests to GitHub and jsDelivr. Microphone audio stays on the device.
 
@@ -15,7 +15,7 @@ The song player uses the acoustic listener's score position and strike time. Cle
 3. Use **Play** to try just three keys, leaving out the middle note or bass. Play the keys shown after the room measurement finishes. The prompt changes, but the listener still checks the full chord. “All four notes verified” on a deliberate omission is a false pass. “Unclear” names a pitch the combined check could not verify.
 4. Stop the microphone. **Copy test results** copies timings and the last reading for each chord and prompt. The prompts record what you intended to play. They cannot establish which keys you actually pressed. When reporting a problem, include the phone model, iOS version, which keys you played and whether you used the pedal. No recording is needed.
 
-Microphone samples stay in memory on the device. Hiding the page stops the microphone. End the test to terminate the worker and clear its results. The browser may cache the model files.
+Microphone samples stay in memory on the device. Hiding the page stops the microphone. End the test to terminate the worker and clear its results. The worker verifies cached files on each load and falls back to the network when unavailable. If the device cannot keep the files, a later session may need another download.
 
 ## Architecture and licences
 
@@ -27,7 +27,7 @@ Microphone samples stay in memory on the device. Hiding the page stops the micro
 
 The lab uses the MIT-licensed [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/) 1.27.0 in a dedicated worker. A single WebAssembly thread avoids the cross-origin isolation requirements of shared memory. The microphone needs HTTPS and explicit permission. The test requires a modern browser with WebAssembly SIMD, module workers, BigInt and AudioWorklet support. No app store, inference API or GPU is required.
 
-After a tap, GitHub supplies the 71,955,821-byte model and jsDelivr supplies the 13,552,777-byte runtime. These hosts see ordinary download requests. The lab verifies pinned SHA-256 hashes before use. See [licences](licences.txt) and [files](assets.js). The licences permit commercial use with conditions including retaining notices. Review training-data provenance, hosting terms and third-party notices before commercial distribution. For production, host versioned assets under our own control and budget for bandwidth.
+When microphone practice begins or you start the lab test, GitHub supplies the 71,955,821-byte model and jsDelivr supplies the 13,552,777-byte runtime. These hosts see ordinary download requests. The lab verifies pinned SHA-256 hashes before use. See [licences](licences.txt) and [files](assets.js). The licences permit commercial use with conditions including retaining notices. Review training-data provenance, hosting terms and third-party notices before commercial distribution. For production, host versioned assets under our own control and budget for bandwidth.
 
 ## What the numbers mean
 

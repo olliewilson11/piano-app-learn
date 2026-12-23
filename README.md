@@ -52,9 +52,9 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 
 ### What did the microphone hear?
 
-The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) combines the practice listener with an on-device piano model. Try full chords and deliberate omissions without affecting lesson scores. The first test downloads about 86 MB after you opt in. Audio stays on your device. See [test instructions and results](hearing-lab/README.md).
+The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) combines the practice listener with an on-device piano model. Try full chords and deliberate omissions without affecting lesson scores. The lab shares cached files with the song listener and starts its test when you tap Download & test. Audio stays on your device. See [test instructions and results](hearing-lab/README.md).
 
-**Coach → Combined listener** on GitHub Pages adds a second on-device check for uncertain microphone readings during real songs. It requires an initial download of about 86 MB. The usual listener works while loading or if the model falls behind. The choice is saved locally. [See testing guidance](hearing-lab/README.md#testing-songs) before using it for scored practice.
+**Coach → Combined listener** defaults to on for microphone practice on GitHub Pages. Your choice applies to Free play, song lessons, performances and guided Piano year activities. The first mic session loads about 86 MB from GitHub and jsDelivr. Files are checked and cached where storage allows. Turn it off in a song's Coach before using the microphone to skip the download. The usual listener works while loading or if the model falls behind. Mic access stays separate. MIDI and screen keys work without the model. [See testing guidance](hearing-lab/README.md#testing-songs) before using it for scored practice.
 
 **Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the guided Piano year exercises.
 
@@ -136,7 +136,7 @@ Run `node tools/benchmark-chords.mjs` with FFmpeg on the path to compare C, F an
 - **premature** counts advances before the second hand entered. **falseCredit** counts advances that marked an absent note as played.
 - **overlap** counts examples that prompted a retry without a penalty.
 
-Tests that replay recordings of a real piano look for them in `test/local/`, which is not committed. They are skipped when the recordings are absent.
+The chord tests use FFmpeg on the path to mix the bundled Salamander recordings into the two annotated sequences. The browser plays a shorter version of the 20-chord script through the real audio worklet. For extra acoustic tests, place the original PCM16 recordings in `test/local/rec1.wav` and `test/local/rec3.wav`. Each available recording runs alongside the sample mixes under its own label. The original recordings stay out of Git. A pass on the mixes cannot establish phone microphone accuracy.
 
 ## Third-party music
 

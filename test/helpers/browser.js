@@ -47,6 +47,9 @@ export async function withPage(fn, { fakeMicWav = null, prefix = '', mobile = fa
   const browser = await chromium.launch({ ...(fs.existsSync('/usr/bin/chromium') ? { executablePath: '/usr/bin/chromium' } : { channel: 'chrome' }), headless: true, args });
   try {
     const context = await browser.newContext(mobile ? devices['iPhone 13'] : { viewport: { width: 844, height: 390 } });
+    // Ordinary browser tests must never download the 86 MB model. Tests
+    // of the download itself install their own higher-priority routes.
+    await context.route(/^https:\/\/(cdn\.jsdelivr\.net|raw\.githubusercontent\.com)\//, route => route.abort());
     await context.grantPermissions(['microphone'], { origin: new URL(baseUrl).origin });
     const page = await context.newPage();
     const errors = [];

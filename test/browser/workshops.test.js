@@ -148,3 +148,41 @@ test('mobile lessons stop real playback, isolate a missed beat, and resume at th
     assert.deepEqual(errors,[]);
   }, {mobile:true});
 });
+
+test('a mobile learner can rate a first completion and download only lesson timings',async () => {
+  await withPage(async (page,url,errors) => {
+    page.setDefaultTimeout(12000);
+    await page.goto(url + '/test/fixtures/page.html');
+    await page.evaluate(async () => {
+      const {saveWorkshop,saveYear,checkClock,sessions} = await import('/js/practice/piano-year.js');
+      for (let i=0;i<5;i++) saveWorkshop(0,i,{ms:204000,done:true,round:10,misses:0},2);
+      for (const task of sessions[5].items) {
+        const clock = checkClock(task);
+        clock.play(1000);
+        clock.play(7000);
+        clock.flush();
+        saveYear(task,true);
+      }
+    });
+    await page.goto(url + '/?test#piano-year');
+    await page.locator('.year-map > summary').tap();
+    await page.locator('.week-choice').nth(1).tap();
+    await page.locator('.year-tab').first().tap();
+    await page.locator('.pace-card').getByText('17m 12s active').waitFor();
+    const vote = page.getByRole('button',{name:'Too short',exact:true});
+    await vote.tap();
+    assert.equal(await vote.getAttribute('aria-pressed'),'true');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await page.getByRole('button',{name:'Progress',exact:true}).tap();
+    await page.locator('.pace-report > summary').tap();
+    await page.getByText(/17m 12s median/).waitFor();
+    const ready = page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download lesson timings'}).tap();
+    const download = await ready;
+    const {readFile} = await import('node:fs/promises');
+    assert.deepEqual(JSON.parse(await readFile(await download.path(),'utf8')),[
+      {week:2,day:1,targetMinutes:20,guidedSeconds:1020,checkSeconds:12,activeSeconds:1032,feedback:'Too short'},
+    ]);
+    assert.deepEqual(errors,[]);
+  },{mobile:true});
+});

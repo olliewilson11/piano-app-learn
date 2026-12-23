@@ -32,6 +32,14 @@ Every day starts with five guided skills. Choose **Start lesson** to follow them
 
 The short practice lines use the highest new right-hand note and lowest new left-hand note from each written attack. The app labels changed patterns as variations. The full score keeps the other chord tones, rests and ties. New sessions require the five skill checks and the day's song checks. Completed sessions from earlier versions keep their credit, even if you open the new drills. **Save & exit** resumes at the next unfinished turn or skill check in this browser.
 
+## Checking lesson length
+
+On your first completion of a newly measured session, compare the guided time and song check time with the day's target. Choose **Too short**, **About right** or **Too long** if you want to record how it felt. Open **Progress → Lesson length** to see median active time for each target and download the individual timings. The download includes only week, day, target minutes, active seconds, the breakdown and your optional answer. It stays on your device.
+
+Guided time counts short gaps between interactions, including demonstrations, up to 25 seconds. Song checks use intervals of up to 12 seconds between responses. Retries before the first pass count. A break, a count-in before the first note or a later review cannot lengthen the original result. Earlier sessions without complete timing data are omitted. The app cannot directly measure off-screen practice, so a short estimate can also mean you spent time working at the piano away from the app.
+
+For a pilot, start with learners new to piano. Ask each to use the course at a comfortable pace and record the actual time at the piano separately, with breaks excluded. Compare the first five days with the on-device estimates and voluntary feedback before changing the targets. Look at both total time and guided time, since a difficult song can hide a short lesson. Repeat with learners at the beginning of each term. There are no validated population estimates yet.
+
 ## Teaching references
 
 The reading list *Free piano courses, beginner to advanced* guided the progression. These links identify the specific outlines and study collections used to plan the course. The teaching text and drills here are original. The music for the song checks comes from this library.

@@ -7,7 +7,7 @@ const keys = {
   60: 'C4', 63: 'Ds4', 66: 'Fs4', 69: 'A4', 72: 'C5', 75: 'Ds5', 78: 'Fs5',
 };
 const waves = new Map();
-function mixNote(out, midi, when, gain) {
+export function mixNote(out, midi, when, gain) {
   const key = Object.keys(keys).map(Number).sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi))[0];
   if (!waves.has(key)) {
     const bytes = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', 'samples/' + keys[key] + '.mp3',

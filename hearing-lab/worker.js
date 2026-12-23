@@ -1,4 +1,4 @@
-import { assets, verify } from './assets.js';
+import { assets, loadAsset } from './assets.js';
 import { createListener, FRAME, FRAME_MS, resampler } from './model.js';
 
 let listener, convert, test, liveId, index;
@@ -24,11 +24,11 @@ async function download(asset) {
     }
   }
   if (at !== asset.bytes) throw new Error('Incomplete download. Try again.');
-  return verify(asset, data);
+  return data;
 }
 
 async function load() {
-  const runtime = await download(assets[0]);
+  const runtime = await loadAsset(assets[0], download);
   const url = URL.createObjectURL(new Blob([runtime], { type: 'text/javascript' }));
   let ort;
   try {
@@ -36,8 +36,8 @@ async function load() {
   } finally {
     URL.revokeObjectURL(url);
   }
-  const wasm = await download(assets[1]);
-  const model = await download(assets[2]);
+  const wasm = await loadAsset(assets[1], download);
+  const model = await loadAsset(assets[2], download);
   send('initialising');
   listener = await createListener(ort, model, wasm);
 }
