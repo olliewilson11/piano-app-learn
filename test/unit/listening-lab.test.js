@@ -81,6 +81,19 @@ test('the lab can verify an overlapping chord, including hands arriving 288 ms a
   }
 });
 
+test('a held bass cannot borrow the next attempt, even inside the model window', () => {
+  const keys = [55, 59, 62], hands = [[55], [59, 62]];
+  const start = { at: 393, type: 'verdict', verdict: 'wrong', heard: [55], missing: [59, 62] };
+  const frames = [hit(544, [55]), hit(864, [59, 62])];
+  const check = reading => reviewChord(keys, reading, frames, null, hands);
+  assert.equal(check(start).complete, true); // no independently detected second strike
+  assert.deepEqual(check({ ...start, nextStrike: .723 }).unresolved, [59, 62]);
+  const retry = { ...overlap, at: 723, heard: [59, 62] };
+  assert.equal(check(retry).complete, false);
+  frames.push(hit(896, [55]));
+  assert.equal(check(retry).complete, true);
+});
+
 test('a weak late pitch, a previous attempt or a later retry cannot fill a missing key', () => {
   // An A minor chord over C gives E4 an independent A4 anchor.
   const chord = [48, 60, 64, 69];
@@ -258,6 +271,25 @@ test('an isolated octave can have a distinct upper peak below the hard attack th
   assert.equal(check(levels, reading, [early, follow(.22)]), true);
   assert.equal(check(levels, reading, [early, follow(.01)]), false);
   assert.equal(check(levels, reading, [early]), false);
+});
+
+test('after a short rest, a soft upper octave needs a quiet gap in both listeners', () => {
+  const reading = { at: 650, type: 'overlap', heard: [55] };
+  const bass = { ...hit(800, [55], { 67: .39 }), active: [55] };
+  const next = { ...hit(832, [], { 67: .46 }), active: [55] };
+  const sound = { peaks: [.08, 1, .2, .54, .1].map((a, i) => ({ f: 196 * (i + 1), a })) };
+  const quiet = { peaks: [] };
+  const check = ({ gap = quiet, last = 512, tail = sound, frames = [bass, next], event = reading } = {}) =>
+    reviewChord([55, 67], event, [{ ...hit(last, []), active: [55, 62] }, ...frames],
+      at => at < 800 ? gap : at === 800 ? sound : tail, [[55], [67]]);
+  assert.equal(check().phrase, true);
+  assert.equal(check().complete, true);
+  assert.equal(check({ last: 704 }).complete, false);
+  assert.equal(check({ gap: sound }).complete, false);
+  assert.equal(check({ gap: {} }).complete, false);
+  assert.equal(check({ tail: quiet }).complete, false);
+  assert.equal(check({ frames: [bass] }).complete, false);
+  assert.equal(check({ event: { ...reading, missing: [67] } }).complete, false);
 });
 
 test('a weaker upper series than the last bass alone can dispute an apparent octave', () => {
@@ -464,6 +496,9 @@ test('a covered attack needs acoustic evidence, cannot predate the target and is
   assert.deepEqual(reviewed.missed(source, frames, 864), []);
   assert.equal(new AttackHistory().align(source, frames, 150), 250);
   assert.equal(new AttackHistory().align(source, [hit(310, [48]), ...frames], 150), 150);
+  const replayed = { ...source, isReplay: seconds => seconds === .25 };
+  assert.deepEqual(new AttackHistory().missed(replayed, frames, 864), []);
+  assert.equal(new AttackHistory().align(replayed, frames, 150), 150);
 });
 
 test('old activity need not suppress the top key when a new fifth has acoustic support', () => {

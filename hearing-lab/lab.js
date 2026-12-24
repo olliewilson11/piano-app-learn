@@ -1,5 +1,5 @@
 import { ChordListener } from './review.js';
-import { micTime } from '../js/listen/combined.js';
+import { micTime, modelBlocks } from '../js/listen/combined.js';
 import { measureA4 } from '../js/listen/tuning.js';
 import { coachSettings, saveSetting } from '../js/ui/coach.js';
 import { openMic } from '../js/listen/mic.js';
@@ -14,8 +14,8 @@ const status = text => { $('#status').textContent = text; };
 const micStatus = text => { $('#mic-status').textContent = text; };
 const progress = $('progress');
 const total = assets.reduce((sum, file) => sum + file.bytes, 0);
-let worker, timer, mic, session = 0, selected = 0, sent, started, measurements;
-let recent, first, lastNotes, lastClassic, lastStrike, settled, classic, reference, acknowledged;
+let worker, timer, mic, session = 0, selected = 0, blocks, started, measurements;
+let recent, first, lastNotes, lastClassic, lastStrike, settled, classic, reference, drainUntil;
 let results = '', trial = 'full', liveTuning = 440, captureRate;
 let recoveryTimer = null, slowdowns = [], measurement = null, measuredHz = null;
 const liveReports = new Map();
@@ -40,6 +40,7 @@ $('#measure').onclick = async () => {
   // Do not send the tuning note to either chord detector. An older
   // verdict still travelling from the worker must be discarded too.
   session++;
+  blocks = null;
   worker.postMessage({ type: 'stop' });
   if ($('#combined').textContent === 'Checking…') showCheck('Check interrupted');
   $('#measure').disabled = true;
@@ -139,7 +140,7 @@ function stopMic(message = 'Microphone off.') {
   slowdowns = [];
   session++;
   const source = mic;
-  mic = classic = null;
+  mic = classic = blocks = null;
   clearMeasurement();
   if (source) {
     worker?.postMessage({ type: 'stop' });
@@ -236,7 +237,7 @@ async function receive(data) {
     if (recoveryTimer === null) showLive(micTime(data, classic.modelRate / mic.sampleRate));
     // Discard the entire backlog. Only restart when the worker has
     // acknowledged the final block of the interrupted trial.
-    else if (data.seq === sent) startTrial();
+    else if (data.seq === drainUntil) startTrial();
   } else if (data.type === 'failure') {
     console.warn('Listening lab', data.message);
     failure();
@@ -296,6 +297,7 @@ function catchUp() {
     $('#model').textContent = $('#standard').textContent = '—';
   }
   if (slowdowns.length >= 3) return giveUp();
+  drainUntil = blocks.discard();
   micStatus('Catching up. Pause until the microphone is ready, then try again.');
   recoveryTimer = setTimeout(giveUp, 3000);
 }
@@ -306,7 +308,7 @@ function startTrial() {
   settled = lastStrike = -Infinity;
   recent = new Set();
   first = -Infinity;
-  sent = acknowledged = 0;
+  blocks = modelBlocks(worker, session, mic.sampleRate, true);
   started = false;
   measurements = [];
   classic = chordListener(mic.sampleRate, chords[selected].notes, liveTuning);
@@ -337,7 +339,7 @@ $('#mic').onclick = async () => {
     source.onBlock(block => {
       if (mic !== source || measurement || recoveryTimer !== null) return;
       // Bound work in flight. Never quietly build up seconds of stale notes.
-      if ((sent - acknowledged) * 1024 > mic.sampleRate * 0.55) return catchUp();
+      if (blocks.full) return catchUp();
       // As in regular practice, feed the existing listener directly.
       // The slower neural model gets the same block on its own thread.
       for (const event of classic.push(block)) {
@@ -352,7 +354,7 @@ $('#mic').onclick = async () => {
           $('#standard').textContent = lastClassic;
         }
       }
-      worker.postMessage({ type: 'block', id: session, block, seq: ++sent }, [block.buffer]);
+      blocks.push(block);
     }, () => !!measurement || !!classic?.calibration);
   } catch (error) {
     if (session === request) stopMic(error.message === 'mic-denied' ?
@@ -361,7 +363,7 @@ $('#mic').onclick = async () => {
 };
 
 function showLive(data) {
-  acknowledged = data.seq;
+  blocks.acknowledge(data.seq);
   if (data.seq * 1024 < mic.sampleRate) return;
   if (!started) {
     started = true;

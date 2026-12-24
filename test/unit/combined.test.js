@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assist, combinedInput, micTime } from '../../js/listen/combined.js';
+import { assist, combinedInput, micTime, modelBlocks } from '../../js/listen/combined.js';
 import { clearRetry, reviewChord } from '../../hearing-lab/review.js';
 import { StepListener } from '../../js/listen/stream.js';
 
@@ -37,6 +37,27 @@ test('a phantom A3 over F2 neither advances practice nor appears in the heard no
     assert.equal(correct.verdict, 'right');
     assert.deepEqual(correct.heard, notes);
   }
+});
+
+test('brief stalls preserve each block in order without borrowing the calibration buffer', () => {
+  const posted = [];
+  const worker = { postMessage: ({ id, seq, block }) => posted.push([id, seq, block[0]]) };
+  const blocks = modelBlocks(worker, 7, 44100);
+  const pcm = new Float32Array(1024);
+  for (let i = 1; i <= 24; i++) {
+    assert.equal(blocks.full, false);
+    pcm[0] = i;
+    blocks.push(pcm);
+  }
+  assert.equal(blocks.full, true);
+  assert.equal(posted.length, 4);
+  blocks.acknowledge(2);
+  assert.equal(blocks.full, false);
+  assert.equal(posted.length, 6);
+  blocks.acknowledge(2);
+  assert.equal(posted.length, 6);
+  for (let seq = 3; seq <= 24; seq++) blocks.acknowledge(seq);
+  assert.deepEqual(posted, Array.from({ length: 24 }, (_, i) => [7, i + 1, i + 1]));
 });
 
 test('worker results follow the sample clock, drop obsolete targets and fall back on lag', async t => {
@@ -82,6 +103,7 @@ test('worker results follow the sample clock, drop obsolete targets and fall bac
   const pending = { ...event, strike: 2.71 };
   model.check(pending);
   overload();
+  assert.equal(worker.lastSeq, 4, 'abandoned blocks must not delay the next attempt');
   assert.equal(states.at(-1), 'recovering');
   assert.equal(results.at(-1), pending);
   model.check(event);

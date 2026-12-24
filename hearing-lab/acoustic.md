@@ -16,6 +16,39 @@ In the original [C, F and G study](#original-three-chord-study), a fresh run of 
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
 
+### Can one strike move the score forward twice?
+
+We checked every advance through the end of each of the 468 [interrupted octave drills](#did-the-upper-key-sound-again). Each drill contains one intended chord. A copied 1,024-sample packet can look like a fresh attack after the listener has already delivered its verdict. The microphone now checks for at least 128 consecutive, varying samples that match the earlier input exactly at a whole worklet-block delay. This check runs on candidate attacks, including attempts by the model to recover a missed strike. It leaves the sample clock unchanged.
+
+| Interrupted chord | First pass, both versions | Any pass at `f60d8e6` | Any pass with copy check |
+| --- | ---: | ---: | ---: |
+| Correct, normal or repeated | 145/156 | 145/156 | 145/156 |
+| Correct, soft or softly repeated | 100/156 | 111/156 | 100/156 |
+| Key omitted | 13/78 | 16/78 | 13/78 |
+| Key held without another strike | 33/78 | 42/78 | 33/78 |
+
+The copy check removed 12 late false passes and 11 late passes on correct soft chords. The latter now remain misses. First decisions were unchanged. This leaves 67 missed correct chords and 46 false passes, so recognising quiet repeats is still a substantial problem. These are deliberately damaged samples. We do not know how often the fault occurs on phones.
+
+We also checked the boundary between two attempts. A phone-sample G major drill starts with G3 alone, followed by B3 and D4. The microphone separated the attacks by 330 ms. The model combined them and gave credit before the intended chord, even when G3 was held. The model now honours the microphone's boundary. It can still verify hands 288 ms apart. In the G major replay a new G3 passed with B3 and D4, and holding G3 did not advance the song.
+
+### Handling a short pause in the song
+
+The lab and player now send up to four microphone blocks to the worker at a time, about 93 ms of audio at 44.1 kHz. Further blocks wait in order in memory on the device. If the listener falls more than 550 ms behind, or the player changes trials, it can drop the unsent blocks. A simulated stall at 44.1 kHz left four blocks to drain instead of 24. The 125 ms allowance for a verdict and the 500 ms chord window are unchanged.
+
+A virtual WebKit recording revealed a separate miss even when the model was on time. The previous keys had been released for 288 ms. The model saw two weak indications of G4 over G3, but the earlier chord kept the listener in its phrase check. After a clear gap in both the microphone and the model, the player can now use the isolated octave test. The check requires support from two model frames and the balance of harmonics during both attack and sustain. The recorded miss became a pass. Replays of G3 alone and G4 alone still stopped at the octave.
+
+Across all 603 development clips listed below, the first verdict at the intended attack stayed the same in practice and the lab. We reused the saved FFT model predictions. Counting the whole clip, the phone-sample mixes now accepted 8/14 regular and 5/14 soft repeats and withheld all 14 held controls. The concert C, F and G checks accepted 37/37 and withheld 18/18 omissions and 16/16 held controls. The upright subset accepted 22/22 and withheld 22/22 omissions.
+
+Two additional octave checks kept their earlier outcomes. On 240 replays using saved model predictions from virtual WebKit microphone captures, the isolated score test accepted 134/136 full octaves and refused 104/104 single keys. In 384 two-step sample drills the player completed 148/192 correct sequences and refused 163/192 incomplete sequences. There were no false advances on those controls. The other 29 controls had no response to a held key (23) or stopped before the test chord (6). These use earlier model predictions to compare decisions, so they do not measure live performance.
+
+#### Live song behaviour
+
+We alternated `f60d8e6` with a development version containing the shorter worker queue and the octave check. On the desktop WebKit virtual microphone the earlier revision completed none of three runs. The development version completed the G3-only scenario, mistook a fading A♯3 for A♯5 in another run and missed a repeated octave in the third. These were separate runs under varying machine load.
+
+All four runs with the full changes failed at least one end-to-end assertion. Every run correctly stopped on an unwanted A♯3. In one run the pitch readout then changed to “Unclear”. In another, three slowdowns put the usual listener in charge during the correction. The last two runs advanced on the first complete octave and missed the repeat. One deliberately delayed the model replies. The short queue limits abandoned work, but the listener can still fall behind. These tests use a real upright chord and app samples through a virtual microphone. A physical iPhone and a new set of independently labelled performances are still needed.
+
+In Chromium, 15/16 browser checks passed. The usual listener missed the restart feedback deadline after a silent step. The same suite passed 16/16 before the attempt-boundary change, which applies only to chords. The test exercises a melody. The restart check failed a second time in isolation. With pitch and score tracing enabled it passed once on the previous version and four times on the updated one. The intermittent failure remains unresolved.
+
 ### Does faster processing change the detected notes?
 
 We replayed 603 local development clips through the [FFT input](README.md#timing-and-model-checks) and compared them with the original graph’s saved model readings. All 31,879 frames had identical active notes and attacks. Reported onset scores differed on 193 frames. The largest difference was 0.0001. The lab’s verification, first song verdict, heard pitches and whether the song ever advanced agreed across all 625 decisions. The upright recordings each contributed two decisions.
@@ -72,7 +105,7 @@ The lab missed one additional interrupted C chord. All 288 interrupted trials re
 
 We also varied the bass from C2 to C3, using both the mono mix and the left channel of the sample set. Three interruptions per pitch gave 78 trials per row. In the two repeat rows and the held control the upper key first sounded 400 ms before the chord. The repeat controls add a new strike of that same key. All figures below count **song advances**. Higher is better for the first four rows. Lower is better for the last two.
 
-| Required upper octave | First verdict at `b3e522e` | First verdict now | Any advance at `b3e522e` | Any advance now |
+| Required upper octave | First verdict at `b3e522e` | First verdict at `b3eece0` | Any advance at `b3e522e` | Any advance at `b3eece0` |
 | --- | ---: | ---: | ---: | ---: |
 | Normal strike | 74 | 74 | 74 | 74 |
 | 9 dB softer | 52 | 52 | 54 | 54 |
@@ -81,7 +114,7 @@ We also varied the bass from C2 to C3, using both the mono mix and the left chan
 | Key omitted entirely | 28 | 13 | 31 | 16 |
 | Key still ringing, no repeat | 50 | 33 | 56 | 42 |
 
-All other first song responses were ungraded retries. The lab passed 12 omissions and otherwise matched the counts. The extra false advances in the last two rows all followed a repeated block of audio. Separate counts matter because a later trigger can move the song forward after a retry. The model predictions were reused for the comparisons. Rerunning the pinned model from scratch on 36 of the 468 trials reproduced all lab decisions, first song verdicts and whole-clip advance flags.
+All other first song responses were ungraded retries. The lab passed 12 omissions and otherwise matched the counts. The extra false advances in the last two rows all followed a repeated block of audio. See the [copy check](#can-one-strike-move-the-score-forward-twice) for the newer results. Separate counts matter because a later trigger can move the song forward after a retry. The model predictions were reused for the comparisons. Rerunning the pinned model from scratch on 36 of the 468 trials reproduced all lab decisions, first song verdicts and whole-clip advance flags.
 
 To reproduce the 468 trials locally, run the following from the repository with the [model files](README.md). Keep the output outside the site. In the summary, `advanced` counts first matched verdicts and `anyAdvance` counts clips that received credit at any point. Only use the latter on isolated trials. In a performance an earlier or later strike may belong to another step.
 

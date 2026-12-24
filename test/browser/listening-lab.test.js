@@ -155,8 +155,10 @@ test('lab drains a brief backlog without grading old notes and stops on repeated
           if (type !== 'block') return;
           const through = seq * 1024 / 44.1;
           const ack = frames => send({ type: 'listening', id, seq, through, frames, timings: [] });
-          if (window.delayed) window.drain = () => ack([{ at: through, notes: [60], confidence: { 60: 1 } }]);
-          else ack([]);
+          if (window.delayed) {
+            window.lastSent = seq;
+            window.drain = () => ack([{ at: through, notes: [60], confidence: { 60: 1 } }]);
+          } else ack([]);
         }
       };
     });
@@ -177,6 +179,7 @@ test('lab drains a brief backlog without grading old notes and stops on repeated
     for (let n = 1; n <= 2; n++) {
       await delay();
       assert.match(await status(), /Catching up/);
+      assert.equal(await page.evaluate(() => window.lastSent), 48 + 4);
       assert.deepEqual(await counts(), [1, 0, n]);
       await page.evaluate(() => { window.drain(); window.drain(); });
       assert.deepEqual(await counts(), [1, 0, n + 1]);

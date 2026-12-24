@@ -89,6 +89,31 @@ export class StepListener {
     return out;
   }
 
+  // A copied packet during a sustained chord creates a sharp splice.
+  // It can trigger both listeners a second time. Only veto a transient
+  // overlapping an exact, varying worklet quantum at a whole-quantum
+  // delay. Leave sample times and every earlier strike intact.
+  isReplay(seconds) {
+    const quantum = 128, maxLag = 1024;
+    const radius = this.hop + quantum;
+    const start = Math.round(seconds * this.rate) - radius - maxLag;
+    const samples = this._slice(start, maxLag + 2 * radius);
+    if (!samples) return false;
+    for (let lag = quantum; lag <= maxLag; lag += quantum) {
+      let run = 0, changes = 0;
+      for (let i = maxLag; i < samples.length; i++) {
+        if (samples[i] !== samples[i - lag]) {
+          run = 0;
+          changes = 0;
+          continue;
+        }
+        if (run && samples[i] !== samples[i - 1]) changes++;
+        if (++run >= quantum && changes >= quantum / 2) return true;
+      }
+    }
+    return false;
+  }
+
   _frame(end, events) {
     const frame = this._slice(end - FRAME, FRAME);
     if (!frame) return;
@@ -130,6 +155,7 @@ export class StepListener {
       if (afterPower < beforePower / 16) return;
     }
 
+    if (this.isReplay(peak.t)) return;
     this.lastStrike = peak.t;
     events.push({ type: 'strike', t: peak.t });
     this.pending.push({ s: peak.t, stage: 1, target: this.targetAt?.(peak.t) });
@@ -164,7 +190,7 @@ export class StepListener {
         // Avoid analysing the noisy leading edge of a late second
         // attack. Take the last look once it has had time to speak.
         if (p.stage === 2 && !this.targetAt && this.pending.some(q =>
-          q.s >= p.s + LOOK2_S && q.s < p.s + LAST_CHORD_S)) {
+          at(q.s) >= strike + at(LOOK2_S) && at(q.s) < strike + at(LAST_CHORD_S))) {
           if (p.chord.provisional) {
             // We already heard both hands. The first look was sufficient
             // and this later attack can play the next melody note.
@@ -181,9 +207,10 @@ export class StepListener {
         // Leave that attack for its own verdict, even if its pitch fits.
         // A release from the first hand can't cancel a second hand
         // that already landed inside the window.
-        if (p.stage === 3 && !p.chord.delayed && this.pending.some(q =>
-          q.s >= p.s + LAST_CHORD_S && q.s < p.s + LAST_CHORD_S + SLICE_S / 2)) {
-          this._chord(events, p, null);
+        const next = p.stage === 3 && !p.chord.delayed && this.pending.find(q =>
+          at(q.s) >= strike + at(LAST_CHORD_S) && at(q.s) < strike + at(LAST_CHORD_S + SLICE_S / 2));
+        if (next) {
+          this._chord(events, p, null, { nextStrike: next.s });
           continue;
         }
         const slice = this._slice(strike + at(offset), this.sliceLen);
@@ -276,7 +303,7 @@ export class StepListener {
   // Collect evidence for one written chord over overlapping keystrokes.
   // The pre-strike spectrum stays fixed so the first hand can fade before
   // the other arrives. A note already ringing before both is not a hit.
-  _chord(events, p, look) {
+  _chord(events, p, look, boundary) {
     const { notes, hands } = p.step;
     const c = p.chord;
     if (look) {
@@ -325,12 +352,12 @@ export class StepListener {
     // When a whole hand is indistinguishable from the other hand's
     // harmonics, ask for a slightly spread retry without adding an error.
     if (!this.targetAt && overlap && !missing.length && !wrong.length) {
-      events.push({ type: 'overlap', strike: p.s, heard });
+      events.push({ type: 'overlap', strike: p.s, heard, ...boundary });
       this.settledUntil = p.s + LAST_CHORD_S;
       this.lastPitchStrike = this.settledUntil;
     } else {
       this._emit(events, p, { verdict: missing.length || wrong.length ? 'wrong' : 'right',
-        heard, missing, wrong, unchecked });
+        heard, missing, wrong, unchecked, ...boundary });
     }
     return true;
   }

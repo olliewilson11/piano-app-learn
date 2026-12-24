@@ -1,6 +1,7 @@
 // Combine evidence for one chord in practice or the Listening lab.
 // All times are sample-clock milliseconds, independent of worker speed.
-import { amplitude, octaveLevels, independentPartial, inPhrase, firstAttack, AttackHistory, sustainedExtra } from './attack.js';
+import { amplitude, peak, octaveLevels, dominantOctave, softUpper, independentPartial,
+  inPhrase, firstAttack, AttackHistory, sustainedExtra } from './attack.js';
 import { component } from '../js/listen/fft.js';
 import { modelRate } from '../js/listen/combined.js';
 import { StepListener } from '../js/listen/stream.js';
@@ -14,20 +15,6 @@ function harmonic(key, base) {
   const ratio = frequency(key) / frequency(base);
   const order = Math.round(ratio);
   return order >= 2 && order <= 8 && close(ratio, order);
-}
-
-// The upper key needs two prominent components in both the attack and
-// the sustain. For a weak model estimate also require evidence of the
-// lower string through its odd harmonics.
-function dominantOctave(low, at, peaksAt, weak = false) {
-  for (const sound of [peaksAt(at), peaksAt(at + 96)]) {
-    const [first, upper, third, second, fifth] = [1, 2, 3, 4, 5].map(i =>
-      amplitude(sound, frequency(low) * i));
-    const neighbours = Math.max(third, fifth, .2 * upper);
-    if (upper <= (weak ? 2 : 1.4) * first || second <= (weak ? 1.5 : 1) * neighbours) return false;
-    if (weak && third < .05 * upper) return false;
-  }
-  return true;
 }
 
 // A short replay after a worker stall has no earlier model context.
@@ -98,13 +85,6 @@ function weakSeventh(key, lower, sound) {
   const left = levelAt(sound.spec, high - bass);
   const right = levelAt(sound.spec, high + bass);
   return Math.min(left, right) > .025 * top && levelAt(sound.spec, high) < .4 * Math.sqrt(left * right);
-}
-
-function peak(frames, key) {
-  return frames.reduce((best, frame) => {
-    const score = frame.confidence[key] || 0;
-    return score > best.score ? { score, at: frame.at } : best;
-  }, { score: 0, at: -Infinity });
 }
 
 function weakOctave(levels, strong, tail) {
@@ -206,17 +186,8 @@ function checkOctaves(keys, confirmed, frames, peaksAt, reading) {
       confirmed.add(high);
       continue;
     }
-    // An isolated upper attack can peak just below the model's hard
-    // threshold in either of the first two frames. Never infer an
-    // octave from the bass frame alone or overturn a graded miss.
-    if (keys.length === 2 && reading.type === 'overlap' && !reading.verdict && !reading.extra &&
-        reading.heard.length === 1 && reading.heard[0] === low && !missing.includes(high) &&
-        confirmed.has(low) && a.score >= .8 && b.score >= .30 && b.at >= a.at && b.at <= a.at + 34 &&
-        frames.every(f => f.notes.every(k => k === low) && !f.active?.includes(high)) &&
-        frames.some(f => f.at === a.at && f.notes.includes(low) && f.confidence[high] >= .03) &&
-        frames.some(f => f.at > a.at && f.at <= a.at + 34 && f.active?.includes(low) &&
-          f.confidence[high] >= .1) &&
-        dominantOctave(low, a.at, peaksAt, true)) {
+    if (keys.length === 2 && confirmed.has(low) &&
+        softUpper(low, reading, frames, peaksAt, a, b)) {
       confirmed.add(high);
       continue;
     }
@@ -355,6 +326,10 @@ function heldOctaves(keys, reading, frames, peaksAt) {
 }
 
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
+  // The acoustic listener can end a chord early when a new attempt
+  // starts outside the hand-spread window. Reserve the new attack's
+  // earliest model frame for its own decision in both lab and practice.
+  if (reading.nextStrike !== undefined) frames = frames.filter(f => f.at < reading.nextStrike * 1000 + 70);
   reading = chordWindow(keys, reading, frames);
   const spectra = new Map();
   const read = peaksAt;

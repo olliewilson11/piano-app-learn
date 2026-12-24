@@ -319,6 +319,8 @@ test('a later retry is scored separately from the incomplete chord', () => {
   const notes = [...chordAt([48], 1.5), ...chordAt([48, 64], 1.88)];
   const { verdicts } = listen(room(2.8, { notes }), [both(48, [64]), step([64])]);
   assert.deepEqual(verdicts.map(v => [v.verdict, v.missing]), [['wrong', [64]], ['right', []]]);
+  assert.equal(verdicts[0].nextStrike, verdicts[1].strike);
+  assert.equal(verdicts[1].nextStrike, undefined);
 });
 
 test('a bass below the microphone range stays grey without asking for an impossible retry', () => {
@@ -364,5 +366,56 @@ test('a brief gap can hide the leading hand but cannot supply a missing key', ()
   for (const [high, low] of [[65, 53], [65, null], [77, 52]]) {
     const verdicts = play(high, low);
     assert.ok(verdicts.length && verdicts.every(([verdict]) => verdict === 'wrong'));
+  }
+});
+
+test('exact microphone copies cannot count as fresh strikes, even between block boundaries', () => {
+  for (const rate of [44100, 48000]) {
+    for (const length of [128, 256, 512, 1024]) {
+      const listener = new StepListener({ sampleRate: rate });
+      const random = noiseSource(17);
+      const samples = Float32Array.from({ length: 11264 }, () => random() * .01);
+      const cut = 5181;
+      samples.copyWithin(cut, cut - length, cut);
+      for (let i = 0; i < samples.length; i += BLOCK) listener.push(samples.subarray(i, i + BLOCK));
+      assert.equal(listener.isReplay(cut / rate), true);
+      assert.equal(listener.isReplay((cut + length) / rate), true);
+      assert.equal(listener.isReplay((cut - 1200) / rate), false);
+      assert.equal(listener.isReplay((cut + length + 1200) / rate), false);
+      // Even slightly different values could be a real new attack.
+      for (let j = cut; j < cut + length; j += 64) listener.ring[j] += .000001;
+      assert.equal(listener.isReplay(cut / rate), false);
+    }
+  }
+});
+
+test('digital silence and flat steps alone never prove a copied attack', () => {
+  const listener = new StepListener({ sampleRate: RATE });
+  const samples = new Float32Array(8192);
+  samples.fill(.01, 3840, 4096);
+  samples.fill(.01, 4864, 5120);
+  listener.push(samples);
+  assert.equal(listener.isReplay(4096 / RATE), false);
+});
+
+test('a copied packet between transients adds no strike and the next transient still counts', () => {
+  for (const rate of [44100, 48000]) {
+    const random = noiseSource(17);
+    const input = Float32Array.from({ length: Math.round(rate * 1.4) }, (_, i) => {
+      const floor = random() * .000001;
+      return i < .32 * rate ? floor : floor * 3 + (i % 470 / 470 - .5) * .02;
+    });
+    const cut = Math.round(rate * .768);
+    input.copyWithin(cut, cut - 1024, cut);
+    for (let i = rate; i < rate + 512; i++) input[i] += random() * .02;
+    const listener = new StepListener({ sampleRate: rate });
+    const strikes = [];
+    for (let i = 0; i < input.length; i += BLOCK) {
+      const events = listener.push(input.subarray(i, i + BLOCK));
+      for (const event of events) if (event.type === 'strike') strikes.push(event.t);
+    }
+    assert.equal(strikes.length, 2);
+    assert.ok(Math.abs(strikes[0] - .32) < .02);
+    assert.ok(Math.abs(strikes[1] - 1) < .02);
   }
 });

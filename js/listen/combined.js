@@ -128,14 +128,47 @@ export function micTime(data, scale, base = 0) {
     frames: data.frames.map(f => ({ ...f, at: base + f.at * scale })) };
 }
 
+// A worker can't cancel a long stream of inference calls already in its
+// message queue. Keep only a short pipeline there, so changing the trial
+// or abandoning a backlog doesn't make the next chord wait behind it.
+// Both kinds of microphone send 1024 samples per block.
+export function modelBlocks(worker, id, rate, transfer = false) {
+  const waiting = [];
+  let sent = 0, ack = 0;
+  const busy = () => sent - ack >= 4;
+  function send(block) {
+    const message = { type: 'block', id, block, seq: ++sent };
+    if (transfer) worker.postMessage(message, [block.buffer]);
+    else worker.postMessage(message);
+  }
+  return {
+    get full() { return (sent - ack + waiting.length) * 1024 > rate * .55; },
+    push(block) {
+      if (!busy()) return send(block);
+      // Practice still owns this array for tuning and calibration.
+      waiting.push(transfer ? block : block.slice());
+    },
+    acknowledge(seq) {
+      if (seq <= ack || seq > sent) return;
+      ack = seq;
+      while (waiting.length && !busy()) send(waiting.shift());
+    },
+    discard() {
+      waiting.length = 0;
+      return sent;
+    },
+  };
+}
+
 export function combinedInput(status, deliver) {
-  let worker, engine, source, timer, deadline, base, sent, ack, through, history, scale;
+  let worker, engine, source, timer, deadline, base, blocks, drainUntil, through, history, scale;
   let lastAdvice, retry, interrupted;
   let paused = false, draining = false, slowdowns = [];
   let id = 0, frames = [], pending = [], enabled = false, ready = false;
 
   function clear() {
     clearTimeout(deadline);
+    blocks = null;
     pending = [];
     frames = [];
     lastAdvice = null;
@@ -155,7 +188,7 @@ export function combinedInput(status, deliver) {
     }
     paused = false;
     base = through = (source.count - offset) * 1000 / source.rate;
-    sent = ack = 0;
+    blocks = modelBlocks(worker, id, source.rate);
     history = new engine.AttackHistory();
     const sampleRate = modelRate(source.rate, source.tuneCents);
     scale = sampleRate / source.rate;
@@ -184,13 +217,14 @@ export function combinedInput(status, deliver) {
 
   function catchUp() {
     // A burst of blocks after a browser stall can overwhelm a fast device.
-    // Let the worker finish its existing queue, but discard those frames.
+    // Drop unsent blocks and wait only for the ones already posted.
     // Stop spending battery if the device consistently cannot keep up.
     const now = performance.now();
     slowdowns = slowdowns.filter(t => now - t < 15000);
     if (slowdowns.length >= 2) return fail(true);
     slowdowns.push(now);
     const outstanding = pending;
+    drainUntil = blocks.discard();
     clear();
     if (!source.targetAt && source.expected) interrupted = { target: source.expected, base };
     beginDrain();
@@ -214,7 +248,7 @@ export function combinedInput(status, deliver) {
   // Never repeat a grade, replay a timed step or queue a second clip.
   function retryOverlap(event, gap) {
     const target = source.expected;
-    if ((!sent && !gap) || source.targetAt || source.calibration || !target || target.notes.length < 2 ||
+    if ((!drainUntil && !gap) || source.targetAt || source.calibration || !target || target.notes.length < 2 ||
         event.type !== 'overlap' || event.verdict || event.extra || event.wrong?.length || !event.heard?.length ||
         !event.heard.every(n => target.notes.includes(n))) return false;
     const { rate, count } = source;
@@ -239,8 +273,8 @@ export function combinedInput(status, deliver) {
     // Older acknowledgements have a different id. The normal reset
     // after draining keeps these frames out of subsequent decisions.
     worker.postMessage({ type: 'start', id: ++id, sampleRate });
-    sent = 0;
-    worker.postMessage({ type: 'block', id, block, seq: sent });
+    drainUntil = 0;
+    worker.postMessage({ type: 'block', id, block, seq: drainUntil });
     return true;
   }
 
@@ -423,7 +457,7 @@ export function combinedInput(status, deliver) {
         }
         if (data.type !== 'listening' || data.id !== id) return;
         if (draining) {
-          if (data.seq !== sent) return;
+          if (data.seq !== drainUntil) return;
           clearTimeout(timer);
           finishRetry(data);
           if (worker !== current || data.id !== id) return;
@@ -434,7 +468,7 @@ export function combinedInput(status, deliver) {
           return reset(0, interrupted);
         }
         if (!source) return;
-        ack = data.seq;
+        blocks.acknowledge(data.seq);
         const audio = micTime(data, scale, base);
         through = audio.through;
         frames.push(...audio.frames);
@@ -466,9 +500,8 @@ export function combinedInput(status, deliver) {
         return;
       }
       if (paused || scale !== modelRate(source.rate, source.tuneCents) / source.rate) reset(block.length);
-      if ((sent - ack) * 1024 > source.rate * .55) return catchUp();
-      // Structured cloning preserves the original for calibration and tuning.
-      worker.postMessage({ type: 'block', id, block, seq: ++sent });
+      if (blocks.full) return catchUp();
+      blocks.push(block);
     },
     check(event) {
       if (retry) finishRetry();

@@ -10,6 +10,42 @@ function peakAt(window, hz) {
 export const amplitude = (window, hz) => peakAt(window, hz)?.a ?? 0;
 const active = (frames, key) => frames.some(f => f.active?.includes(key) || f.notes.includes(key));
 
+// The upper key needs two prominent components in both the attack and
+// the sustain. For a weak model estimate also require evidence of the
+// lower string through its odd harmonics.
+export function dominantOctave(low, at, peaksAt, weak = false) {
+  for (const sound of [peaksAt(at), peaksAt(at + 96)]) {
+    const [first, upper, third, second, fifth] = [1, 2, 3, 4, 5].map(i =>
+      amplitude(sound, frequency(low) * i));
+    const neighbours = Math.max(third, fifth, .2 * upper);
+    if (upper <= (weak ? 2 : 1.4) * first || second <= (weak ? 1.5 : 1) * neighbours) return false;
+    if (weak && third < .05 * upper) return false;
+  }
+  return true;
+}
+
+export function peak(frames, key) {
+  return frames.reduce((best, frame) => {
+    const score = frame.confidence[key] || 0;
+    return score > best.score ? { score, at: frame.at } : best;
+  }, { score: 0, at: -Infinity });
+}
+
+// An upper attack can peak just below the model's hard threshold
+// in either of the first two frames. Never infer an octave from the
+// bass frame alone or overturn a graded miss.
+export function softUpper(low, reading, frames, peaksAt, bass = peak(frames, low), upper = peak(frames, low + 12)) {
+  const high = low + 12;
+  return reading.type === 'overlap' && !reading.verdict && !reading.extra &&
+    reading.heard.length === 1 && reading.heard[0] === low && !reading.missing?.includes(high) &&
+    bass.score >= .8 && upper.score >= .30 && upper.at >= bass.at && upper.at <= bass.at + 34 &&
+    frames.every(f => f.notes.every(k => k === low) && !f.active?.includes(high)) &&
+    frames.some(f => f.at === bass.at && f.notes.includes(low) && f.confidence[high] >= .03) &&
+    frames.some(f => f.at > bass.at && f.at <= bass.at + 34 && f.active?.includes(low) &&
+      f.confidence[high] >= .1) &&
+    dominantOctave(low, bass.at, peaksAt, true);
+}
+
 // On the bass string, partials 4 and 8 coincide with the upper
 // octave's second and fourth harmonics. Only trust a dip when we can
 // hear its neighbours on both sides. A missing band is inconclusive.
@@ -296,6 +332,17 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           const high = attack(n);
           if (peak < .9 && peak >= .01 && !ringing &&
               (!high || (high.at >= bass.at && high.at <= bass.at + 66))) {
+            // A short rest can leave the previous chord in the phrase
+            // history. Reuse the isolated octave check only after a clear
+            // break in both the model and the microphone. A matching
+            // earlier bass profile below can still veto the upper key.
+            if (!high && peak >= .3 && bass === first &&
+                !previous.some(f => f.at >= bass.at - 210 && (f.notes.length || f.active?.length)) &&
+                softUpper(n - 12, reading, group, peaksAt)) {
+              const quiet = peaksAt(bass.at - 210)?.peaks;
+              const level = amplitude(peaksAt(bass.at), frequency(n));
+              if (quiet && quiet.every(p => p.a < .1 * level)) found = true;
+            }
             const prior = frames.findLast(f => f.at <= bass.at - 300 && f.at >= bass.at - 1000 &&
               f.notes.length === 1 && f.notes[0] === n - 12 && f.confidence[n - 12] >= .8);
             if (prior && !active(frames.filter(f => Math.abs(f.at - prior.at) <= 96), n)) {
@@ -386,7 +433,7 @@ export function inPhrase(keys, reading, frames, peaksAt) {
 function transient(source, hit) {
   const near = source.flux.filter(f => Math.abs(f.t * 1000 - (hit.at - 160)) <= 55);
   const peak = near.reduce((best, f) => f.v > (best?.v ?? 0) ? f : best, null);
-  if (!peak || peak.v < source.fluxFloor / source.sensitivity) return null;
+  if (!peak || peak.v < source.fluxFloor / source.sensitivity || source.isReplay?.(peak.t)) return null;
   const levels = near.map(f => f.v).sort((a, b) => a - b);
   return peak.v > levels[levels.length >> 1] ? peak.t * 1000 : null;
 }
