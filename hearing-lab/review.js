@@ -74,6 +74,21 @@ function peak(frames, key) {
   }, { score: 0, at: -Infinity });
 }
 
+// Compare the upper key's second and fourth harmonics to the surrounding
+// bass partials. Require audible neighbours on both sides of each dip.
+// Even a faint fourth harmonic during sustain can belong to a quiet key.
+function weakOctave(low, attack, sustain) {
+  function dip(sound, tail) {
+    if (!sound?.peaks?.length) return false;
+    const top = Math.max(...sound.peaks.map(p => p.a));
+    const level = i => amplitude(sound, i * frequency(low)) / top;
+    return level(2) >= .25 && level(4) < Math.min(.30, level(2) / 2) &&
+      level(3) > .1 && level(5) > .1 && level(7) > .04 && level(9) > .04 &&
+      (tail ? level(8) === 0 : level(8) < .05);
+  }
+  return dip(attack, false) && dip(sustain, true);
+}
+
 // In a quiet room the usual listener can credit both octaves of a
 // single strike. Compare the actual attacks, independently of which
 // hand the score assigns to each key.
@@ -132,6 +147,14 @@ function checkOctaves(keys, confirmed, frames, peaksAt, missing = []) {
       continue;
     }
     if (apart) continue;
+    // For a disputed octave within a chord, the bass alone can
+    // sustain an apparent upper key. Preserve a leading upper attack.
+    if (keys.length > 2 && confirmed.has(high) && confirmed.has(low) &&
+        a.score >= .5 && b.score < .95 && !sustainedMiddle(high) &&
+        !frames.some(f => f.notes.includes(high) && f.at < a.at - 34) &&
+        weakOctave(low, peaksAt(a.at), peaksAt(a.at + 96))) {
+      confirmed.delete(high);
+    }
     // A single estimate simultaneous with a strong bass needs a second
     // piece of evidence beyond the bass string's second harmonic.
     if (confirmed.has(high) && a.score >= .8 && b.score < .9 && (!b.score || b.at === a.at) &&

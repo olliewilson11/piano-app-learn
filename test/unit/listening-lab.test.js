@@ -674,3 +674,21 @@ test('a repeated bass can reveal a quiet octave without crediting its overtones'
   assert.equal(listen(.73, bass, octave), true);
   assert.equal(listen(.96, bass, bass), true);
 });
+
+test('two gaps in the upper octave need neighbouring sound, a common attack and a clear sustain window', () => {
+  const bass = 440 * 2 ** ((48 - 69) / 12);
+  const reading = { at: 250, heard: [48, 64, 67], unchecked: [60] };
+  const sound = (eighth = 0, ninth = .1) => ({
+    peaks: [1, .6, .45, .12, .35, .34, .08, eighth, ninth]
+      .map((a, i) => ({ f: (i + 1) * bass, a })).filter(p => p.a),
+  });
+  const disputed = hit(410, chord, { 60: .91 });
+  const listen = (frames, onset, tail) => reviewChord(chord, reading, frames,
+    at => at === 410 ? onset : at === 506 ? tail : {}, hands);
+  assert.deepEqual(listen([disputed], sound(.03), sound()).unresolved, [60]);
+  assert.equal(listen([disputed], sound(), sound(.03)).complete, true);
+  assert.equal(listen([disputed], sound(0, 0), sound()).complete, true);
+  assert.equal(listen([disputed], sound(), {}).complete, true);
+  assert.equal(listen([hit(410, chord)], sound(), sound()).complete, true);
+  assert.equal(listen([hit(350, [60], { 60: .8 }), disputed], sound(), sound()).complete, true);
+});

@@ -331,6 +331,43 @@ python3 tools/prepare-acoustic.py balance ../piano-balance
 node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-balance --details
 ```
 
+### Can a bass overtone stand in for the lower right-hand key?
+
+In a C major chord with C3 in the bass, C4 is the lowest key in the right hand. Some microphone tests gave credit for C4 when only C3, E4 and G4 were present. The same problem occurred in F and G. The bass produces overtones at the upper key’s frequencies.
+
+We sent the app’s recorded piano samples through the deployed lab at `ba534eb` using a virtual microphone in mobile-sized WebKit. We matched A4 at 432 Hz. Of 24 complete C, F and G attempts, 23 passed. One missed G4. Of 12 omissions the listener withheld credit ten times, passed a missing G3 once and gave no reading for C without E4. The copied report only included the 14 of 15 prompts with a reading. We counted the missing response as a failed check.
+
+We then isolated the lower right-hand key. In another 24 virtual microphone attempts, we alternated full chords with omissions at four offsets spanning a 32 ms model frame. We captured those inputs locally. Before the change, all 12 complete chords passed, as did nine of 12 omissions. Replaying the same inputs after the change verified all 12 complete chords and withheld credit on all 12 omissions in both the lab and the song player.
+
+For a disputed simultaneous octave in a larger chord, the listener now checks the second and fourth harmonics of the upper key. If they are weak at the attack and the fourth disappears during sustain, the listener can request a retry. The check requires neighbouring frequencies to be audible on each side. A faint but sustained fourth harmonic protects a quiet key from this check.
+
+We also varied the bass from C2 to C3, using four timing offsets, a mono mix and the left channel. The numbers below count **advances** in the lab and in untimed practice. Only the first two rows should advance.
+
+| Lower right-hand key | Trials | At `ba534eb` | With harmonic check |
+| --- | ---: | ---: | ---: |
+| Normal level | 104 | 96 | 96 |
+| 9 dB softer | 104 | 72 | 72 |
+| Omitted | 104 | 37 | 6 |
+
+The remaining errors include 40 rejected complete chords and six omissions that passed. All 312 trials use familiar samples and helped develop this check. They do not provide an independent accuracy estimate.
+
+```sh
+python3 tools/prepare-acoustic.py octave-balance ../octave-balance
+node tools/benchmark-acoustic.mjs /path/to/model-files ../octave-balance --details
+```
+
+#### Regression results on earlier recordings
+
+We also replayed the earlier paired recordings using cached model frames. The following are practice decisions. Every trial gave a response. A retry on a correct chord counts as a miss. A retry on an incorrect target counts as withholding credit.
+
+| Recordings | Correct decisions | Missed correct chords | Passed omissions | Passed extras | Passed held keys | Passed substitutions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Upright | 238/238 | 0/119 | 0/62 | 0/31 | — | 0/26 |
+| Concert validation | 231/250 | 15/125 | 3/43 | 1/31 | 0/18 | 0/33 |
+| Concert regression | 280/304 | 17/152 | 2/44 | 5/55 | 0/18 | 0/35 |
+
+The lab had one more false pass on an extra key in validation. The recordings were used previously, including the earlier independent test. These results do not replace the original scores on unheard recordings. Both concert sets remain below 98%.
+
 ### Melody and next-chord exercise
 
 133 of the 640 training clips contain an earlier separated MIDI note between 320 and 960 ms into the excerpt. It must have at least 180 ms since the previous attack and 240 ms until the next. The last eligible note is selected before running recognition. In 124 of those clips the next attack is the labelled chord. The practice listener starts with the melody key and changes target only when it awards credit. The exercise checks untimed microphone advancement with a simulated worker. It excludes app navigation, lesson scoring and automatic following after mistakes.

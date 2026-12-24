@@ -455,26 +455,38 @@ def octave_drills(root):
                                kind=kind, keys=[low, low + 12], onsetMs=first, nextMs=second), pcm.repeat(2).tobytes()
 
 
-def balance(root):
-    """Test the upper key at normal level, 9 dB softer and absent, across a full octave."""
+def octave_balance(root):
+    for mono in (True, False):
+        yield from balance(root, octave=True, mono=mono)
+
+
+def balance(root, *, octave=False, mono=True):
+    """Test one right-hand key at normal level, 9 dB softer and absent."""
     import numpy as np
+    channel = 'mono' if mono else 'left'
     sr = 44100
     waves = piano_waves({36:'C2', 45:'A2', 48:'C3', 51:'Ds3', 54:'Fs3', 57:'A3',
-                         60:'C4', 63:'Ds4', 66:'Fs4'}, sr, mono=True)
+                         60:'C4', 63:'Ds4', 66:'Fs4'}, sr, mono=mono)
     for bass in range(36, 49):
         keys = [bass, bass+12, bass+16, bass+19]
+        varied = keys[1] if octave else keys[-1]
         for delay in range(0, 32, 8):
             start = round((250+delay) * sr / 1000)
+            length = start + 3 * sr // 4 if octave else sr
             for group, gain in [('normal', 1), ('soft', 10**(-9/20)), ('absent', 0)]:
-                samples = np.zeros(sr)
+                samples = np.zeros(length)
                 for key in keys:
                     base = min(waves, key=lambda n: abs(n-key))
-                    times = np.arange(sr-start) * 2**((key-base)/12)
+                    times = np.arange(length-start) * 2**((key-base)/12)
                     wave = waves[base]
                     samples[start:] += np.interp(times, np.arange(len(wave)), wave, right=0) / 4 * (
-                        gain if key == keys[-1] else 1)
+                        gain if key == varied else 1)
                 data = np.repeat(np.clip(np.rint(samples * 32767), -32768, 32767).astype('<i2'), 2).tobytes()
-                yield dict(file=f'{bass}-{group}-{delay}ms.pcm', group=group, keys=keys, sr=sr,
+                name = f'{bass}-{group}-{delay}ms.pcm'
+                if octave:
+                    name = f'{channel}-{name}'
+                    group = f'{channel} {group}'
+                yield dict(file=name, group=group, keys=keys, sr=sr,
                            kind='complete' if gain else 'omit', onsetMs=250+delay), data
 
 
@@ -524,6 +536,7 @@ if __name__ == '__main__':
                'digital-triads': (digital_triads, 224),
                'octave-drills': (octave_drills, 384),
                'balance': (balance, 156),
+               'octave-balance': (octave_balance, 312),
                'alignment': (lambda root: tuning(root, alignment_hz=440), 96),
                'alignment-432': (lambda root: tuning(root, alignment_hz=432), 96),
                'alignment-mono': (lambda root: tuning(root, mono=True, alignment_hz=440), 96),
