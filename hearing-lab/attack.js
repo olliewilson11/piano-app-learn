@@ -356,11 +356,16 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           }
         }
       }
-      // For a faint estimate that neither listener confirmed, require
-      // one independent partial that lasts beyond the initial key noise.
-      if (found && !upper && peak < .1 && !active(group, n) && keys.length > 1 &&
-          !reading.heard.includes(n) && group.some(f => Array.isArray(f.active)) &&
-          stablePartials(n)?.sustained === 0) found = false;
+      // A recovered attack can come from the upper triad ringing on.
+      // If it supplies the bass's second, third and fifth partials,
+      // even a moderate bass estimate needs a lasting independent peak.
+      // Apply the same test to faint estimates on any disputed chord.
+      if (found && !upper && peak < .5 && keys.length > 1 && !active(group, n) &&
+          !reading.heard.includes(n) && group.some(f => Array.isArray(f.active))) {
+        const sharedBass = reading.recovered && keys.includes(n + 12) && strikes.includes(n + 12) &&
+          !independentPartial(n, 3, strikes) && !independentPartial(n, 5, strikes);
+        if ((peak < .1 || sharedBass) && stablePartials(n)?.sustained === 0) found = false;
+      }
       if (found && keys.length > 1 && ringing && peak < .25 && !reading.heard.includes(n) &&
           sustainedBefore(n) && (upper ? continues(n) : stablePartials(n)?.rising === 0)) found = false;
       (found ? heard : unresolved).push(n);

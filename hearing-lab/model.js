@@ -1,21 +1,30 @@
 // The streaming online_amt export takes one 32 ms frame and its recurrent
 // state. See README.md for the model, source revision and licences.
 import { continueSilence, frameSpectrum, spectrumModel } from './spectrum-model.js';
+import { projectionSession } from './projection.js';
 
 export const RATE = 16000;
 export const FRAME = 512;
 export const FRAME_MS = FRAME * 1000 / RATE;
 
-export async function createListener(ort, model, wasm, { optimize = true } = {}) {
+export async function createListener(ort, model, wasm, { optimize = true, sparse = true } = {}) {
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmBinary = wasm;
   const open = bytes => ort.InferenceSession.create(bytes, {
     executionProviders: ['wasm'], executionMode: 'sequential',
   });
-  let session;
+  let session, projected = false;
   if (optimize && model?.byteLength === 71955821) {
+    if (sparse) {
+      try {
+        session = await projectionSession(ort, model, open);
+        projected = true;
+      } catch {
+        // If SIMD or the split graph is unavailable, keep the FFT path.
+      }
+    }
     try {
-      session = await open(await spectrumModel(model));
+      session ??= await open(await spectrumModel(model));
     } catch {
       // The original verified graph also works on runtimes that reject
       // the extra tensor input or lack memory for the conversion.
@@ -31,7 +40,7 @@ export async function createListener(ort, model, wasm, { optimize = true } = {})
   }
   let fresh = true;
   return {
-    optimized,
+    optimized, projected,
     reset() { fresh = true; },
     async run(frame) {
       if (optimized && !fresh && continueSilence(frame, state.audio_buffer.data, state.silence_count.data)) {

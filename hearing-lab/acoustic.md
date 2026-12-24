@@ -2,7 +2,7 @@
 
 ## Current development results
 
-**We have yet to demonstrate 98% reliability on unheard performances.** We replayed all three development sets after the [timing changes](#when-the-bass-sounds-like-a-missing-top-note). The results match the first decisions at `67eb514`. Reusing the saved model predictions from before the FFT change isolates the chord checks. It cannot test the speed or accuracy of live inference.
+**We have yet to demonstrate 98% reliability on unheard performances.** The table shows a replay of all three development sets after the [timing changes](#when-the-bass-sounds-like-a-missing-top-note), before the later bass checks. The results match the first decisions at `67eb514`. Reusing the saved model predictions from before the FFT change isolates the chord checks. It cannot test the speed or accuracy of live inference.
 
 | Song practice | Correct decisions | Missed correct chords | Passed omissions | Passed extras | Passed held keys | Passed substitutions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -15,6 +15,19 @@ The validation misses include nine wrong verdicts and five ungraded retries. The
 In the original [C, F and G study](#original-three-chord-study), a fresh run of the model on the same recordings verified 11/11 C, 15/15 F and 11/11 G chords. Both the lab and song practice withheld credit in 18/18 cases with the top key absent and 16/16 with it held. The song player also accepted all 12 complete phone-sample mixes and rejected all 12 without the top note.
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
+
+### How much time does the listener need?
+
+The worker now skips multiplications by zero in one large layer of the piano model. A [local comparison](README.md#timing-and-model-checks) with the previous FFT worker on 18 interrupted exercises checked every active key, new attack and reported confidence. All 786 frames agreed. The quiet interval, first new strike and decay in a separate wake-up check also agreed. This checks computational consistency. Both workers can still mishear the same chord.
+
+| Node on the test machine | Mean per 32 ms frame | 95th percentile |
+| --- | ---: | ---: |
+| FFT | 23.96 ms | 38.66 ms |
+| FFT with zero inputs skipped | 18.86 ms | 30.65 ms |
+
+These times exclude microphone buffering, browser scheduling and communication with the worker. Timing varies with system load. We also alternated the two calculations in desktop WebKit and Chromium on three saved virtual microphone clips. Each browser matched on all 396 frames. On the longest clip the mean fell from 22.6 to 16.6 ms in WebKit and from 30.9 to 24.6 ms in Chromium. On the shortest clip the 95th percentile rose in both browsers.
+
+In the [song checks](#live-song-behaviour) on desktop WebKit, the G3-only and G4-only runs both waited for the other key and accepted a complete retry. The third run fell behind. It correctly displayed an extra A♯3 but replaced the pitches with “Heard Unclear” during recovery. Repeating the third run separately passed, including both complete octaves. Its worker still had to catch up. The Chromium suite passed 14/16 on the initial run. The restart and steady-tone capture checks both passed separately. These virtual microphones do not reproduce an iPhone in a piano room.
 
 ### When the bass sounds like a missing top note
 
@@ -54,6 +67,12 @@ We captured 36 more WebKit examples with virtual microphone input. Half omitted 
 | Missing bass passed at any time | 20/144 | 1/144 |
 
 All 19 corrected passes were C chords without C3. The remaining false pass was an F chord without F2. The player rejected the initial strike and advanced during the decay. The eight missed complete chords were seven missed G4s in C and one missed G3 in G. The G chord passed on a later reading. These are development timings of the app’s own samples. They are correlated and do not measure performance on an acoustic piano in a room.
+
+#### A late pass during the decay
+
+At `12c9ad4` the model heard F3, A3 and C4 again during the same chord. Its estimate for F2 rose briefly without a bass attack. The new check asks whether the upper notes could account for the bass’s second, third and fifth harmonics. When they can, a weak bass estimate on a recovered attack needs an independent frequency peak that lasts across two windows. A clear strike still counts.
+
+Replaying the same 288 trials changed only the late F2 decision. **No missing bass advanced in 144 trials.** The player still missed 8/144 complete chords on the first response and 7/144 over the whole clip. The check preserved all 351 related development comparisons using saved model predictions. This measures a specific fix on the same development recordings.
 
 ### Can one strike move the score forward twice?
 

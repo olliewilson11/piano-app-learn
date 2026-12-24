@@ -193,6 +193,25 @@ test('a triad cannot verify its missing bass using shared harmonics alone', () =
   assert.equal(play(onset, body, [...body, { f: 131, a: .08 }]).verdict, 'right');
 });
 
+test('a ringing upper triad cannot recover an omitted bass during decay', () => {
+  const keys = [41, 53, 57, 60];
+  const upper = keys.slice(1);
+  const reading = { at: 250, recovered: true, heard: [] };
+  const frames = [
+    hit(224, upper), { ...hit(416, upper), active: upper },
+    { ...hit(544, [], { 41: .14 }), active: upper },
+    { ...hit(576, [], { 41: .03 }), active: upper },
+  ];
+  const body = [{ f: 175, a: .8 }, { f: 262, a: .26 }, { f: 349, a: 1 }, { f: 439, a: .44 }];
+  const onset = [...body, { f: 87.3, a: .08 }];
+  const listen = tail => reviewChord(keys, reading, frames,
+    t => ({ peaks: t < 300 ? [] : t < 500 ? onset : tail }));
+  assert.deepEqual(listen(body).unresolved, [41]);
+  assert.equal(listen(onset).complete, true);
+  frames[1] = { ...hit(416, keys), active: keys };
+  assert.equal(listen(body).complete, true);
+});
+
 test('a middle octave can have its own attack even when all its partials are shared', () => {
   const keys = [48, 60, 72];
   const notes = { at: 250, heard: keys };

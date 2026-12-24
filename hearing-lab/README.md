@@ -46,13 +46,19 @@ When microphone practice begins or you start the lab test, GitHub supplies the 7
 
 The lab and song practice run the same model in a worker. The original export computes a 2,048-point spectrum by multiplying samples by a large table of sine and cosine values. The worker uses a fast Fourier transform (FFT) for that step. It reads 1,536 samples from the model’s existing history and 512 new ones. On reset it uses zeros for the history. A periodic Hann window and unscaled magnitudes match the export. Floating-point rounding can differ.
 
-The worker checks the source files, builds the smaller graph in memory and verifies its own SHA-256 digest before opening it. The model weights, frame clock and download size stay the same. If conversion or loading fails, the worker opens the original verified graph. The lab’s **Copy test results** includes the spectrum method. During extended quiet the worker also follows the graph’s silence gate. It keeps the rolling samples and counter current and resumes the full calculation as soon as the signal reaches the graph’s threshold.
+The next speedup targets a multiplication with 7,296 inputs and 1,024 outputs. A small [WebAssembly routine](../tools/projection.wat) skips each input that is exactly zero. It keeps the original float32 weights and the order of the other additions. The two parts of the network on either side of this calculation still run in ONNX Runtime. During extended quiet the worker also follows the graph’s silence gate. It keeps the rolling samples and counter current and resumes the full calculation as soon as the signal reaches the graph’s threshold.
 
-The following checks use the three pinned local model files. The first check needs Python with ONNX 1.20.1 and independently rebuilds the graph. The second uses the development drills described in the [acoustic checks](acoustic.md#did-the-upper-key-sound-again). It compares both paths on the same inputs, alternates the run order and checks resets and resumption after a pause. Run on an idle device. Frame processing time excludes microphone buffering and worker scheduling.
+The worker verifies the source files and the SHA-256 digests of the rebuilt graphs and weight matrix before use. The frame clock and model download size stay the same. If the browser cannot initialise the split network, the worker tries the single FFT graph and then the original verified graph. **Copy test results** includes both the spectrum and projection methods.
+
+The following checks use the three pinned local model files. The Python checks use ONNX 1.20.1. The projection check also needs `wat2wasm` from WABT 1.0.37 on the path. It reconstructs both graphs and recompiles the routine. Use `--write` only to regenerate the browser recipe after a deliberate change.
+
+The Node checks use the development drills in the [acoustic checks](acoustic.md#did-the-upper-key-sound-again). They alternate run order and compare resets and resumption after a pause. The projection comparison requires identical notes, strikes and reported confidence scores. Run on an idle device. Frame processing time excludes microphone buffering and worker scheduling.
 
 ```sh
 python3 tools/check-spectrum-model.py /path/to/model-files/online.onnx
+python3 tools/check-projection.py /path/to/model-files/online.onnx
 node test/integration/listener-speed.mjs /path/to/model-files ../octave-interruptions
+node test/integration/listener-speed.mjs /path/to/model-files ../octave-interruptions --projection
 ```
 
 ### Does the answer depend on when the chord starts?
