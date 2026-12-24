@@ -8,8 +8,10 @@ import { devices, webkit } from 'playwright-core';
 import { assets, verify } from '../../hearing-lab/assets.js';
 import { serve } from '../helpers/browser.js';
 
-const [modelDir, chords, octave = 'lower'] = process.argv.slice(2);
-if (!chords || !['lower', 'upper', 'complete'].includes(octave)) throw Error('Usage: node test/integration/song-retry.mjs MODEL_DIR DISKLAVIER_DIR [lower|upper|complete]');
+const [modelDir, chords, octave = 'lower', mode] = process.argv.slice(2);
+if (!chords || !['lower', 'upper', 'complete'].includes(octave) || (mode && mode !== '--stall')) {
+  throw Error('Usage: node test/integration/song-retry.mjs MODEL_DIR DISKLAVIER_DIR [lower|upper|complete] [--stall]');
+}
 const clip = await readFile(join(chords, 'excerpts', 'disk-021.pcm'));
 assert.equal(createHash('sha256').update(clip).digest('hex'),
   'c38d6892814abbb55ad2c0ae35e982101235bfcf28e1b28de9c567ee873d9682');
@@ -24,6 +26,26 @@ try {
   const page = await browser.newPage(devices['iPhone 13']);
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
+  if (mode === '--stall') await page.addInitScript(() => {
+    // Delay acknowledgements during the last chord only. The real
+    // worker still receives the audio and runs every inference.
+    window.rechecks = 0;
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', event => {
+          if (event.data.type !== 'listening' || !window.lag) return;
+          if (event.data.seq === 0) {
+            window.rechecks++;
+            window.lag = false;
+            return;
+          }
+          event.stopImmediatePropagation();
+          setTimeout(() => this.onmessage?.(event), 1200);
+        });
+      }
+    };
+  });
   await page.context().route(/^https:\/\//, route => route.abort());
   await page.goto('http://127.0.0.1:' + server.address().port + '/?test');
   await page.evaluate(async assets => {
@@ -110,10 +132,15 @@ try {
   } else {
     assert.equal(afterOctave, beforeOctave, 'a single note advanced the G3 G4 step');
   }
+  if (mode === '--stall') {
+    await page.evaluate(() => { window.lag = true; });
+    await page.waitForTimeout(220);
+  }
   await page.evaluate(() => window.checkOctave('complete'));
   await page.waitForFunction(left => document.querySelector('.score-marker').style.left !== left,
     afterOctave, { timeout: 3000 });
   assert.equal(await heard(), 'Heard G3 G4');
+  if (mode === '--stall') assert.equal(await page.evaluate(() => window.rechecks), 1);
   assert.equal(await page.locator(active).count(), 1);
   await tap('Back');
   await page.waitForFunction(() => window.track.readyState === 'ended');

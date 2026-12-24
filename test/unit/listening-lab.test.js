@@ -462,6 +462,50 @@ test('a quiet repeat needs its own rising fundamental, two onset frames and clea
   assert.deepEqual(listen().unresolved, [48]);
 });
 
+test('a faint model estimate needs a stable independent pitch or acoustic confirmation', () => {
+  const frames = [
+    { ...hit(320, []), active: [57] },
+    { ...hit(416, [60], { 64: .08 }), active: [60] },
+    { ...hit(448, [], { 64: .01 }), active: [60] },
+  ];
+  const c = { f: 261.63, a: 1 };
+  const e = { f: 329.63, a: .2 };
+  const listen = (tail, heard = [60]) => reviewChord([60, 64], { at: 250, heard }, frames,
+    at => ({ peaks: at < 300 ? [] : at === 416 ? [c, e] : [c, ...tail] }));
+  assert.deepEqual(listen([]).unresolved, [64]);
+  assert.deepEqual(listen([{ f: 334, a: .2 }]).unresolved, [64]); // a different peak
+  assert.equal(listen([e]).complete, true);
+  assert.equal(listen([], [60, 64]).complete, true);
+  // A truncated capture has no tail spectrum to contradict the attack.
+  assert.equal(reviewChord([60, 64], { at: 250, heard: [60] }, frames,
+    at => at > 416 ? {} : { peaks: at === 416 ? [c, e] : [] }).complete, true);
+  frames[2].active.push(64);
+  assert.equal(listen([]).complete, true);
+});
+
+test('a softer repeated extra needs two growing partials and activity after its attack', () => {
+  const frames = [
+    { ...hit(320, []), active: [62] },
+    { ...hit(416, [60, 62, 64], { 62: .58 }), active: [60, 62, 64] },
+    ...[448, 480].map(at => ({ ...hit(at, []), active: [60, 62, 64] })),
+  ];
+  const d = [{ f: 293.66, a: .25 }, { f: 587.33, a: .17 }];
+  const listen = (prior = [], tail = d) => reviewChord([60, 64], overlap, frames,
+    at => ({ peaks: at < 300 ? prior : [{ f: 261.63, a: 1 }, ...(at === 416 ? d : tail)] }));
+  assert.deepEqual(listen().unexpected, [62]);
+  assert.equal(listen(d).complete, true);
+  assert.equal(listen([], [d[0]]).complete, true);
+  // D5 explains the second partial of D4. Only one independent peak remains.
+  const octave = frames.map(f => f.at === 416 ? { ...f, notes: [...f.notes, 74],
+    confidence: { ...f.confidence, 74: .99 } } : f);
+  assert.equal(reviewChord([60, 64, 74], overlap, octave,
+    at => ({ peaks: at < 300 ? [] : d })).complete, true);
+  frames[3].active = [60, 64];
+  assert.equal(listen().complete, true);
+  frames.splice(1, 0, { ...hit(384, []), active: [62] });
+  assert.equal(listen().complete, true);
+});
+
 test('an extra re-strike needs a strong onset and continued activity even over a loud sustain', () => {
   const frames = [
     { ...hit(288, []), active: [57] },

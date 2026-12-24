@@ -1,5 +1,72 @@
 # How well does the combined listener hear a real piano?
 
+## Current development results
+
+**We have yet to demonstrate 98% reliability on unheard performances.** The concert replays below each recovered one correct chord that the previous release (`c259ed8`) marked wrong. No other first verdict changed in these three paired sets. The recordings have all been used before.
+
+| Song practice | Correct decisions | Missed correct chords | Passed omissions | Passed extras | Passed held keys | Passed substitutions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Concert validation | 232/250 | 14/125 | 3/43 | 1/31 | 0/18 | 0/33 |
+| Concert regression | 281/304 | 16/152 | 2/44 | 5/55 | 0/18 | 0/35 |
+| Isolated upright triads | 238/238 | 0/119 | 0/62 | 0/31 | — | 0/26 |
+
+The validation misses include nine wrong verdicts and five ungraded retries. The regression misses include ten wrong verdicts and six retries. All trials produced a response. The lab passed one additional extra key on validation. These comparisons replayed the pinned WebAssembly predictions with the same microphone block sizes and first-response scoring.
+
+In the original [C, F and G study](#original-three-chord-study), a fresh run of the model on the same recordings verified 11/11 C, 15/15 F and 11/11 G chords. Both the lab and song practice withheld credit in 18/18 cases with the top key absent and 16/16 with it held. The song player also accepted all 12 complete phone-sample mixes and rejected all 12 without the top note.
+
+Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
+
+### When one hand leads the other
+
+The mic can trigger on the louder hand after the other hand has already started. The listener can now look back one additional 32 ms frame for a sustained lead. It needs evidence of a fresh attack for every required key, with no extra or repeated attack in that group. When all strings were already ringing, the acoustic check must also hear the chord. The player keeps the original timing and cannot borrow from a previous step.
+
+During a phrase, a faint onset estimate without sustained model activity or acoustic confirmation now needs a stable pitch component in two windows 115 ms apart. To flag a softer extra key, the listener checks for continuing activity and two growing components that other struck strings cannot explain. It reuses the existing audio and model frames.
+
+We screened 2,277 previously used training excerpts for cases where an early version of these changes affected the result. We then replayed both the previous and revised listener through song practice on 189 selected excerpts from 168 performances, including the correct target for each. This selection favours changed decisions and overlaps other development tests. It cannot estimate general accuracy.
+
+| Targeted song replay | Previous | Revised |
+| --- | ---: | ---: |
+| Correct chord accepted | 184/189 | 187/189 |
+| Missing key accepted | 135/137 | 26/137 |
+| Extra key accepted | 38/64 | 1/64 |
+| No response, all targets | 9/390 | 3/390 |
+
+No correct advance was lost. Of the 146 false advances prevented, 145 received a response withholding credit. One omission went unanswered. A missing response counts as a failure on either type of trial.
+
+The broader 640-performance training replay gave **1,201/1,280** correct practice decisions, unchanged from `c259ed8`. It missed 50 complete chords and passed 7/216 omissions, 9/169 extras, 2/96 held keys and 0/159 substitutions. Four of the misses and 11 additional control failures were non-responses. This replay and the following [repeat diagnostic](#repeated-and-held-keys) used the existing offline model predictions. They overlap and should be read separately.
+
+| Song practice on repeated notes | Trials | Advanced | Wrong verdict | Ungraded retry | No response |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Correct chord with a repeat | 238 | 209 | 15 | 10 | 4 |
+| Extra repeated key | 455 | 67 | 223 | 132 | 33 |
+| Held key instead of a fresh attack | 665 | 18 | 530 | 109 | 8 |
+
+Compared with `c259ed8`, three extra repeats changed from false passes to a wrong verdict or ungraded retry. Two more changed from no response to a wrong verdict. No other song outcome changed in the repeat diagnostic.
+
+The [phone repeat exercise](#can-the-listener-hear-a-repeat-in-a-phone-sample-mix) still passed only 8/14 full repeats and 5/14 quiet repeats, with 0/14 false advances on omitted repeats. Single-key mixes do not measure how well a phone captures a pianist. On [18 original phone excerpts](#original-phone-recordings), song practice agreed with just two proposed targets. There is no independent record of the keys pressed, so the other 16 disagreements cannot be classified as errors.
+
+### What happens when the worker falls behind?
+
+Three of six WebKit song tests timed out on the final correct octave while other benchmarks were running. All six passed when run separately. In one of four additional traced runs, the worker was catching up when the player needed it to resolve G3 and G4. The acoustic check alone reported an overlap and heard G3. We cannot establish what caused the three earlier timeouts.
+
+An isolated, ungraded overlap in untimed practice can now get one more check while the worker recovers. The app takes at most 720 ms from the existing local microphone buffer. It requires a quiet lead-in, clean attacks and extra evidence for an octave. It gives up after 500 ms, or sooner if another attempt arrives. Old replies cannot score the next step. No recording is uploaded or saved by the app.
+
+Replaying the four captured virtual microphone attempts with a forced backlog recovered all four G3 and G4 chords. A separate development exercise used the second strike from each of the 384 [octave drills](#repeated-bass-and-octave-drills). We withheld worker acknowledgements from 230 ms before the strike, then ran the pinned model on any requested recheck. We counted the first response only. This is a stress test of one step, separate from the two-step exercise.
+
+* Of 192 complete octaves, 101 triggered a recheck. It recovered five simultaneous and two quiet octaves. In total 98 advanced and 94 received retries.
+* Of 192 controls, 58 bass-only attempts triggered a recheck. An earlier candidate passed ten. The revised recheck passed none. Across **all** controls there were still six false advances from the ordinary acoustic check, all bass-only. Another 24 got no response. Both outcomes count as failures.
+
+The live integration test delays acknowledgements on the last chord and requires exactly one recheck and a score advance. All three variants passed in mobile-sized WebKit. Reuse the model and upright directories from [the song retry test](#reproducing-the-song-retry).
+
+```sh
+for first in lower upper complete
+do
+  node test/integration/song-retry.mjs /path/to/model-files ../piano-upright "$first" --stall
+done
+```
+
+All three normal song runs advanced on the expected steps. One failed its final history check because it counted the initial A♯3 twice. All four subsequent traced runs of that variant counted it once. The original failure had no input trace, so the cause remains open. These tests use a virtual microphone.
+
 ## Previously unheard digital piano triads
 
 The frozen listener at `c1645f0` scored **434/448 (96.9%)** in both song practice and the lab. It missed seven correct chords and passed seven chords with one key missing. We counted a wrong verdict or an ungraded retry as a successful refusal on an incorrect target. A missing response would count as a failure on either type of target. Later song and microphone changes have no independent score on this set.
@@ -134,11 +201,11 @@ The worklet keeps two packets of channel history plus a block to check the match
 
 The microphone transport test also introduces this longer delay with each channel leading across all 96 inputs. All 192 checks kept the gap, averaged the channels until the second match and selected the leading channel afterwards. The original 384 checks also passed.
 
-## Current development results
+## Earlier development results
 
 **The 98% goal is still open.** The WebAssembly concert replay scored 280/304 (92.1%) on the same performances previously used for independent evaluation. These recordings now serve as regression tests. The reserved concert recordings remain unused. We still lack independently logged key presses on an acoustic piano recorded by a phone.
 
-| Song practice | Last independent test version (`d6c92cd`) | Prior release (`a2f10cb`) | Current |
+| Song practice | Last independent test version (`d6c92cd`) | Prior release (`a2f10cb`) | Earlier replay |
 | --- | ---: | ---: | ---: |
 | Regression decisions on 152 recorded performances | 276/304 | 276/304 | 280/304 |
 | Validation decisions on 125 other performances | 228/250 | 230/250 | 231/250 |

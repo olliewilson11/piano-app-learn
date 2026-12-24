@@ -3,8 +3,11 @@
 // The model's attack scores and the spectrum use the same sample clock.
 const frequency = key => 440 * 2 ** ((key - 69) / 12);
 const partials = [12, 19, 24, 28, 31, 34, 36];
-export const amplitude = (window, hz) => (window.peaks || []).reduce((high, p) =>
-  Math.abs(1200 * Math.log2(p.f / hz)) < 30 ? Math.max(high, p.a) : high, 0);
+function peakAt(window, hz) {
+  return (window.peaks ?? []).reduce((best, p) =>
+    p.a > (best?.a ?? 0) && Math.abs(1200 * Math.log2(p.f / hz)) < 30 ? p : best, null);
+}
+export const amplitude = (window, hz) => peakAt(window, hz)?.a ?? 0;
 const active = (frames, key) => frames.some(f => f.active?.includes(key) || f.notes.includes(key));
 
 // A recent solo strike on the same bass can be a reference for a
@@ -55,11 +58,16 @@ export function inPhrase(keys, reading, frames, peaksAt) {
   const late = frames.some(f => f.at > first.at + 165 && f.at <= first.at + 320 &&
     f.notes.some(n => keys.includes(n) && !group.some(g => g.notes.includes(n))));
   if (late) return;
+  const attack = key => group.find(f => f.notes.includes(key) && f.confidence[key] >= .5);
+  const strikes = [...new Set(group.flatMap(f => f.notes))];
   let before, after, later;
-  function partialsAt(n) {
+  function readSpectra() {
     before ??= peaksAt(first.at - 210);
     after ??= peaksAt(first.at);
     later ??= peaksAt(first.at + 115);
+  }
+  function partialsAt(n) {
+    readSpectra();
     const f = frequency(n);
     const top = Math.max(1e-10, ...(after.peaks || []).map(p => p.a));
     return [1, 2, 3, 4, 5].map(i => {
@@ -71,8 +79,29 @@ export function inPhrase(keys, reading, frames, peaksAt) {
     });
   }
 
-  const attack = key => group.find(f => f.notes.includes(key) && f.confidence[key] >= .5);
-  const strikes = [...new Set(group.flatMap(f => f.notes))];
+  // Compare the same partial across two windows. A swelling overtone
+  // belonging to another struck string cannot confirm a separate key.
+  function stablePartials(n) {
+    readSpectra();
+    if (!before.peaks || !after.peaks?.length || !later.peaks?.length) return;
+    const top = Math.max(...after.peaks.map(p => p.a), ...later.peaks.map(p => p.a));
+    const voices = strikes.filter(k => k !== n);
+    let sustained = 0, rising = 0, body = false, strong = false;
+    const hz = frequency(n);
+    for (let i = 1; i <= 9 && hz * i < 5900; i++) {
+      if (!independentPartial(n, i, voices)) continue;
+      const a = peakAt(after, hz * i), b = peakAt(later, hz * i);
+      if (!a || !b || Math.abs(1200 * Math.log2(a.f / b.f)) >= 15) continue;
+      const low = Math.min(a.a, b.a);
+      if (low < .02 * top) continue;
+      sustained++;
+      if (low < 1.4 * amplitude(before, hz * i)) continue;
+      rising++;
+      if (i <= 3) body = true;
+      if (low > .05 * top) strong = true;
+    }
+    return { sustained, attack: rising >= 2 && body && strong };
+  }
   // Another played string might already account for the same harmonic.
   function otherOrigin(key, onset) {
     return keys.some(k => k !== key - 19 && partials.includes(key - k) && attack(k)?.at <= onset.at);
@@ -194,8 +223,21 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           }
         }
       }
+      // For a faint estimate that neither listener confirmed, require
+      // one independent partial that lasts beyond the initial key noise.
+      if (found && !upper && peak < .1 && !active(group, n) && keys.length > 1 &&
+          !reading.heard.includes(n) && group.some(f => Array.isArray(f.active)) &&
+          stablePartials(n)?.sustained === 0) found = false;
       (found ? heard : unresolved).push(n);
     } else {
+      // A real extra may be struck again under pedal. Require the
+      // model attack, continued activity and two growing partials.
+      const start = keys.length > 1 && !upper && peak >= .5 && attack(n);
+      if (start && group.filter(f => f.at >= start.at && f.active?.includes(n)).length >= 3 &&
+          stablePartials(n)?.attack) {
+        unexpected.push(n);
+        continue;
+      }
       if (keys.length > 1 && !ringing && !lower && !upper && peak >= .5 && peak < .9 && briefExtra(n)) continue;
       // A real extra strike can be quieter than the note still ringing.
       // Reserve this model-only veto for separated pitches. An adjacent

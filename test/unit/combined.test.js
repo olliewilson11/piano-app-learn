@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assist, combinedInput, micTime } from '../../js/listen/combined.js';
-import { reviewChord } from '../../hearing-lab/review.js';
+import { clearRetry, reviewChord } from '../../hearing-lab/review.js';
 import { StepListener } from '../../js/listen/stream.js';
 
 const chord = { notes: [48, 60, 64, 67], hands: [[48], [60, 64, 67]], sounding: [61] };
@@ -248,6 +248,36 @@ test('a quiet leading key can join a chord only after the new target starts', ()
   assert.equal(play(0, [frames[0]]), event);
 });
 
+test('one more frame between hands requires a sustained lead and a clean chord on this step', () => {
+  const early = hit(288, [64]);
+  const tail = [320, 352].map(at => ({ ...hit(at, []), active: [64] }));
+  const other = hit(416, [48, 60, 67]);
+  const listen = (frames, since = 0) => assist(event, chord, frames, null, reviewChord, since);
+  const frames = [early, ...tail, other];
+  assert.equal(listen(frames, 128).verdict, 'right');
+  assert.equal(listen(frames).strike, event.strike);
+  assert.equal(listen(frames, 129), event);
+  assert.equal(listen([early, tail[0], other]), event);
+  assert.equal(listen([early, ...tail, hit(448, other.notes)]), event);
+  // One hand repeats its upper note on the next attempt, leaving
+  // the lower note behind. Don't credit it from the first attempt.
+  assert.equal(listen([hit(288, [60, 64]), ...tail, hit(416, [48, 64, 67])]), event);
+  assert.equal(listen([early, ...tail, hit(384, [66]), other]), event);
+  assert.equal(listen([early, ...tail, hit(416, [48, 60])]), event);
+});
+
+test('ringing strings alone cannot extend the window for a repeated chord', () => {
+  const previous = { ...hit(192, []), active: chord.notes };
+  const frames = [previous, hit(288, [64]), ...[320, 352].map(at =>
+    ({ ...hit(at, []), active: chord.notes })), hit(384, [48, 60, 67])];
+  const play = () => assist(event, chord, frames, null, reviewChord);
+  assert.equal(play(), event);
+  previous.active = [64];
+  assert.equal(play().verdict, 'right');
+  frames[1].confidence[64] = .65;
+  assert.equal(play(), event);
+});
+
 test('chord feedback names the attacked key, without feeding overtones or corrected notes into score following', () => {
   const target = { notes: [48, 55], hands: [[48], [55]] };
   const raw = { type: 'verdict', strike: .25, verdict: 'wrong', heard: [48, 55, 63, 70],
@@ -293,7 +323,10 @@ async function fakeListener(t) {
   const original = globalThis.Worker;
   globalThis.Worker = class {
     constructor() { worker = this; }
-    postMessage(m) { if (m.type === 'start') this.id = m.id; }
+    postMessage(m) {
+      if (m.type === 'start') this.id = m.id;
+      if (m.type === 'block') this.lastBlock = m;
+    }
     terminate() {}
     send(data) { this.onmessage({ data: { id: this.id, ...data } }); }
   };
@@ -315,6 +348,99 @@ async function fakeListener(t) {
   };
   return { worker, src, model, results, play };
 }
+
+async function stalledChord(t, sustained = false) {
+  const state = await fakeListener(t);
+  const { src, model, worker } = state;
+  const old = worker.id;
+  const strike = .8;
+  const notes = [48, 64, 69];
+  src.expect({ notes, hands: [[48], [64, 69]] });
+  src.count = 1.28 * src.rate;
+  src.ring.fill(.15, sustained ? 0 : strike * src.rate, src.count);
+  for (let i = 0; i < 30; i++) model.block(new Float32Array(1024));
+  const attempt = { ...event, strike };
+  model.check(attempt);
+  const { seq, id } = worker.lastBlock;
+  const reply = (keys = notes, session = id) => worker.send({
+    type: 'listening', id: session, seq, through: 608,
+    frames: [{ ...hit(320, keys), active: keys }],
+  });
+  return { ...state, old, id, attempt, reply };
+}
+
+test('a stalled model can verify one isolated overlap without reusing its frames', async t => {
+  const { old, id, worker, reply, results, attempt, src } = await stalledChord(t);
+  assert.notEqual(old, id);
+  assert.equal(worker.lastBlock.block.length, src.rate * .64);
+  reply(undefined, old);
+  assert.equal(results.length, 0);
+  reply();
+  assert.equal(results[0].verdict, 'right');
+  assert.equal(results[0].strike, attempt.strike);
+  assert.notEqual(worker.id, id);
+  reply();
+  assert.equal(results.length, 1);
+});
+
+test('recovery keeps a missing note ungraded', async t => {
+  const { reply, results, attempt } = await stalledChord(t);
+  reply([48, 64]);
+  assert.deepEqual(results, [attempt]);
+});
+
+test('an overdue chord cannot advance a new target', async t => {
+  const next = await stalledChord(t);
+  next.src.expect(chord);
+  next.reply();
+  assert.deepEqual(next.results, []);
+});
+
+test('a held chord cannot start a replay from a silent model state', async t => {
+  const held = await stalledChord(t, true);
+  assert.equal(held.id, held.old);
+  assert.deepEqual(held.results, [held.attempt]);
+});
+
+test('a newer attempt cancels the pending chord recheck', async t => {
+  const second = await stalledChord(t);
+  const newer = { ...event, strike: 1.1 };
+  second.model.check(newer);
+  second.reply();
+  assert.deepEqual(second.results, [second.attempt, newer]);
+});
+
+test('a late worker reply cannot turn a retry into a pass', async t => {
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const late = await stalledChord(t);
+  time = 501;
+  late.reply();
+  assert.deepEqual(late.results, [late.attempt]);
+});
+
+test('a silent worker returns the original overlap once after half a second', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { results, reply, attempt } = await stalledChord(t);
+  t.mock.timers.tick(499);
+  assert.deepEqual(results, []);
+  t.mock.timers.tick(1);
+  reply();
+  assert.deepEqual(results, [attempt]);
+});
+
+test('a worker stall cannot turn an isolated bass harmonic into an octave', () => {
+  const notes = [55, 67];
+  const frames = [{ ...hit(320, notes), active: notes }];
+  const sound = levels => ({ peaks: levels.map((a, i) => ({ f: 196 * (i + 1), a })) });
+  const octave = sound([.35, 1, .2, .45, .15]);
+  const bass = sound([1, .9, .12, .4, .1]);
+  const faded = sound([.35, 1, .2, .08, .15]);
+  assert.equal(clearRetry(notes, frames, 160, () => octave), true);
+  assert.equal(clearRetry(notes, frames, 160, () => bass), false);
+  assert.equal(clearRetry(notes, frames, 160, at => at === 320 ? octave : faded), false);
+  assert.equal(clearRetry(notes, [...frames, hit(352, [56])], 160, () => octave), false);
+});
 
 test('a slow first model batch leaves time for the other hand without waiting indefinitely', async t => {
   let clock = 0;

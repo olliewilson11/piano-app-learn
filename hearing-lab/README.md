@@ -42,6 +42,8 @@ When microphone practice begins or you start the lab test, GitHub supplies the 7
 
 ## Real pianos and phone recordings
 
+[Current song results](acoustic.md#current-development-results) are 281/304 and 232/250 on two reused concert sets. Each improved by one correct chord after a change to how the listener groups the two hands. The [targeted comparison](acoustic.md#when-one-hand-leads-the-other) checks missing and extra keys on the same audio as a complete chord. The 98% reliability target remains open.
+
 [See the acoustic piano replay results and reproduction steps](acoustic.md). Song practice at `301f6dd` scored 233/238 on fresh recordings of isolated minor triads from one acoustic upright. The independent concert test at `d6c92cd` scored 276/304 across 152 performances. The latest changes have been tested on development and regression clips. The separate phone examples have limited or unverified ground truth.
 
 On [previously unheard digital piano triads](acoustic.md#previously-unheard-digital-piano-triads) the version at `c1645f0` made 434/448 correct decisions. It missed seven complete chords and accepted seven with a missing key. This separate test measures isolated chords on one digital instrument.

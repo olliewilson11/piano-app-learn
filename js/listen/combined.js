@@ -123,7 +123,7 @@ export function micTime(data, scale, base = 0) {
 
 export function combinedInput(status, deliver) {
   let worker, engine, source, timer, deadline, base, sent, ack, through, history, scale;
-  let lastAdvice;
+  let lastAdvice, retry;
   let paused = false, draining = false, slowdowns = [];
   let id = 0, frames = [], pending = [], enabled = false, ready = false;
 
@@ -132,6 +132,7 @@ export function combinedInput(status, deliver) {
     pending = [];
     frames = [];
     lastAdvice = null;
+    retry = null;
   }
 
   function reset(offset = 0) {
@@ -165,7 +166,7 @@ export function combinedInput(status, deliver) {
   }
 
   function fail(slow = false) {
-    const outstanding = pending;
+    const outstanding = retry ? [retry] : pending;
     release();
     status('fallback', (slow ? 'Model fell behind. ' : 'Model unavailable. ') +
       'Using the usual listener. Switch off and on to retry.');
@@ -192,6 +193,55 @@ export function combinedInput(status, deliver) {
   function valid(item) {
     return source && item.timeline === source.targetAt &&
       (item.timeline || item.target === source.expected);
+  }
+
+  // The worker can be draining a backlog exactly when a chord arrives.
+  // Give one ungraded, isolated chord a chance on its own sample clock.
+  // Never repeat a grade, replay a timed step or queue a second clip.
+  function retryOverlap(event) {
+    const target = source.expected;
+    if (!sent || source.targetAt || source.calibration || !target || target.notes.length < 2 ||
+        event.type !== 'overlap' || event.verdict || event.extra || event.wrong?.length || !event.heard?.length ||
+        !event.heard.every(n => target.notes.includes(n))) return false;
+    const { rate, count } = source;
+    const start = Math.round((event.strike - .16) * rate);
+    const length = count - start;
+    if (start * 1000 / rate < Math.max(base, source.expectedSince) ||
+        length < .48 * rate || length > .72 * rate) return false;
+    const block = source._slice(start, length);
+    if (!block) return false;
+    const energy = offset => block.subarray(Math.round(offset * rate), Math.round((offset + .12) * rate))
+      .reduce((sum, v) => sum + v * v, 0);
+    // Resetting the model on a held chord can make old notes look new.
+    if (!(energy(.19) > 100 * energy(0))) return false;
+    const sampleRate = modelRate(rate, source.tuneCents);
+    retry = { event, target, timeline: source.targetAt, start: start * 1000 / rate,
+      scale: sampleRate / rate, until: performance.now() + 500 };
+    deadline = setTimeout(() => finishRetry(), 500);
+    // Older acknowledgements have a different id. The normal reset
+    // after draining keeps these frames out of subsequent decisions.
+    worker.postMessage({ type: 'start', id: ++id, sampleRate });
+    sent = 0;
+    worker.postMessage({ type: 'block', id, block, seq: sent });
+    return true;
+  }
+
+  function finishRetry(data) {
+    const item = retry;
+    if (!item) return;
+    retry = null;
+    clearTimeout(deadline);
+    if (!valid(item) || source.calibration) return;
+    const { event, target, start, scale, until } = item;
+    if (data && performance.now() <= until && scale === modelRate(source.rate, source.tuneCents) / source.rate) {
+      const { frames } = micTime(data, scale, start);
+      const at = event.strike * 1000;
+      if (engine.clearRetry?.(target.notes, frames, at, peaksAt)) {
+        const result = assist(event, target, frames, peaksAt, engine.reviewChord, start);
+        if (result.combined && result.verdict === 'right') return deliver(result);
+      }
+    }
+    deliver(event);
   }
 
   function peaksAt(t) {
@@ -357,6 +407,8 @@ export function combinedInput(status, deliver) {
         if (draining) {
           if (data.seq !== sent) return;
           clearTimeout(timer);
+          finishRetry(data);
+          if (worker !== current || data.id !== id) return;
           draining = false;
           ready = true;
           return reset();
@@ -379,10 +431,11 @@ export function combinedInput(status, deliver) {
   return {
     enable,
     attach(listener) {
+      retry = null;
       source = listener;
       if (ready) reset();
     },
-    reset() { if (ready) reset(); },
+    reset() { retry = null; if (ready) reset(); },
     block(block) {
       if (!ready || !source) return;
       // While measuring the room, reading instructions or playing a demo
@@ -397,6 +450,8 @@ export function combinedInput(status, deliver) {
       worker.postMessage({ type: 'block', id, block, seq: ++sent });
     },
     check(event) {
+      if (retry) finishRetry();
+      if (source && draining && retryOverlap(event)) return;
       if (!ready || !source) return deliver(event);
       const timeline = source.targetAt;
       const target = timeline ? timeline(event.strike) : source.expected;

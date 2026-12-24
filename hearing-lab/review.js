@@ -15,6 +15,28 @@ function harmonic(key, base) {
   return order >= 2 && order <= 8 && close(ratio, order);
 }
 
+// A short replay after a worker stall has no earlier model context.
+// Require a clean set of attacks. A bass alone can produce a convincing
+// octave onset, so check the balance of its partials in two windows.
+export function clearRetry(keys, frames, at, peaksAt) {
+  if (frames.some(f => f.notes.some(n => !keys.includes(n)))) return false;
+  for (const key of keys) {
+    const hit = frames.find(f => f.at >= at + 70 && f.at <= at + 235 &&
+      f.notes.includes(key) && f.confidence[key] >= .7 && f.active?.includes(key));
+    if (!hit) return false;
+    const bass = keys.filter(k => harmonic(key, k));
+    if (!bass.length) continue;
+    // Leave more complex harmonic stacks ungraded until a live retry.
+    if (bass.length !== 1 || key !== bass[0] + 12) return false;
+    for (const sound of [peaksAt(hit.at), peaksAt(hit.at + 96)]) {
+      const [low, upper, left, second, right] = [1, 2, 3, 4, 5].map(i =>
+        amplitude(sound, frequency(bass[0]) * i));
+      if (upper <= 1.4 * low || second <= Math.max(left, right, .2 * upper)) return false;
+    }
+  }
+  return true;
+}
+
 // Model attacks arrive after several frames of context. Inspect the body
 // of the note around a corroborating attack, away from the key noise.
 export function pitchPeaks(samples, rate) {
@@ -179,22 +201,38 @@ function handAttack(hand, group) {
   return hits.reduce((a, b) => strength(a.at) >= strength(b.at) ? a : b).at;
 }
 
-// A soft key can precede the acoustic trigger on a louder finger.
-// Bring it into view only if it starts a fresh group of model attacks
-// within three frames of an expected key. Keep the actual strike time
-// unchanged for scoring and never borrow from an earlier practice step.
+// The quieter hand can lead the mic trigger. Keep the actual strike
+// time for scoring and never borrow from the previous step.
 function chordWindow(keys, reading, frames) {
   if (keys.length < 2) return reading;
   const { at, expectedSince = 0 } = reading;
   const attack = f => f.notes.some(n => f.confidence[n] >= .4);
   const main = frames.find(f => f.at >= at + 70 && f.at <= at + 235 && attack(f));
   if (!main || !main.notes.some(k => keys.includes(k))) return reading;
-  const early = frames.find(f => f.at >= at - 30 && f.at < at + 70 && main.at - f.at <= 98 && attack(f));
+  const early = frames.find(f => f.at >= at - 30 && f.at < at + 70 && main.at - f.at <= 132 && attack(f));
   if (!early || early.at - 160 < expectedSince) return reading;
   const prior = frames.filter(f => f.at < early.at && f.at >= early.at - 160);
   if (prior.some(f => f.notes.length)) return reading;
-  const fresh = early.notes.some(n => early.confidence[n] >= .45 && !prior.some(f => f.active?.includes(n)));
-  return fresh ? { ...reading, at: early.at - 70 } : reading;
+  const fresh = n => !prior.some(f => f.active?.includes(n));
+  if (main.at - early.at <= 98 && early.notes.some(n => early.confidence[n] >= .45 && fresh(n))) {
+    return { ...reading, at: early.at - 70 };
+  }
+  // One more frame of spread or an already ringing key needs
+  // agreement on the entire chord, including a sustained early pitch.
+  const group = frames.filter(f => f.at >= early.at && f.at <= early.at + 132);
+  const played = group.flatMap(f => f.notes);
+  if (played.some(k => !keys.includes(k)) ||
+      !keys.every(k => group.some(f => f.notes.includes(k) && f.confidence[k] >= .5)) ||
+      group.some(f => f.at > early.at && f.notes.some(n => early.notes.includes(n)))) return reading;
+  // With all the strings still sounding, require a second check
+  // on the whole chord before widening the attack window.
+  if (!keys.some(fresh) && !keys.every(k => reading.heard.includes(k))) return reading;
+  const strong = early.notes.filter(n => early.confidence[n] >= .55 &&
+    group.filter(f => f.at > early.at && f.active?.includes(n)).length >= 2);
+  if (strong.length >= 2 || strong.some(n => fresh(n) || early.confidence[n] >= .95)) {
+    return { ...reading, at: early.at - 70 };
+  }
+  return reading;
 }
 
 // A quieter extra can be audible after the initial attack. Check only
