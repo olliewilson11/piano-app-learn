@@ -36,3 +36,22 @@ export function pairedMetrics(totals) {
       passed: lowerVerified > .98 && lowerRejected > .98 };
   });
 }
+
+// Room and device groups can have the same kind of omission. Sum them
+// before computing the overall rate so one room cannot replace another.
+export function byOutcome(totals) {
+  const sums = Object.create(null);
+  for (const [key, row] of Object.entries(totals)) {
+    const kind = key.split(' ').at(-1);
+    const total = sums[kind] ??= { trials: 0, verified: 0, advanced: 0, noReading: 0, noSongDecision: 0 };
+    for (const field of Object.keys(total)) total[field] += row[field];
+  }
+  return sums;
+}
+
+export function independentPairs(rows) {
+  if (!rows.length || rows.some(r => !r.path || !r.sha256 || r.split !== 'test' || r.kind !== 'complete' ||
+      !r.keys?.length || !r.control?.length || !r.error || r.error === 'complete')) return false;
+  return new Set(rows.map(r => r.path)).size === rows.length &&
+    new Set(rows.map(r => r.sha256)).size === rows.length;
+}

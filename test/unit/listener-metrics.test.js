@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lower95, pairedMetrics } from '../../tools/listener-metrics.mjs';
-import { matchedDecision } from '../../tools/replay-listener.mjs';
+import { byOutcome, independentPairs, lower95, pairedMetrics } from '../../tools/listener-metrics.mjs';
+import { matchedDecision, passageResult } from '../../tools/replay-listener.mjs';
 
 test('a missing decision fails both types of trial and a false pass counts against rejection', () => {
   const both = (trials, yes, missing) => ({ trials, verified: yes, noReading: missing,
@@ -32,4 +32,42 @@ test('a later retry cannot replace the first matched verdict', () => {
   }, 500);
   assert.equal(result.complete, false);
   assert.equal(song.type, 'overlap');
+});
+
+test('a melody and its following chord must both advance at their own attacks', () => {
+  const note = { position: 0, strike: .5, heard: [65], verdict: 'right' };
+  const chord = { position: 1, strike: 1.25, heard: [48, 60, 64], verdict: 'right' };
+  const result = (...events) => passageResult(events, 500, 1260);
+  assert.equal(result(note, chord).bothPassed, true);
+  assert.equal(result({ ...note, strike: .1 }, note, chord).bothPassed, false);
+  assert.equal(result(note, { ...chord, strike: .55 }).bothPassed, false);
+  assert.equal(result({ ...note, verdict: 'wrong' }, note, chord).notePassed, false);
+  assert.equal(result(chord).missing, true);
+  assert.equal(result(chord).advanced, false);
+});
+
+test('a control target reached during the preceding music is tracked separately from a false pass', () => {
+  const early = { position: 0, strike: .33, heard: [72], verdict: 'right' };
+  const result = passageResult([early], 700, 1260);
+  assert.equal(result.early, true);
+  assert.equal(result.advanced, false);
+  assert.equal(result.notePassed, false);
+  assert.equal(passageResult([{ ...early, strike: .705 }], 700, 1260).advanced, true);
+});
+
+test('multi-room results include every recording and reject duplicates in the reliability gate', () => {
+  const row = { path: 'A', sha256: 'a', split: 'test', kind: 'complete', keys: [48, 60], control: [60], error: 'extra' };
+  const other = { ...row, path: 'B', sha256: 'b' };
+  assert.equal(independentPairs([row, other]), true);
+  assert.equal(independentPairs([row, { ...other, path: 'A' }]), false);
+  assert.equal(independentPairs([row, { ...other, sha256: 'a' }]), false);
+  assert.equal(independentPairs([{ ...row, split: 'train' }]), false);
+  const yes = { trials: 1, verified: 1, advanced: 1, noReading: 0, noSongDecision: 0 };
+  const no = { ...yes, verified: 0, advanced: 0 };
+  const totals = byOutcome({ 'A complete': no, 'A extra': yes, 'B complete': yes, 'B extra': no });
+  for (const result of pairedMetrics(totals)) {
+    assert.equal(result.recordings, 2);
+    assert.equal(result.falsePasses, 1);
+    assert.equal(result.accuracy, .5);
+  }
 });

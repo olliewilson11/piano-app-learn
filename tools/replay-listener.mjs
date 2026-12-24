@@ -2,12 +2,21 @@
 // Run in Node, one replay at a time. Only the worker transport is faked:
 // there is no network or CPU backlog. No reference timestamps enter here.
 import { ChordListener } from '../hearing-lab/review.js';
+import { StepListener } from '../js/listen/stream.js';
 import { combinedInput } from '../js/listen/combined.js';
 import { FRAME_MS } from '../hearing-lab/model.js';
 
-export async function replayListener(pcm, rate, keys, batches) {
-  const hands = keys.length > 1 ? [[keys[0]], keys.slice(1)] : [keys];
-  const current = new ChordListener(rate, keys, hands);
+function step(notes) {
+  const hands = notes.length > 1 ? [[notes[0]], notes.slice(1)] : [notes];
+  return { notes, hands };
+}
+
+// An optional following chord exercises the untimed player's target
+// changes. Advance on a pass, never on the known time of the next attack.
+export async function replayListener(pcm, rate, keys, batches, following = null) {
+  const current = following ? new StepListener({ sampleRate: rate }) : new ChordListener(rate, keys, step(keys).hands);
+  if (following) current.expect(step(keys));
+  let position = 0;
   const readings = [], results = [], practice = [];
   const original = globalThis.Worker;
   let worker;
@@ -19,7 +28,11 @@ export async function replayListener(pcm, rate, keys, batches) {
     }
     terminate() {}
   };
-  const model = combinedInput(() => {}, event => practice.push(event));
+  const model = combinedInput(() => {}, event => {
+    if (!following) return practice.push(event);
+    practice.push({ ...event, position });
+    if (event.verdict === 'right') current.expect(++position === 1 ? step(following) : null);
+  });
   try {
     model.attach(current);
     await model.enable(true);
@@ -35,7 +48,7 @@ export async function replayListener(pcm, rate, keys, batches) {
       }
       const frames = batches[b];
       through += frames.length * FRAME_MS;
-      results.push(...current.update(frames, through));
+      if (!following) results.push(...current.update(frames, through));
       worker.onmessage({ data: { type: 'listening', id: worker.id, seq: b + 1, frames, through } });
     }
     return { readings, results, practice };
@@ -53,4 +66,21 @@ export function matchedDecision({ readings, results, practice }, at) {
     usual: readings.find(e => match(e.strike * 1000)),
     song: practice.find(e => e.heard && match(e.strike * 1000)),
   };
+}
+
+// A spurious early advance is an error even if another attack happens
+// to be classified correctly later. Score the first decision per target.
+export function passageResult(practice, onset, next) {
+  function first(position, at) {
+    return practice.find(e => e.position === position && e.heard &&
+      (e.verdict === 'right' || e.strike * 1000 >= at - 90));
+  }
+  const pass = (e, at) => e?.verdict === 'right' && e.strike * 1000 >= at - 90 && e.strike * 1000 <= at + 140;
+  const note = first(0, onset), chord = first(1, next);
+  const notePassed = pass(note, onset);
+  return { notePassed, bothPassed: notePassed && pass(chord, next),
+    missing: !note || note.strike * 1000 > onset + 140,
+    early: note?.verdict === 'right' && note.strike * 1000 < onset - 90,
+    advanced: practice.some(e => e.position === 0 && e.verdict === 'right' &&
+      e.strike * 1000 >= onset - 90 && e.strike * 1000 <= onset + 140) };
 }

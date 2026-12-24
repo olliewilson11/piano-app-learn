@@ -117,7 +117,7 @@ def attacks(score, duration):
             continue
         held = sorted({p for start, p, _, length in notes[max(0, i-100):i]
                        if start + length > t and p not in keys and 36 <= p <= 88})
-        yield round(t, 5), after, keys, held
+        yield round(t, 5), after, keys, held, melody_before(notes, i, round(t, 5))
 
 
 def contrast(name, keys, held):
@@ -139,6 +139,23 @@ def contrast(name, keys, held):
     options = list(dict.fromkeys(k+d for k in keys for d in (3, 4, 7, 12, 19, -12, -7, -3, -4)
                                  if 36 <= k+d <= 88 and k+d not in keys))
     return 'omit', sorted(keys + [options[h[2] % len(options)]])
+
+
+def melody_before(notes, chord, t):
+    """The last separated melody note before the chord, if there is one."""
+    for i in range(chord - 1, -1, -1):
+        start, pitch = notes[i][:2]
+        offset = start - (t - 1.26)
+        if offset <= .32:
+            break
+        if offset >= .96 or not 36 <= pitch <= 88:
+            continue
+        if i and start - notes[i-1][0] < .18:
+            continue
+        after = notes[i+1][0] - start
+        if after >= .24:
+            return dict(onsetMs=round(1000 * offset), pitch=pitch,
+                        adjacent=i+1 == chord)
 
 
 def paired(root, split):
@@ -164,7 +181,7 @@ def paired(root, split):
     rng.shuffle(indices)
     for index in indices[:640]:
         path, choices = candidates[index]
-        t, after, keys, held = rng.choice(choices)
+        t, after, keys, held, melody = rng.choice(choices)
         name = f'{index}-{t}'
         kind, control = contrast(name, keys, held)
         header = read_range(path, 0, 1023)
@@ -176,8 +193,11 @@ def paired(root, split):
         first = offset + 4 * round(sr * (t - 1.26))
         last = offset + 4 * round(sr * (t + min(.79, after - .01))) - 1
         data = read_range(path, first, last)
-        yield dict(file=name+'.pcm', path=path, split=split, t=t, sr=sr, keys=keys,
-                   group=split, kind='complete', control=control, error=kind, onsetMs=1260), data
+        label = dict(file=name+'.pcm', path=path, split=split, t=t, sr=sr, keys=keys,
+                     group=split, kind='complete', control=control, error=kind, onsetMs=1260)
+        if split == 'train' and melody:
+            label['melody'] = melody
+        yield label, data
 
 
 # Time in seconds and candidate pitches from an independent spectrum inspection.

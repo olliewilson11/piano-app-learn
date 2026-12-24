@@ -1,19 +1,48 @@
 # How well does the combined listener hear a real piano?
 
-## Paired performance test
+## Current development results
+
+The 98% reliability goal is still open. No new blind set was used for this revision. The latest changes shorten the time that a released pitch can mask a new attack. An upper fifth that shares frequencies with the bass needs evidence across multiple harmonics. Single-note practice can recover an acoustic trigger that was missed and request a retry if the listeners disagree about the octave. All of this uses the existing model on the device.
+
+| Song practice | Previous (`d6c92cd`) | Current |
+| --- | ---: | ---: |
+| Previously evaluated 152 recordings, now a regression test | 276/304 | 276/304 |
+| Validation decisions on 125 paired recordings | 228/250 | 230/250 |
+| Complete C, F and G chords verified | 36/37 | 37/37 |
+| C, F and G omissions or held notes accepted | 0/34 | 0/34 |
+| Melody notes accepted before a chord | 99/133 | 121/133 |
+| Correct note followed by correct chord | 93/124 | 109/124 |
+
+On the same 152 recordings used in the independent test below, the total stayed at **90.8%**. The current player recognised one more complete chord and also allowed one more extra key. It missed 18 of 152 correct chords. It passed seven of 55 with an extra key, two of 44 with a missing key, one of 18 with a held key and none of 35 substitutions. The lab missed 18 and made nine false passes. Neither path left a trial unanswered.
+
+The current validation result includes **16 missed complete chords and four false passes**. The player accepted three of 43 with a missing key, one of 31 with an extra key, none of 18 held-key controls and none of 33 substitutions. It gave a decision on every trial. The lab made 229/250 correct decisions on the same audio. Both paths verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The 71 C, F and G examples come from 47 performances and informed development. A perfect score on those examples does not establish reliability on new pianos or phone microphones.
+
+### Melody and next-chord exercise
+
+133 of the 640 training clips contain an earlier separated MIDI note between 320 and 960 ms into the excerpt. It must have at least 180 ms since the previous attack and 240 ms until the next. The last eligible note is selected before running recognition. In 124 of those clips the next attack is the labelled chord. The practice listener starts with the melody key and changes target only when it awards credit. The exercise checks untimed microphone advancement with a simulated worker. It excludes app navigation, lesson scoring and automatic following after mistakes.
+
+For each control the test changes the melody target by a semitone or an octave using the audio file digest. At the marked note, the previous player passed four wrong octaves and the current one passed none. In the current run, 12 of 133 controls advanced before the scoring window, and seven had no decision there. A preceding note can genuinely match the control, so early advances are reported separately. Neither group counts as a successful rejection. The current player gave no decision for three correct targets. We reused the model outputs for the release comparison and spot-checked the replay against the pinned WebAssembly runtime.
+
+To reproduce, regenerate the development manifest with the current `paired-train` command below and run the following in the repository. The input is the same audio used in the paired test. The `--melody` exercise cannot be used with the reliability gate.
+
+```sh
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-development --melody --details
+```
+
+## Last independent paired test at `d6c92cd`
 
 **Song practice made 276 correct decisions out of 304 (90.8%).** The previous version made 222 (73.0%). This falls short of the 98% goal. These are decisions about matching a written chord in a concert recording. Microphone quality, iPhone performance, full-song tracking and the accuracy of individual pitch names need separate checks.
 
 | Listener | Correct chords verified | Wrong scores rejected | False passes | Missing decisions | Total correct |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Practice at `7bfb6bf` | 111/152 | 111/152 | 33 | 18 | 222/304 |
-| Updated practice | 133/152 | 143/152 | 9 | 0 | 276/304 |
+| Practice at `d6c92cd` | 133/152 | 143/152 | 9 | 0 | 276/304 |
 | Lab at `7bfb6bf` | 104/152 | 129/152 | 15 | 18 | 233/304 |
-| Updated lab | 133/152 | 144/152 | 8 | 0 | 277/304 |
+| Lab at `d6c92cd` | 133/152 | 144/152 | 8 | 0 | 277/304 |
 
 The updated player accepted six of 55 performances with an extra key, two of 44 with a missing key, one of 18 with a held key in place of a new strike and none of 35 substitutions. The player still missed 19 complete chords. The lab and player have different decision deadlines.
 
-The final player also got 228/250 on the validation recordings. On the earlier C, F and G study, both paths verified 36/37 complete chords and accepted none of the 34 controls, compared with 20/37 and four false passes in the original lab. Those three chords informed development.
+That player also got 228/250 on the validation recordings. On the earlier C, F and G study, both paths verified 36/37 complete chords and accepted none of the 34 controls, compared with 20/37 and four false passes in the original lab. Those three chords informed development.
 
 Both paths verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The mixes share individual key recordings. Of 18 unlabelled phone excerpts, the updated lab agreed with three candidate scores, down from four. The audio has no key log, so the direction of that change is inconclusive. We still lack labelled smartphone performances.
 
@@ -23,7 +52,7 @@ The worker now reports sustained keys separately from attacks. During a phrase t
 
 ### Protocol
 
-- We excluded every recording used in the earlier C, F and G study. Development used recordings from the MAESTRO training partition, including additional passages from the same performances. Validation used 125 other recordings. We froze the detector before scoring the remaining 152 eligible recordings from the official test partition. The selection seeds and label generator are in [prepare-acoustic.py](../tools/prepare-acoustic.py). The test partition is now a regression set. Further tuning needs new recordings for an independent estimate.
+- We excluded every recording used in the earlier C, F and G study. Development used recordings from the MAESTRO training partition, including additional passages from the same performances. Validation used 125 other recordings. We froze the detector before scoring the remaining 152 eligible recordings from the official test partition. The selection seeds and label generator are in [prepare-acoustic.py](../tools/prepare-acoustic.py). The test partition is now a regression set. The commands below run the checked-out code. Use commit `d6c92cd` for the exact historical result. Further tuning needs new recordings for an independent estimate.
 - Each recording supplied one MIDI-labelled chord with two to five new notes, spanning at most 120 ms in MIDI pitches 36–88. The preceding gap was at least 300 ms and the next attack at least 550 ms after the start. These gaps favour separated chords. Rapid passages and notes below C2 are outside this test.
 - We replayed the identical audio twice. One score matched the MIDI. The other asked for a missing, different or previously held note, or left out a played key. We picked that change by a hash of the recording and position before listening. The first matched verdict counted, including an uncertain verdict that withheld credit. A missing verdict counted as a failure on either trial. This measures acceptance and rejection, so a rejection can still give incomplete pitch feedback.
 - The model ran on the original downmixed piano audio using the pinned WebAssembly runtime and 1,024-sample blocks. We reused its frame outputs for both score targets and releases. The replay runs the actual lab and practice decision logic with simulated worker delivery, without network delay or a worker backlog. One score stays selected through each excerpt. We use the reference time only for clipping and scoring. The hit window runs from 90 ms before to 140 ms after the MIDI onset.

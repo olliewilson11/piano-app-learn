@@ -179,3 +179,28 @@ test('a clear single note can be disputed by a simultaneous extra but not the ne
   assert.equal(check(576), good);
   assert.equal(assist(good, { ...target, sounding: [66] }, [hit(416, [64,66])], null, reviewChord), good);
 });
+
+test('a lingering note cannot veto a clear melody attack or cover a real substitution', () => {
+  const target = { notes: [60] };
+  const wrong = { type: 'verdict', verdict: 'wrong', strike: .25, heard: [60, 64], wrong: [64], unchecked: [] };
+  const previous = { ...hit(320, []), active: [64] };
+  const check = (sound, e = wrong) => assist(e, target, [previous, hit(416, sound)], () => ({ peaks: [] }), reviewChord);
+  assert.equal(check([60]).verdict, 'right');
+  assert.equal(check([60, 64]), wrong);
+  assert.equal(check([64]), wrong);
+  const missed = { ...wrong, heard: [64], missing: [60] };
+  assert.equal(check([60], missed), missed);
+});
+
+test('strong octave disagreement asks for a retry without inventing a mistake', () => {
+  const good = { type: 'verdict', strike: .25, verdict: 'right', heard: [60], unchecked: [], wrong: [] };
+  const target = { notes: [60] };
+  const check = (frames, step = target) => assist(good, step, frames, null, reviewChord);
+  const dispute = check([hit(416, [48])]);
+  assert.deepEqual(dispute, { type: 'overlap', strike: .25, heard: [48], octave: true });
+  assert.equal(check([hit(416, [72])]).octave, true);
+  assert.equal(check([hit(416, [48])], { ...target, sounding: [48] }), good);
+  assert.equal(check([hit(512, [48])]), good);
+  assert.equal(check([{ ...hit(416, [48]), confidence: { 48: .8, 60: .15 } }]), good);
+  assert.equal(check([hit(416, [60])]), good);
+});

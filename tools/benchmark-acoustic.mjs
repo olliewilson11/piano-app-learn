@@ -6,12 +6,16 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assets, verify } from '../hearing-lab/assets.js';
 import { createListener, resampler, FRAME_MS } from '../hearing-lab/model.js';
-import { pairedMetrics } from './listener-metrics.mjs';
-import { matchedDecision, replayListener } from './replay-listener.mjs';
+import { byOutcome, independentPairs, pairedMetrics } from './listener-metrics.mjs';
+import { matchedDecision, passageResult, replayListener } from './replay-listener.mjs';
 
 const [modelDir, directory, ...options] = process.argv.slice(2);
-if (!directory || options.some(o => !['--details', '--cold', '--require-98'].includes(o))) {
-  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--details] [--cold] [--require-98]');
+const melodyTest = options.includes('--melody');
+if (melodyTest && (options.includes('--cold') || options.includes('--require-98'))) {
+  throw Error('The melody exercise uses full development clips only');
+}
+if (!directory || options.some(o => !['--details', '--cold', '--require-98', '--melody'].includes(o))) {
+  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--details] [--cold] [--require-98] [--melody]');
 }
 const files = assets.map(asset => resolve(modelDir, asset.name));
 const [, wasm, model] = await Promise.all(assets.map(async (asset, i) => verify(asset, await readFile(files[i]))));
@@ -38,12 +42,17 @@ async function infer(pcm, rate) {
 
 const rows = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
 const totals = {};
+const melodyStats = {
+  notes: 0, correct: 0, noDecision: 0, wrongTargets: 0, falseAdvances: 0,
+  noControlDecision: 0, earlyControl: 0, pairs: 0, both: 0,
+};
+if (melodyTest && !rows.some(row => row.melody)) throw Error('Prepare paired-train with melody labels first');
 const paired = rows.length > 0 && rows.every(r => r.control && r.error);
-if (options.includes('--require-98') && (!paired || rows.some(r => r.split !== 'test') ||
-    new Set(rows.map(r => r.path)).size !== rows.length)) {
+if (options.includes('--require-98') && !independentPairs(rows)) {
   throw Error('Use a paired test manifest with independent recordings for --require-98');
 }
-for (const { sr, group, kind: label, file, sha256, keys: score, control, error, onsetMs } of rows) {
+for (const { sr, group, kind: label, file, sha256, keys: score, control, error, onsetMs, melody } of rows) {
+  if (melodyTest && !melody) continue;
   const bytes = await readFile(join(directory, 'excerpts', file));
   if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw Error('Mismatched audio: ' + file);
   const cold = options.includes('--cold');
@@ -55,6 +64,30 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     pcm[i / 4] = (data.readInt16LE(i) + data.readInt16LE(i + 2)) / 65536;
   }
   const { batches, attacks } = await infer(pcm, sr);
+  if (melodyTest) {
+    const { pitch, adjacent } = melody;
+    // Use the file digest alone to choose a neighbouring key or octave.
+    const distance = parseInt(sha256[0], 16) % 2 ? 1 : 12;
+    const wrong = pitch + (pitch < 62 ? distance : -distance);
+    const run = async key => {
+      const { practice } = await replayListener(pcm, sr, [key], batches, score);
+      return passageResult(practice, melody.onsetMs, onsetMs);
+    };
+    const positive = await run(pitch), negative = await run(wrong);
+    melodyStats.notes++;
+    if (positive.notePassed) melodyStats.correct++;
+    if (positive.missing) melodyStats.noDecision++;
+    melodyStats.wrongTargets++;
+    if (negative.early) melodyStats.earlyControl++;
+    if (negative.advanced) melodyStats.falseAdvances++;
+    if (negative.missing) melodyStats.noControlDecision++;
+    if (adjacent) {
+      melodyStats.pairs++;
+      if (positive.bothPassed) melodyStats.both++;
+    }
+    if (options.includes('--details')) console.log(JSON.stringify({ file, pitch, wrong, adjacent, positive, negative }));
+    continue;
+  }
   const tests = [[label, score]];
   if (control) tests.push([error, control]);
   for (const [kind, keys] of tests) {
@@ -79,10 +112,10 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     if (options.includes('--details')) console.log(JSON.stringify({ file, group, kind, keys, result, usual, song, modelNotes }));
   }
 }
-console.table(totals);
-if (paired) {
-  const byKind = Object.fromEntries(Object.entries(totals).map(([k, v]) => [k.split(' ').at(-1), v]));
-  const report = pairedMetrics(byKind);
+if (melodyTest) console.table([melodyStats]);
+else console.table(totals);
+if (paired && !melodyTest) {
+  const report = pairedMetrics(byOutcome(totals));
   const percent = x => (100 * x).toFixed(2) + '%';
   console.table(report.map(r => ({ ...r, accuracy: percent(r.accuracy),
     lowerVerified: percent(r.lowerVerified), lowerRejected: percent(r.lowerRejected) })));

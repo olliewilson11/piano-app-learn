@@ -12,16 +12,33 @@ export function assist(event, target, frames, peaksAt, review) {
   })) : frames;
   const reading = { ...event, at: event.strike * 1000, heard: event.heard ?? [] };
   const result = review(notes, reading, allowed, peaksAt, hands);
-  if (!result.complete) {
-    // Keep a clear single note fast, but don't ignore a second strong
-    // simultaneous attack. A subsequent melody note is a different step.
-    if (notes.length === 1 && event.verdict === 'right' && result.unexpected.length) {
-      const onset = allowed.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
-        f.notes.includes(notes[0]));
-      const extras = result.unexpected.filter(n => onset && allowed.some(f =>
-        Math.abs(f.at - onset.at) <= 66 && f.notes.includes(n) && f.confidence[n] >= .70));
-      if (extras.length) return { type: 'overlap', strike: event.strike, heard: [...notes, ...extras], extra: true };
+  if (notes.length === 1) {
+    const [key] = notes;
+    const near = allowed.filter(f => f.at >= reading.at + 70 && f.at <= reading.at + 235);
+    const attack = near.find(f => f.notes.includes(key));
+    if (event.wrong?.length) {
+      // An old string can swell while a new melody note sounds. Require
+      // both listeners to hear the target and no competing attack.
+      if (!result.complete || !event.heard?.includes(key) || !attack || attack.confidence[key] < .9 ||
+          allowed.some(f => Math.abs(f.at - attack.at) <= 160 && f.notes.some(k => k !== key))) return event;
     }
+    if (event.verdict === 'right' || event.recovered) {
+      // A bass overtone can satisfy the spectral check an octave away.
+      // Ask for a retry only if the model clearly prefers the other key.
+      if (!attack && !near.some(f => f.confidence[key] >= .1)) {
+        const octave = near.flatMap(f => f.notes.filter(k =>
+          Math.abs(k - key) === 12 && f.confidence[k] >= .65))[0];
+        if (octave) return { type: 'overlap', strike: event.strike, heard: [octave], octave: true };
+      }
+      // Check simultaneous extras only. A later melody note is a new step.
+      if (attack) {
+        const extras = result.unexpected.filter(n => allowed.some(f =>
+          Math.abs(f.at - attack.at) <= 66 && f.notes.includes(n) && f.confidence[n] >= .70));
+        if (extras.length) return { type: 'overlap', strike: event.strike, heard: [key, ...extras], extra: true };
+      }
+    }
+  }
+  if (!result.complete) {
     // Contradictory evidence should neither advance nor cost the learner
     // a mistake. Never promote a model-only extra to a wrong note.
     if ((event.recovered || (notes.length > 1 && event.verdict === 'right')) && (result.phrase || result.unexpected.length ||
@@ -125,7 +142,7 @@ export function combinedInput(status, deliver) {
     if (source.targetAt || !source.expected) return;
     const target = source.expected;
     const since = Math.max(base, source.expectedSince);
-    for (const at of history.missed(source, frames, through, since)) {
+    for (const at of history.missed(source, frames, through, since, peaksAt)) {
       if (target !== source.expected) break;
       const event = { type: 'unclear', strike: at / 1000, heard: [], recovered: true };
       const result = assist(event, target, frames, peaksAt, engine.reviewChord);
@@ -243,7 +260,6 @@ export function combinedInput(status, deliver) {
       const target = timeline ? timeline(event.strike) : source.expected;
       if (!target?.notes.length || event.strike * 1000 < base) return deliver(event);
       history.mark(event.strike * 1000);
-      if (target.notes.length === 1 && event.wrong?.length) return deliver(event);
       const at = event.strike * 1000;
       const earliest = target.notes.length === 1 ? at : at + 288;
       const end = Math.min(at + 500, Math.max(earliest, source.count * 1000 / source.rate + 32));

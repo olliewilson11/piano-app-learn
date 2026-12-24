@@ -41,7 +41,8 @@ export function pianoInput(strike, message) {
     if (!listener || !expected || speakerTimer) return;
     if (event.type === 'overlap') {
       heard.show(event.heard);
-      message('I heard more than one note. Release the keys and play just one.');
+      message(event.octave ? 'I heard a different octave. Check the key and try again.' :
+        'I heard more than one note. Release the keys and play just one.');
       return;
     }
     if (event.type === 'unclear') heard.show([]);

@@ -202,3 +202,32 @@ test('a covered attack needs acoustic evidence, cannot predate the target and is
   assert.equal(new AttackHistory().align(source, frames, 150), 250);
   assert.equal(new AttackHistory().align(source, [hit(310, [48]), ...frames], 150), 150);
 });
+
+test('old activity need not suppress the top key when a new fifth has acoustic support', () => {
+  const last = { ...hit(96, []), active: [67] };
+  const frames = [last, hit(416, [48, 60, 64], { 67: .21 }), hit(448, [], { 67: .08 })];
+  const peaks = [1, 2, 3].map(h => ({ f: h * 392, a: .4 }));
+  const read = () => reviewChord(chord, overlap, frames, t => ({ peaks: t < 300 ? [] : peaks }), hands);
+  assert.equal(read().complete, true);
+  peaks.pop(); // the fundamental and octave alone could both come from C3
+  assert.deepEqual(read().unresolved, [67]);
+  peaks.push({ f: 1176, a: .4 });
+  last.at = 320; // still ringing, so the same weak onset is insufficient
+  assert.deepEqual(read().unresolved, [67]);
+});
+
+test('one uncovered note needs both a local transient and new pitch energy', async () => {
+  const { AttackHistory } = await import('../../hearing-lab/attack.js');
+  const src = { expected: { notes: [69] }, flux: [{ t: .24, v: .1 }, { t: .25, v: 5 },
+    { t: .26, v: .2 }], fluxFloor: 1, sensitivity: 1 };
+  const recover = (prior, strength = .95) => new AttackHistory().missed(src, [hit(416, [69], { 69: strength })],
+    864, 0, t => ({ peaks: [{ f: 440, a: t < 300 ? prior : 1 }] }));
+  assert.deepEqual(recover(.1), [250]);
+  assert.deepEqual(recover(1.2), []);
+  assert.deepEqual(recover(.1, .6), []);
+  src.expected.notes = [57, 69];
+  assert.deepEqual(recover(.1), []);
+  src.expected.notes = [69];
+  src.fluxFloor = 9;
+  assert.deepEqual(recover(.1), []);
+});

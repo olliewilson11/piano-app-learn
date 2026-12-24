@@ -15,6 +15,9 @@ export function inPhrase(keys, reading, frames, peaksAt) {
   // Preserve the isolated, hand-by-hand check for a cold start and for
   // widely separated hands. Don't combine attacks belonging to a retry.
   if (!previous.some(f => f.notes.length || f.active?.length)) return;
+  // Look back across the phrase for context. Use only recent sustain
+  // reports to decide whether this particular key is still ringing.
+  const recent = previous.filter(f => f.at >= first.at - 130);
   const group = frames.filter(f => f.at >= Math.max(reading.at + 70, first.at - 34) &&
     f.at <= first.at + 165);
   const late = frames.some(f => f.at > first.at + 165 && f.at <= first.at + 320 &&
@@ -41,14 +44,17 @@ export function inPhrase(keys, reading, frames, peaksAt) {
   for (const n of candidates) {
     const scores = group.map(f => f.confidence[n] || 0);
     const peak = Math.max(...scores);
-    const ringing = active(previous, n);
+    const ringing = active(recent, n);
     const upper = keys.some(k => partials.includes(n - k));
     const lower = keys.some(k => partials.includes(k - n));
     if (keys.includes(n)) {
       let found = peak >= .5;
       if (ringing && keys.includes(n - 19) && peak < .85) {
         const harmonics = partialsAt(n);
-        found = peak >= .45 && harmonics[0].rising && harmonics[2].level >= .05;
+        // A repeated upper fifth can already be loud before the strike.
+        // Require two rising partials and energy at its third harmonic.
+        found = peak >= .3 && (harmonics[0].rising || peak > .5) && harmonics[2].level >= .05 &&
+          harmonics.filter(p => p.rising).length >= 2;
       } else if (!found && peak >= .01) {
         const harmonics = partialsAt(n);
         const rising = harmonics.filter(p => p.rising).length;
@@ -59,7 +65,8 @@ export function inPhrase(keys, reading, frames, peaksAt) {
             (upper && peak >= .18 && fundamental.rising);
         } else if (keys.includes(n - 19)) {
           // The third partial of the bass alone can look like G4 over C3.
-          found = peak >= .3 && corroborated;
+          const risingFifth = peak >= .18 && fundamental.rising && harmonics[2].rising && harmonics[2].level > .06 && rising >= 3;
+          found = corroborated && (peak >= .3 || risingFifth);
         } else {
           found = peak >= .22 ||
             (upper && corroborated && harmonics[2].rising && harmonics[2].level > .25) ||
@@ -68,11 +75,11 @@ export function inPhrase(keys, reading, frames, peaksAt) {
       }
       (found ? heard : unresolved).push(n);
     } else {
-      // A spurious octave often has a high attack score, even when
-      // there was no second keystroke. Check independent pitches too.
+      // A previously held pitch can swell when the new keys are struck.
+      // Require onset support before using a spectral extra as a veto.
       if (reading.wrong?.includes(n) && !upper && !lower) {
         const tone = partialsAt(n)[0];
-        if (peak >= .25 || (tone.rising && tone.level >= .1)) {
+        if (peak >= .25 || (!ringing && peak >= .03 && tone.rising && tone.level >= .1)) {
           unexpected.push(n);
           continue;
         }
@@ -123,7 +130,7 @@ export class AttackHistory {
     return adjusted;
   }
 
-  missed(source, frames, through, since = 0) {
+  missed(source, frames, through, since = 0, peaksAt) {
     const earliest = this.through;
     this.through = through - 416;
     this.checked = this.checked.filter(t => t >= through - 1400);
@@ -133,12 +140,23 @@ export class AttackHistory {
     for (const hit of hits) {
       if (hit.at <= earliest || hit.at > this.through || hit.at - 160 < since) continue;
       if (hits.some(f => f.at < hit.at && hit.at - f.at < 192)) continue;
+      const at = transient(source, hit);
+      if (at === null || at < since || this.checked.some(t => Math.abs(at - t) < 140)) continue;
       // A lone partial re-triggering during decay is not another chord.
       // It must not erase the previous result or fire on the next step.
       const pitches = new Set(hits.filter(f => f.at >= hit.at && f.at <= hit.at + 160).flatMap(f => f.notes));
-      if (pitches.size < 2) continue;
-      const at = transient(source, hit);
-      if (at === null || at < since || this.checked.some(t => Math.abs(at - t) < 140)) continue;
+      if (pitches.size < 2) {
+        // Recheck a single uncovered attack only during single-note
+        // practice. A model re-trigger on a fading key has no new body.
+        if (!peaksAt || source.expected?.notes.length !== 1) continue;
+        const [n] = pitches;
+        if (hit.confidence[n] < .8) continue;
+        const prior = peaksAt(hit.at - 210);
+        const body = peaksAt(hit.at);
+        const f = frequency(n);
+        const fresh = h => amplitude(body, f * h) > 1.6 * amplitude(prior, f * h);
+        if (!fresh(1) && [2, 3, 4, 5].filter(fresh).length < 2) continue;
+      }
       this.mark(at);
       recovered.push(at);
     }
