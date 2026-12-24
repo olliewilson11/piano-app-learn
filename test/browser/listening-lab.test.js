@@ -126,3 +126,73 @@ test('live checks keep matching readings together and never tell the listener wh
     assert.deepEqual(errors, []);
   }, { mobile: true, prefix: '/piano-app-learn' });
 });
+
+test('lab drains a brief backlog without grading old notes and stops on repeated or stalled delays', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.route('**/js/listen/mic.js', route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `export async function openMic() {
+        window.opens++;
+        return {
+          sampleRate: 44100, onEnded() {}, async close() { window.closes++; },
+          onBlock(cb) { window.pump = n => {
+            for (let i = 0; i < n; i++) cb(new Float32Array(1024));
+          }; },
+        };
+      }`,
+    }));
+    await page.addInitScript(() => {
+      window.opens = window.closes = window.starts = 0;
+      window.Worker = class {
+        postMessage({ type, id, seq }) {
+          const send = data => this.onmessage({ target: this, data });
+          if (type === 'load') send({ type: 'ready' });
+          if (type === 'benchmark') send({ type: 'results', rows: [], timings: [10] });
+          if (type === 'start') window.starts++;
+          if (type !== 'block') return;
+          const through = seq * 1024 / 44.1;
+          const ack = frames => send({ type: 'listening', id, seq, through, frames, timings: [] });
+          if (window.delayed) window.drain = () => ack([{ at: through, notes: [60], confidence: { 60: 1 } }]);
+          else ack([]);
+        }
+      };
+    });
+    await page.goto(url + '/hearing-lab/');
+    await page.locator('#load').tap();
+    await page.locator('#mic').tap();
+    await page.waitForFunction(() => !!window.pump);
+    const status = () => page.locator('#mic-status').textContent();
+    const counts = () => page.evaluate(() => [window.opens, window.closes, window.starts]);
+    const delay = () => page.evaluate(() => {
+      window.delayed = false;
+      window.pump(48);
+      window.delayed = true;
+      window.pump(60);
+    });
+    for (let n = 1; n <= 2; n++) {
+      await delay();
+      assert.match(await status(), /Catching up/);
+      assert.deepEqual(await counts(), [1, 0, n]);
+      await page.evaluate(() => { window.drain(); window.drain(); });
+      assert.deepEqual(await counts(), [1, 0, n + 1]);
+      assert.match(await status(), /Stay quiet/);
+      assert.equal(await page.locator('#model').textContent(), '—');
+      assert.equal(await page.locator('#combined').textContent(), '—');
+    }
+    await delay();
+    assert.match(await status(), /fell behind/);
+    assert.deepEqual(await counts(), [1, 1, 3]);
+    await page.locator('#mic').tap();
+    await delay();
+    assert.match(await status(), /Catching up/);
+    await page.locator('#chords button').nth(1).tap();
+    await page.evaluate(() => window.drain());
+    assert.match(await status(), /Stay quiet/);
+    await delay();
+    assert.match(await status(), /Catching up/);
+    await page.getByText(/fell behind/).waitFor({ timeout: 6000 });
+    await page.evaluate(() => window.drain());
+    assert.deepEqual(await counts(), [2, 2, 5]);
+    assert.deepEqual(errors, []);
+  }, { mobile: true, prefix: '/piano-app-learn' });
+});

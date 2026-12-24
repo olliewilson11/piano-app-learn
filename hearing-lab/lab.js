@@ -14,6 +14,7 @@ const total = assets.reduce((sum, file) => sum + file.bytes, 0);
 let worker, timer, mic, session = 0, selected = 0, sent, started, measurements;
 let recent, first, lastNotes, lastClassic, lastStrike, settled, classic, reference, acknowledged;
 let results = '', trial = 'full';
+let recoveryTimer = null, slowdowns = [];
 const liveReports = new Map();
 
 function describe(result) {
@@ -56,7 +57,6 @@ function select(i, mode = 'full') {
   [...$('#chords').children].forEach((btn, n) => btn.setAttribute('aria-pressed', String(i === n)));
   $('#model').textContent = $('#standard').textContent = '—';
   showCheck('—');
-  settled = lastStrike = -Infinity;
   $('#live-speed').textContent = '';
   $('#live-speed').hidden = true;
   $('#copied').textContent = 'Includes timings and the latest reading for each test you tried. No audio.';
@@ -81,6 +81,8 @@ $('#trial').onchange = () => select(selected, $('#trial').value);
 select(0);
 
 function stopMic(message = 'Microphone off.') {
+  cancelRecovery();
+  slowdowns = [];
   session++;
   const source = mic;
   mic = classic = null;
@@ -176,7 +178,10 @@ async function receive(data) {
     clearTimeout(timer);
     showResults(data);
   } else if (data.type === 'listening' && mic && data.id === session) {
-    showLive(data);
+    if (recoveryTimer === null) showLive(data);
+    // Discard the entire backlog. Only restart when the worker has
+    // acknowledged the final block of the interrupted trial.
+    else if (data.seq === sent) startTrial();
   } else if (data.type === 'failure') {
     console.warn('Listening lab', data.message);
     failure();
@@ -218,8 +223,30 @@ function chordListener(rate, notes) {
   return new ChordListener(rate, notes, [[notes[0]], notes.slice(1)]);
 }
 
+function cancelRecovery() {
+  clearTimeout(recoveryTimer);
+  recoveryTimer = null;
+}
+
+function catchUp() {
+  const now = performance.now();
+  slowdowns = slowdowns.filter(at => now - at < 15000);
+  slowdowns.push(now);
+  const giveUp = () => stopMic('The model fell behind live audio. The microphone has stopped.');
+  if ($('#combined').textContent === 'Checking…') {
+    showCheck('Check interrupted');
+    lastNotes = lastClassic = '';
+    $('#model').textContent = $('#standard').textContent = '—';
+  }
+  if (slowdowns.length >= 3) return giveUp();
+  micStatus('Catching up. Pause until the microphone is ready, then try again.');
+  recoveryTimer = setTimeout(giveUp, 3000);
+}
+
 function startTrial() {
+  cancelRecovery();
   session++;
+  settled = lastStrike = -Infinity;
   recent = new Set();
   first = -Infinity;
   sent = acknowledged = 0;
@@ -248,12 +275,9 @@ $('#mic').onclick = async () => {
     $('#piano').scrollIntoView({ block: 'start' });
     source.onEnded(() => { if (mic === source) stopMic('Microphone interrupted. Start it again when ready.'); });
     source.onBlock(block => {
-      if (mic !== source) return;
+      if (mic !== source || recoveryTimer !== null) return;
       // Bound work in flight. Never quietly build up seconds of stale notes.
-      if ((sent - acknowledged) * 1024 > mic.sampleRate * 0.55) {
-        stopMic('The model fell behind live audio. The microphone has stopped.');
-        return;
-      }
+      if ((sent - acknowledged) * 1024 > mic.sampleRate * 0.55) return catchUp();
       // As in regular practice, feed the existing listener directly.
       // The slower neural model gets the same block on its own thread.
       for (const event of classic.push(block)) {
