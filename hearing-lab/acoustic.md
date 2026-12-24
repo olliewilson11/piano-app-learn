@@ -38,22 +38,42 @@ node test/integration/song-retry.mjs /path/to/model-files ../piano-upright
 
 This checks the app in mobile-sized WebKit with a local model cache. It does not measure iPhone hardware or add any new independent trials.
 
+### Interruptions in the virtual microphone
+
+During testing the simulated microphone occasionally delivered identical, nonconstant runs of 128 samples in succession. A discontinuity like that can look like a new strike. One early run moved to the next bar incorrectly. In five further runs the score stayed put, but twice the displayed notes were wrong. We did not capture the input of the original failures and cannot attribute all of them to this effect.
+
+In a separate stress check we copied two to seven 128-sample chunks at different positions in the same recorded upright chord, resampled to 44.1 kHz. Across 24 variations, nine produced a second practice response during the decay, including two new wrong verdicts. The updated microphone path produced one correct extra-key verdict in each variation and no second response. Neither version falsely advanced in this controlled check. We also replayed six WebKit captures of that virtual input through the filter. Each yielded one correct extra-key verdict. These tests reuse one chord.
+
+The filter removes up to two immediate repeats of an exactly matching, varying 128-sample block. It preserves distinct attacks and subsequent blocks of a continuously periodic input. Calibration and timed performances bypass the filter. Both listeners receive the same samples. None of the 917 training, validation or regression excerpts contained such a repeat at the input block boundaries.
+
+One of six full WebKit trials with the filter still replaced the readout with G3 during the decay. For an untimed chord rejected for an extra key, we now also compare the microphone energy before and after a suspected second strike. If the same pitches are all still sounding and there is no new model attack outside that chord or increase in energy, a partial reading can leave the first correction intact. The check can suppress an unsupported overtone of the extra note. It never turns a rejection into a pass. A genuine quiet replay of the same mistake under pedal can still be difficult to distinguish from a fading chord.
+
+After the decay change, five of six WebKit trials under heavy CPU contention and two of six run separately still had incorrect note displays. In a further instrumented trial, we captured a missing A♯3. The virtual microphone inserted 128 zeros 406 ms into the chord, shifting the subsequent audio by exactly 128 samples. Replaying the input without that insertion identified the extra note correctly. Untimed listening now skips a single all-zero block between two non-silent blocks. At 44.1 kHz this is 2.9 ms. It preserves a pause of two or more blocks in full. We have no evidence that the physical iPhone microphone behaves the same way.
+
+With both filters, offline replay of the six instrumented inputs returned one correct extra-key verdict each. None of the 917 concert clips contained an isolated silent block. Six consecutive WebKit song trials all withheld credit for the extra note and advanced on the staggered retry. In one, the readout then showed “Unclear”. The player now ignores an empty, ungraded response whose strike predates the current step. The safeguard leaves all pitches and scored verdicts intact.
+
+All six subsequent serial runs of the WebKit song test passed, including the readout, practice log and microphone shutdown. We did not repeat the CPU stress run on this final version. Repeating one chord through a virtual input checks the software path. It provides no estimate of real phone accuracy.
+
 ## Current development results
 
-**The 98% goal is still open.** The WebAssembly concert replay scored 279/304 (91.8%) on the same performances previously used for independent evaluation. These recordings now serve as regression tests. The reserved concert recordings remain unused. We still lack independently logged key presses on an acoustic piano recorded by a phone.
+**The 98% goal is still open.** The WebAssembly concert replay scored 280/304 (92.1%) on the same performances previously used for independent evaluation. These recordings now serve as regression tests. The reserved concert recordings remain unused. We still lack independently logged key presses on an acoustic piano recorded by a phone.
 
 | Song practice | Last independent test version (`d6c92cd`) | Prior release (`a2f10cb`) | Current |
 | --- | ---: | ---: | ---: |
-| Regression decisions on 152 recorded performances | 276/304 | 276/304 | 279/304 |
+| Regression decisions on 152 recorded performances | 276/304 | 276/304 | 280/304 |
 | Validation decisions on 125 other performances | 228/250 | 230/250 | 231/250 |
 | Complete C, F and G chords verified | 36/37 | 37/37 | 37/37 |
 | C, F and G omissions or held notes accepted | 0/34 | 0/34 | 0/34 |
 | Melody notes accepted before a chord | 99/133 | 121/133 | 121/133 |
 | Correct note followed by correct chord | 93/124 | 109/124 | 110/124 |
 
-The regression run missed **17 correct chords** and made **eight false passes**. The player accepted six of 55 extra keys, two of 44 missing keys, none of 18 held keys and none of 35 substitutions. The lab produced the same totals. The one-sided 95% lower bounds for accepting correct chords and rejecting controls were 83.7% and 90.7%. These describe the replay only, since we have already seen this material.
+The regression run missed **17 correct chords** and made **seven false passes**. The player accepted five of 55 extra keys, two of 44 missing keys, none of 18 held keys and none of 35 substitutions. The lab produced the same totals. The one-sided 95% lower bounds for accepting correct chords and rejecting controls were 83.7% and 91.5%. These describe the replay only, since we have already seen this material.
 
 The validation run missed **15 correct chords** and made **four false passes**. The player accepted three of 43 with a missing key, one of 31 with an extra key, none of 18 held keys and none of 33 substitutions. The lab made 230/250 correct decisions. Both paths returned decisions on every trial in both runs. Both verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The 71 C, F and G examples come from 47 performances and informed development.
+
+On the larger training split, song practice made 1,198/1,280 correct decisions (93.6%) with cached model predictions. It missed 50 of 640 correct chords, including three with no response. It gave credit to 8 of 216 omissions, 10 of 169 extra keys, 4 of 96 held keys and none of 159 substitutions. Ten more negative trials had no response. The smaller replays with zero held-key passes therefore do not show that held notes are solved.
+
+For 34 of the 50 missed chords the lab also reported one or more unverified keys. In 25 of those 34 cases an unverified key had the lowest MIDI velocity in the chord, including ties. Across the 640 performances, the player missed 14 of 56 chords whose lowest velocity was 20 or below, and 36 of 584 above that threshold. This is an exploratory comparison on the training recordings.
 
 ### What the player sees
 
@@ -62,11 +82,11 @@ The benchmark reports a wrong verdict separately from an ungraded retry. Both wi
 | Replay | Played | Advanced | Wrong verdict | Ungraded retry | No response |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Regression | Correct | 135 | 11 | 6 | 0 |
-| Regression | Incorrect | 8 | 109 | 35 | 0 |
+| Regression | Incorrect | 7 | 109 | 36 | 0 |
 | Validation | Correct | 110 | 10 | 5 | 0 |
 | Validation | Incorrect | 4 | 96 | 25 | 0 |
 
-None of these advances included unchecked pitches. The CLI also reports any such advances as `uncheckedPass`, a subset of `advanced`.
+Compared with `360f027`, one extra-key trial in the regression replay changed from a false advance to an ungraded retry. All other first verdicts in both replays stayed the same. None of these advances included unchecked pitches. The CLI also reports any such advances as `uncheckedPass`, a subset of `advanced`.
 
 A held lower key now needs independent acoustic evidence when a higher key could explain its apparent new attack. A short acoustic extra can clear if the model heard the exact chord, found no evidence of that pitch and the sound after the attack does not support it. The checks can still miss a quiet inner voice or a soft repeated note. In melody practice, two strong simultaneous attacks can trigger an ungraded retry even if they are an octave apart. A separate development replay recognised 488/527 correct melody notes as before. It passed 18/175 two-key attacks against single-note targets, down from 22. Four had no decision. These are stationary-target diagnostics and can overlap the development material below.
 
@@ -79,11 +99,37 @@ We compare what the acoustic listener would have named with the revised hint on 
 | Set | Feedback | Trials | Exact correction | Partial | Misleading | No named error | Exact pitches heard |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Regression | Original | 104 | 57 | 5 | 42 | 0 | 39 |
-| Regression | Revised | 104 | 88 | 5 | 11 | 0 | 88 |
+| Regression | Revised | 104 | 90 | 3 | 11 | 0 | 90 |
 | Validation | Original | 84 | 47 | 6 | 31 | 0 | 32 |
 | Validation | Revised | 84 | 72 | 4 | 8 | 0 | 72 |
 
 The timing change lets a quiet finger arrive up to three model frames before the main attack. On a targeted replay of 14 development clips selected for timing differences, correct chord approvals rose from four to nine. The same one extra-key control still passed incorrectly. The two larger concert replays above show no overall gain in approval accuracy from this change.
+
+### Can the listener separate a fifth from a bass overtone?
+
+The third harmonic of C3 lies very close to G4. The same applies to F2 and C4, or G2 and D4. A bass strike alone can sound like both keys. Conversely, a real upper note can be dismissed as resonance. During a phrase, the listener checks which key attacked first and whether another string already explains the sound. If the upper key was ringing, a fresh rise at its frequency can distinguish an early attack from continuing sustain. A faint peak that coincides with the bass still needs stronger acoustic support. No second model or additional listening window is required.
+
+We used the 640 training clips with one MIDI-labelled chord per performance. For each clip we examined the pitch 19 semitones above the lowest struck key. In 25 clips it exceeded the test range ending at MIDI 88. When the pianist struck that upper note we checked both the correct score and a score that left the key out. Otherwise we requested the upper note along with all the played keys, separating previously held keys from omissions. A held key here means the preceding MIDI note had not ended at the start of the chord. A released string can still resonate under pedal.
+
+| Trial | Trials | Advances at `360f027` | Advances now | Wrong verdicts now | Ungraded retries now | No response now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Correct chord including upper note | 73 | 62 | 63 | 2 | 7 | 1 |
+| Upper note played as an extra | 73 | 26 | 11 | 9 | 51 | 2 |
+| Required upper note omitted | 518 | 6 | 5 | 129 | 376 | 8 |
+| Upper note held from earlier | 24 | 0 | 0 | 8 | 16 | 0 |
+
+Only the first row should advance. A missing response always counts as a failure. Of 73 correct chords, ten still failed to advance. Of 73 extra-note trials, 60 were rejected, 11 advanced and two received no response. Both versions used the same cached Online AMT predictions and the actual practice and lab decision code. These are development results. The groups are uneven, some recordings contribute twice and the examples informed the changes. The exercise cannot be used with `--require-98`.
+
+We repeated inference with the pinned WebAssembly model on 111 of those recordings. This included all 73 with a fresh strike, all 24 held keys and the 14 omissions that either version credited or left without a response. The song verdict and lab pass status agreed with the cached replay on all 184 decisions. This checks reproducibility on the same audio.
+
+We checked the two key velocities and their start times in the original performance MIDI for those 73 chords. The listener let an unwanted upper key through in **7 of 21** cases where its velocity was lower than the bass velocity, compared with **4 of 52** when it was equal or higher. Correct chords failed to advance in 4 of 21 and 6 of 52 respectively. When the strikes were within 32 ms of one another, 8 of 60 correct chords failed. With a wider gap, 2 of 13 failed. Velocity measures how the key was struck. It cannot tell us the volume the microphone captured. These small groups suggest testing soft upper notes against a strong bass next.
+
+Regenerate the paired training manifest to include held-key labels, then run the exercise with the pinned WebAssembly model.
+
+```sh
+python3 tools/prepare-acoustic.py paired-train ../piano-development
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-development --fifths --details
+```
 
 ### Melody and next-chord exercise
 

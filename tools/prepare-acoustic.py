@@ -257,7 +257,7 @@ def paired(root, split):
         last = offset + 4 * round(sr * (t + min(.79, after - .01))) - 1
         data = read_range(path, first, last)
         label = dict(file=name+'.pcm', path=path, split=split, t=t, sr=sr, keys=keys,
-                     group=split, kind='complete', control=control, error=kind, onsetMs=1260)
+                     group=split, kind='complete', held=held, control=control, error=kind, onsetMs=1260)
         if split == 'train' and melody:
             label['melody'] = melody
         yield label, data

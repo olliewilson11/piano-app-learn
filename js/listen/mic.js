@@ -3,6 +3,52 @@
 const CONSTRAINTS = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
 const RESUME_WAIT_MS = 3000;
 
+// WebKit can insert an exact repeat or one all-zero quantum into a
+// continuing waveform. The splice can sound like another attack.
+// An untimed subscriber may transfer its block to a worker, so keep the
+// comparison window separate. Never compress a timed performance.
+export function untimedBlocks(deliver, isTimed) {
+  const quantum = 128, size = 1024;
+  const previous = new Float32Array(quantum);
+  const silence = new Float32Array(quantum);
+  let audible = false, gap = false;
+  let output = new Float32Array(size), used = 0, repeats = 0;
+  function append(samples) {
+    output.set(samples, used);
+    used += quantum;
+    if (used === size) {
+      const full = output;
+      output = new Float32Array(size);
+      used = 0;
+      deliver(full);
+    }
+  }
+  return block => {
+    if (isTimed()) {
+      previous.fill(0);
+      audible = gap = false;
+      used = repeats = 0;
+      return deliver(block);
+    }
+    for (let i = 0; i < block.length; i += quantum) {
+      const samples = block.subarray(i, i + quantum);
+      // Wait one quantum to distinguish inserted zeros from a real
+      // pause. Preserve the whole pause when silence continues.
+      const sound = samples.some(v => v !== 0);
+      if (gap && !sound) append(silence);
+      gap = audible && !sound;
+      const duplicate = sound && audible && samples.every((v, j) => v === previous[j]) &&
+        samples.some(v => v !== samples[0]);
+      audible = sound;
+      previous.set(samples);
+      // A periodic digital source can repeat indefinitely. Bound the
+      // repair to a short stutter and keep feeding both clocks.
+      repeats = duplicate ? repeats + 1 : 0;
+      if (!gap && (repeats === 0 || repeats > 2)) append(samples);
+    }
+  };
+}
+
 // Free play fetches and draws a score before it is ready to listen. Unlock
 // audio during the tap on iOS, without opening a microphone in the library.
 export function prepareMicContext() {
@@ -20,6 +66,7 @@ export function prepareMicContext() {
  * Open the microphone from a tap or with an audio context prepared during one.
  * Resolves with { sampleRate, settings, onBlock(cb), onEnded(cb), close() }.
  *   onBlock  cb(Float32Array of 1024 samples) for every block heard. Returns an unsubscribe function.
+ *            Supply an isTimed callback to filter input stutters during untimed listening.
  *   onEnded  cb() once if the microphone stops by itself: a call comes in, or the phone takes it away
  * Rejects with Error('mic-denied') when access is refused and Error('mic-unavailable') for anything else.
  */
@@ -78,7 +125,11 @@ export async function openMic(prepared = null) {
   return {
     sampleRate: context.sampleRate,
     settings: track.getSettings(),
-    onBlock(cb) { blockListeners.add(cb); return () => blockListeners.delete(cb); },
+    onBlock(cb, isTimed) {
+      const subscriber = isTimed ? untimedBlocks(cb, isTimed) : cb;
+      blockListeners.add(subscriber);
+      return () => blockListeners.delete(subscriber);
+    },
     onEnded(cb) { endListeners.add(cb); },
     async close() {
       if (closed) return;

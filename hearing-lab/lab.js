@@ -352,7 +352,7 @@ $('#mic').onclick = async () => {
         }
       }
       worker.postMessage({ type: 'block', id: session, block, seq: ++sent }, [block.buffer]);
-    });
+    }, () => !!measurement || !!classic?.calibration);
   } catch (error) {
     if (session === request) stopMic(error.message === 'mic-denied' ?
       'Allow microphone access in your browser settings, then try again.' : 'Microphone unavailable. The device test is still valid.');

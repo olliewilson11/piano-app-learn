@@ -888,6 +888,11 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   function acoustic(v) {
     if (closed || document.hidden || !mic || playing || calibrating || coach.panel.open || summary.open || lessonDialog.open) return;
     if (v.decay) return;
+    // A delayed, empty reading from the previous step must not erase
+    // the chord that just advanced the score. Keep every actual pitch
+    // and verdict, including a player moving ahead of the display.
+    if (!run && (v.type === 'overlap' || v.type === 'unclear') &&
+        !v.heard?.length && v.strike * 1000 < listener?.expectedSince) return;
     if (v.type === 'overlap') {
       lastMiss = null;
       readout.show(v.heard);
@@ -1156,7 +1161,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
         say(session.current ? '' : NOTHING);
         refresh();
       }
-    });
+    }, () => !!run || calibrating || !listener?.expected);
     mic.onEnded(() => micStopped('The microphone stopped'));
     if (firstTime) {
       measureRoom();

@@ -10,6 +10,8 @@ The song player tracks acoustic strikes on the microphone clock. It reviews chor
 
 When the hands land slightly apart, practice looks back up to three model frames for a quiet leading key on the same step. If an extra key triggers again as the chord fades, the model can withhold credit until a clean retry. A displayed correction can differ from the raw acoustic reading because the player cross-checks the pitches with the model before naming them. Automatic following still uses the original reading.
 
+For pitches such as G4 above C3 or D4 above G2, the bass string can produce nearly the same frequency as the upper key. During a phrase the listener now compares the order of the two attacks and checks whether other sounding strings could explain the apparent extra pitch. The [upper-note exercise](acoustic.md#can-the-listener-separate-a-fifth-from-a-bass-overtone) measures misses and false passes for that interval.
+
 ## Testing on a phone
 
 1. Open the lab in Safari over Wi-Fi. Tap **Download & test**. It silently checks three known chords. Expand **Compare sample chords** to see the combined judgement and both sets of detected notes.

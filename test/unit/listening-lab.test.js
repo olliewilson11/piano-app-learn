@@ -280,3 +280,69 @@ test('recovering a rejected chord that is still ringing requires new acoustic en
   frames[0].active = [48];
   assert.deepEqual(recover(.6), [250]);
 });
+
+test('a repeated upper fifth can lead the bass only with a new strike and rising energy', () => {
+  const previous = { ...hit(320, []), active: [67] };
+  const upper = hit(416, [67], { 67: .65 });
+  const lower = hit(448, [48, 60, 64]);
+  const read = (attacks, prior) => reviewChord(chord, overlap, [previous, ...attacks],
+    t => ({ peaks: [{ f: 392, a: t < 300 ? prior : 1 }] }), hands);
+  assert.equal(read([upper, lower], .1).complete, true);
+  assert.deepEqual(read([upper, lower], 1).unresolved, [67]);
+  assert.deepEqual(read([hit(416, [], { 67: .65 }), lower], .1).unresolved, [67]);
+  const together = hit(416, chord, { 67: .65 });
+  assert.deepEqual(read([together], .1).unresolved, [67]);
+});
+
+test('a faint upper fifth that peaks with the bass needs independent acoustic support', () => {
+  const previous = { ...hit(320, []), active: [57] };
+  const group = [previous, hit(416, [48, 60, 64], { 67: .38 }), hit(448, [], { 67: .05 })];
+  const read = harmonics => reviewChord(chord, overlap, group, t => ({
+    peaks: t < 300 ? [] : harmonics.map(h => ({ f: 392 * h, a: .4 })),
+  }), hands);
+  assert.deepEqual(read([1, 2]).unresolved, [67]);
+  assert.equal(read([1, 2, 3]).complete, true);
+});
+
+test('an extra upper voice can arrive before its bass or ring from an earlier step', () => {
+  const previous = { ...hit(288, []), active: [67] };
+  const bass = hit(448, [48, 64]);
+  const read = (frames, prior) => reviewChord([48, 64], overlap, [previous, ...frames],
+    t => ({ peaks: [{ f: 392, a: t < 300 ? prior : 1 }] }));
+  const leading = [hit(416, [67], { 67: .58 }), bass];
+  assert.deepEqual(read(leading, .1).unexpected, [67]);
+  assert.equal(read(leading, 1).complete, true);
+  assert.equal(read([hit(416, [48, 64, 67], { 67: .58 })], .1).complete, true);
+  assert.deepEqual(read([hit(416, [72], { 72: .7 }), bass], .1).unexpected, []);
+});
+
+test('an overtone may precede a second bass key if a lower string already explains it', () => {
+  const frames = [{ ...hit(320, []), active: [58] }, hit(416, [41, 60, 72], { 72: .55 }), hit(448, [53, 57])];
+  const check = () => reviewChord([41, 53, 57, 60], { at: 250, heard: [41, 60] }, frames,
+    t => ({ peaks: t < 300 ? [] : [{ f: 523.25, a: 1 }] }));
+  assert.equal(check().complete, true);
+  frames[1] = hit(416, [72], { 72: .55 });
+  frames[2] = hit(448, [41, 53, 57, 60]);
+  assert.deepEqual(check().unexpected, [72]);
+});
+
+test('a loud ringing pitch can share the third harmonic of the bass and the octave of another key', () => {
+  const previous = { ...hit(320, []), active: [57] };
+  const sound = t => ({ peaks: t < 300 ? [] : [{ f: 220, a: 1 }, { f: 440, a: .6 }] });
+  function review(keys) {
+    const frames = [previous, hit(416, [...keys, 57], { 57: .93 })];
+    return reviewChord(keys, { at: 250, heard: keys }, frames, sound);
+  }
+  assert.equal(review([38, 45, 54, 62]).complete, true);
+  assert.deepEqual(review([38, 54, 62]).unexpected, [57]);
+});
+
+test('an early bass estimate with only higher harmonics does not veto a correct chord', () => {
+  const keys = [48, 64, 67, 72];
+  const frames = [{ ...hit(320, []), active: [60] }, hit(416, [36], { 36: .7 }), hit(448, keys)];
+  const read = includeBass => reviewChord(keys, { at: 250, heard: keys }, frames, t => ({
+    peaks: t < 300 ? [] : (includeBass ? [1, 2, 4] : [2, 4]).map(h => ({ f: 65.41 * h, a: .6 })),
+  }));
+  assert.equal(read(false).complete, true);
+  assert.deepEqual(read(true).unexpected, [36]);
+});

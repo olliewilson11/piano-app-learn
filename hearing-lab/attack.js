@@ -39,6 +39,11 @@ export function inPhrase(keys, reading, frames, peaksAt) {
     });
   }
 
+  const attack = key => group.find(f => f.notes.includes(key) && f.confidence[key] >= .5);
+  // Another played string might already account for the same harmonic.
+  function otherOrigin(key, onset) {
+    return keys.some(k => k !== key - 19 && partials.includes(key - k) && attack(k)?.at <= onset.at);
+  }
   const heard = [], unresolved = [], unexpected = [];
   const candidates = new Set([...keys, ...(reading.wrong ?? []), ...group.flatMap(f => f.notes)]);
   for (const n of candidates) {
@@ -49,12 +54,16 @@ export function inPhrase(keys, reading, frames, peaksAt) {
     const lower = keys.some(k => partials.includes(k - n));
     if (keys.includes(n)) {
       let found = peak >= .5;
-      if (ringing && keys.includes(n - 19) && peak < .85) {
+      const fifth = keys.includes(n - 19);
+      const bass = fifth ? attack(n - 19) : null;
+      if (ringing && fifth && peak < .85) {
         const harmonics = partialsAt(n);
-        // A repeated upper fifth can already be loud before the strike.
-        // Require two rising partials and energy at its third harmonic.
-        found = peak >= .3 && (harmonics[0].rising || peak > .5) && harmonics[2].level >= .05 &&
-          harmonics.filter(p => p.rising).length >= 2;
+        // G4 above C3 can be a bass overtone. A fresh G4 attack
+        // leading the bass cannot have been caused by that bass.
+        const onset = attack(n);
+        const leading = bass && onset && onset.at < bass.at && !otherOrigin(n, onset) && harmonics[0].rising;
+        found = leading || (peak >= .3 && (harmonics[0].rising || peak > .5) &&
+          harmonics[2].level >= .05 && harmonics.filter(p => p.rising).length >= 2);
       } else if (!found && peak >= .01) {
         const harmonics = partialsAt(n);
         const rising = harmonics.filter(p => p.rising).length;
@@ -69,10 +78,13 @@ export function inPhrase(keys, reading, frames, peaksAt) {
         } else if (ringing) {
           found = peak >= .35 || (peak >= .10 && rising >= 2 && fundamental.present) ||
             (upper && peak >= .18 && fundamental.rising);
-        } else if (keys.includes(n - 19)) {
+        } else if (fifth) {
           // The third partial of the bass alone can look like G4 over C3.
           const risingFifth = peak >= .18 && fundamental.rising && harmonics[2].rising && harmonics[2].level > .06 && rising >= 3;
-          found = corroborated && (peak >= .3 || risingFifth);
+          // A quiet pitch peaking in the bass frame needs the acoustic
+          // pattern too. Adjacent low confidence alone can be resonance.
+          const sameFrame = bass && group[scores.indexOf(peak)] === bass;
+          found = corroborated && ((!sameFrame && peak >= .3) || risingFifth);
         } else {
           found = peak >= .22 ||
             (upper && corroborated && harmonics[2].rising && harmonics[2].level > .25) ||
@@ -81,6 +93,23 @@ export function inPhrase(keys, reading, frames, peaksAt) {
       }
       (found ? heard : unresolved).push(n);
     } else {
+      if (keys.length > 1 && upper) {
+        // The same ordering matters for a key outside the score. A
+        // leading upper note can be real even when the lower strings
+        // later account for most of its harmonic energy.
+        const linked = keys.filter(k => partials.includes(n - k));
+        const onset = attack(n);
+        const bass = keys.includes(n - 19) && attack(n - 19);
+        const grows = () => partialsAt(n).filter(p => p.rising).length >= 2;
+        const separate = onset === first && peak >= .6 && linked.some(k => attack(k)?.at > first.at) &&
+          !linked.some(k => first.confidence[k] >= .4) && grows();
+        const upperAttack = bass && onset && !otherOrigin(n, onset) &&
+          ((onset.at < bass.at && (!ringing || partialsAt(n)[0].rising)) || (peak >= .9 && grows()));
+        if (separate || upperAttack) {
+          unexpected.push(n);
+          continue;
+        }
+      }
       // A previously held pitch can swell when the new keys are struck.
       // Require onset support before using a spectral extra as a veto.
       if (reading.wrong?.includes(n) && !upper && !lower) {

@@ -283,7 +283,14 @@ async function fakeListener(t) {
   await model.enable(true);
   worker.send({ type: 'ready' });
   t.after(() => model.close());
-  return { worker, src, model, results };
+  const play = (event, seq, frames) => {
+    const through = event.strike * 1000 + 512;
+    src.count = through * src.rate / 1000;
+    model.check(event);
+    worker.send({ type: 'listening', seq, frames, through });
+    return results.at(-1);
+  };
+  return { worker, src, model, results, play };
 }
 
 test('a slow first model batch leaves time for the other hand without waiting indefinitely', async t => {
@@ -310,14 +317,7 @@ test('a slow first model batch leaves time for the other hand without waiting in
 });
 
 test('a fading subset keeps the chord correction, but a new attack is never suppressed', async t => {
-  const { worker, src, model, results } = await fakeListener(t);
-  const play = (event, seq, frames) => {
-    const through = event.strike * 1000 + 512;
-    src.count = through * 48;
-    model.check(event);
-    worker.send({ type: 'listening', seq, frames, through });
-    return results.at(-1);
-  };
+  const { play, results } = await fakeListener(t);
   const wrong = { ...event, type: 'verdict', verdict: 'wrong', wrong: [65], missing: [], unchecked: [] };
   const initial = play(wrong, 1, [hit(416, [...chord.notes, 65])]);
   assert.deepEqual(initial.advice.wrong, [65]);
@@ -334,4 +334,40 @@ test('a fading subset keeps the chord correction, but a new attack is never supp
   const retry = play({ ...event, strike: 1.64 }, 5, [hit(1800, chord.notes)]);
   assert.equal(retry.verdict, 'right');
   assert.equal(retry.decay, undefined);
+});
+
+test('a fading extra cannot turn an octave overtone into a second mistake or replace the correction', async t => {
+  const { src, play, results } = await fakeListener(t);
+  const full = [...chord.notes, 65].sort((a, b) => a - b);
+  const wrong = { type: 'verdict', strike: .25, verdict: 'wrong', heard: full, wrong: [65], missing: [], unchecked: [] };
+  play(wrong, 1, [hit(416, full)]);
+  assert.deepEqual(results[0].advice.heard, full);
+  const held = at => ({ ...hit(at, []), active: full });
+  const overtone = { ...wrong, strike: 1.1, heard: [89], wrong: [89] };
+  src.ring.fill(.1);
+  src.ring.fill(.03, 1100 * 48);
+  play(overtone, 2, [held(1100), hit(1260, [65])]);
+  assert.equal(results.length, 1);
+  play({ ...event, strike: 1.36, heard: [48] }, 3, [held(1360), hit(1520, [48])]);
+  assert.equal(results.length, 1);
+  src.ring.fill(.2, 1550 * 48);
+  play({ ...event, strike: 1.55 }, 4, [held(1550), hit(1710, chord.notes)]);
+  assert.equal(results.length, 2);
+  assert.equal(results[1].verdict, 'right');
+});
+
+test('a new pitch or a louder retry still gets feedback while the chord rings', async t => {
+  const { src, play, results } = await fakeListener(t);
+  const full = [...chord.notes, 65].sort((a, b) => a - b);
+  const wrong = { type: 'verdict', strike: .25, verdict: 'wrong', heard: full, wrong: [65], missing: [], unchecked: [] };
+  src.ring.fill(.01);
+  play(wrong, 1, [hit(416, full)]);
+  const held = at => ({ ...hit(at, []), active: full });
+  src.ring.fill(.2, 800 * 48);
+  play({ ...event, strike: .8 }, 2, [held(800), hit(960, [48])]);
+  assert.equal(results.length, 2);
+  play({ ...wrong, strike: 1.25 }, 3, [hit(1410, full)]);
+  play({ ...wrong, strike: 1.65, heard: [89], wrong: [89] }, 4, [held(1650), hit(1810, [89])]);
+  assert.equal(results.length, 4);
+  assert.deepEqual(results[3].wrong, [89]);
 });

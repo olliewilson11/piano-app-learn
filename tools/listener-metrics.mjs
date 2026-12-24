@@ -77,3 +77,16 @@ export function feedbackResult(played, target, response) {
   const kind = !wrong.length && !missing.length ? 'unnamed' : incorrect ? 'misleading' : exact ? 'exact' : 'partial';
   return { kind, heardExact: same(heard, played) };
 }
+
+// The third harmonic of the lowest struck key almost coincides with
+// the note 19 semitones above it. Use one such interval per performance.
+// This diagnostic has unequal groups. Never pool it into the paired gate.
+export function fifthTrials(played, held) {
+  if (!Array.isArray(held) || !played?.length) throw Error('Rebuild the paired manifest with held keys');
+  const fifth = Math.min(...played) + 19;
+  if (fifth > 88) return [];
+  if (played.includes(fifth)) {
+    return [['complete', played], ['extra', played.filter(n => n !== fifth)]];
+  }
+  return [[held.includes(fifth) ? 'held' : 'omit', [...played, fifth].sort((a, b) => a - b)]];
+}

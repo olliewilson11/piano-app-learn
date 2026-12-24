@@ -197,6 +197,34 @@ export function combinedInput(status, deliver) {
       f.notes.some(n => extras.includes(n) && f.confidence[n] >= .9));
   }
 
+  // A rejected chord can trigger more than one reading while the same
+  // strings are still sounding. The mic may now hear only a high partial
+  // of the extra key. Keep the original correction unless the player
+  // releases the keys, strikes a new pitch or adds energy to the sound.
+  function fadingExtra(result, target, group) {
+    if (result.verdict === 'right' || target.notes.length < 2 || lastAdvice?.target !== target) return false;
+    const { heard } = lastAdvice;
+    const at = result.strike * 1000;
+    if (at <= lastAdvice.at || at > lastAdvice.at + 1500 || !target.notes.every(n => heard.includes(n))) return false;
+    const extras = heard.filter(n => !target.notes.includes(n) && !target.sounding?.includes(n));
+    if (!extras.length) return false;
+    const hits = group.filter(f => f.at >= at + 70 && f.at <= at + 330).flatMap(f => f.notes);
+    if (hits.some(n => !heard.includes(n)) ||
+        !group.some(f => f.at >= at - 100 && f.at < at + 70 && heard.every(n => f.active?.includes(n)))) return false;
+    if (result.verdict === 'wrong') {
+      // Only suppress a wrong verdict for an unsupported overtone. A
+      // repeated, independently detected mistake still gets feedback.
+      if (!hits.some(n => extras.includes(n)) || !result.wrong?.length ||
+          !result.wrong.every(n => !hits.includes(n) && extras.some(k => [12, 19, 24].includes(n - k)))) return false;
+    } else if (!(result.heard ?? []).every(n => heard.includes(n))) return false;
+    const power = start => {
+      const pcm = source._slice(Math.round(start * source.rate / 1000), Math.round(.12 * source.rate));
+      return pcm?.reduce((sum, v) => sum + v * v, 0);
+    };
+    const before = power(at - 140);
+    return before > 0 && power(at + 40) <= before;
+  }
+
   function recover() {
     if (source.targetAt || !source.expected) return;
     const target = source.expected;
@@ -209,7 +237,7 @@ export function combinedInput(status, deliver) {
       if (result.combined || result.type === 'overlap') {
         const echo = result.type === 'overlap' && lastAdvice?.target === target &&
           at > lastAdvice.at && at < lastAdvice.at + 1000 && result.heard.every(n => lastAdvice.heard.includes(n));
-        if (!echo && !repeatsExtra(result, target, frames)) deliver(result);
+        if (!echo && !repeatsExtra(result, target, frames) && !fadingExtra(result, target, frames)) deliver(result);
       }
     }
   }
@@ -252,7 +280,7 @@ export function combinedInput(status, deliver) {
         continue;
       }
       pending.shift();
-      if (!timeline && repeatsExtra(result, target, group)) continue;
+      if (!timeline && (repeatsExtra(result, target, group) || fadingExtra(result, target, group))) continue;
       // A dying chord can trigger another acoustic look. Preserve the
       // correction on screen if that ungraded look contains only old
       // pitches and the model confirms there was no further attack.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byOutcome, feedbackResult, independentPairs, lower95, pairedMetrics, practiceOutcome } from '../../tools/listener-metrics.mjs';
+import { byOutcome, feedbackResult, fifthTrials, independentPairs, lower95, pairedMetrics, practiceOutcome } from '../../tools/listener-metrics.mjs';
 import { matchedDecision, passageResult } from '../../tools/replay-listener.mjs';
 
 test('a missing decision fails both types of trial and a false pass counts against rejection', () => {
@@ -83,4 +83,13 @@ test('feedback counts partial, absent and misleading corrections separately from
   assert.equal(check([], [], [50]).kind, 'unnamed');
   assert.deepEqual(check([69], [56], [50, 69]), { kind: 'misleading', heardExact: false });
   assert.equal(check([], [50], [57]).kind, 'misleading');
+});
+
+test('fifth diagnostics separate real strikes, extra keys, omissions and previously held keys', () => {
+  const c = [48, 60, 64, 67];
+  assert.deepEqual(fifthTrials(c, []), [['complete', c], ['extra', [48, 60, 64]]]);
+  assert.deepEqual(fifthTrials([43, 55, 59], [62]), [['held', [43, 55, 59, 62]]]);
+  assert.deepEqual(fifthTrials([41, 53, 57, 65], []), [['omit', [41, 53, 57, 60, 65]]]);
+  assert.deepEqual(fifthTrials([70, 74], []), []);
+  assert.throws(() => fifthTrials([48, 60]), /held keys/);
 });
