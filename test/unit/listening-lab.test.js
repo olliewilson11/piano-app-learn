@@ -131,6 +131,72 @@ test('a distinct upper partial can corroborate a quiet octave when the lower par
   }
 });
 
+test('a simultaneous, single-frame upper octave needs more than the bass overtone', () => {
+  const keys = [48, 52, 55, 60];
+  const reading = { at: 250, heard: keys };
+  const peaks = [{ f: 131, a: 1 }, { f: 262, a: .8 }];
+  const listen = frames => reviewChord(keys, reading, frames, () => ({ peaks }));
+  const attack = hit(416, keys, { 60: .72 });
+  assert.deepEqual(listen([attack]).unresolved, [60]);
+  assert.deepEqual(listen([hit(416, keys.slice(0, 3))]).unresolved, [60]);
+  assert.equal(listen([attack, hit(448, [], { 60: .12 })]).complete, true);
+  assert.equal(listen([hit(416, keys)]).complete, true);
+  assert.equal(listen([hit(416, keys.slice(0, 3)), hit(448, [60], { 60: .72 })]).complete, true);
+  peaks.push({ f: 523.25, a: .4 });
+  assert.equal(listen([attack]).complete, true);
+});
+
+test('a weak bass estimate cannot borrow all its evidence from the upper notes', () => {
+  const keys = [48, 60, 63, 67];
+  const reading = { at: 250, heard: keys };
+  const peaks = [{ f: 262, a: 1 }, { f: 392, a: .3 }, { f: 523, a: .46 }];
+  const listen = () => reviewChord(keys, reading, [hit(416, keys, { 48: .74 })], () => ({ peaks }));
+  assert.deepEqual(listen().unresolved, [48]);
+  peaks.push({ f: 131, a: .08 });
+  assert.equal(listen().complete, true);
+  peaks.pop();
+  peaks[1].a = .7;
+  assert.equal(listen().complete, true);
+});
+
+test('a middle octave can have its own attack even when all its partials are shared', () => {
+  const keys = [48, 60, 72];
+  const notes = { at: 250, heard: keys };
+  const sound = () => ({ peaks: [{ f: 131, a: 1 }, { f: 262, a: .5 }, { f: 523, a: .8 }] });
+  const first = hit(416, [72]);
+  const second = hit(448, [48], { 60: .14 });
+  const listen = tail => reviewChord(keys, notes, [first, second, tail], sound);
+  assert.equal(listen(hit(480, [], { 60: .12 })).complete, true);
+  assert.deepEqual(listen(hit(480, [])).unresolved, [60]);
+  assert.deepEqual(listen(hit(544, [], { 60: .12 })).unresolved, [60]);
+  const together = hit(416, keys, { 60: .85 });
+  const ringing = at => ({ ...hit(at, []), active: keys });
+  assert.deepEqual(reviewChord(keys, notes, [together, ringing(448)], sound).unresolved, [60]);
+  assert.equal(reviewChord(keys, notes, [together, ringing(448), ringing(480)], sound).complete, true);
+});
+
+test('a phrase needs corroboration for an octave that has a single weak frame and no sustain', () => {
+  const prior = { ...hit(288, []), active: [55] };
+  const peak = hit(416, [48], { 60: .25 });
+  const inspect = tail => reviewChord([48, 60], overlap, [prior, peak, tail], () => ({ peaks: [] }));
+  assert.deepEqual(inspect(hit(448, [])).unresolved, [60]);
+  assert.equal(inspect(hit(448, [], { 60: .15 })).complete, true);
+  assert.equal(inspect({ ...hit(448, []), active: [60] }).complete, true);
+});
+
+test('an extra octave needs separate attacks, continued sound and rising harmonics', () => {
+  const prior = { ...hit(288, []), active: [55] };
+  const peaks = [{ f: 262, a: .5 }, { f: 523, a: .2 }];
+  const inspect = (overlapScore, active = [60]) => reviewChord([48, 64], overlap,
+    [prior, hit(416, [48, 64], { 60: overlapScore }), hit(448, [60], { 60: .77 }),
+      { ...hit(480, []), active }], t => ({ peaks: t < 300 ? [] : peaks }));
+  assert.deepEqual(inspect(.01).unexpected, [60]);
+  assert.equal(inspect(.46).complete, true);
+  assert.equal(inspect(.01, []).complete, true);
+  peaks.pop();
+  assert.equal(inspect(.01).complete, true);
+});
+
 test('combined checks wait for the worker clock, emit once and discard stale frames', () => {
   const current = new ChordListener(44100, chord, hands);
   current.reviews.push(overlap);

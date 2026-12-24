@@ -82,6 +82,16 @@ test('one inserted silent quantum at a block boundary is skipped but a longer pa
   assert.deepEqual(output[2], packet(17, 18, 19, 20, 21, 22, 23, 24).fill(0, 0, 256));
 });
 
+test('a missing quantum followed by a discontinuity keeps its place on the sample clock', () => {
+  const output = [];
+  const push = untimedBlocks(block => output.push(block), () => false);
+  const first = packet(1, 2, 3, 4, 5, 6, 7, 8).fill(0, 7 * 128);
+  const second = packet(9, 10, 11, 12, 13, 14, 15, 16);
+  push(first);
+  push(second);
+  assert.deepEqual(output, [first, second]);
+});
+
 test('a timed run starts with its own first block and preserves the microphone clock', () => {
   let timed = false;
   const output = [];

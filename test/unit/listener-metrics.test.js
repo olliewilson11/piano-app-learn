@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byOutcome, feedbackResult, fifthTrials, independentPairs, lower95, pairedMetrics, practiceOutcome, repeatTrials } from '../../tools/listener-metrics.mjs';
+import { byOutcome, feedbackResult, fifthTrials, independentPairs, lower95, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from '../../tools/listener-metrics.mjs';
 import { matchedDecision, passageResult } from '../../tools/replay-listener.mjs';
 
 test('a missing decision fails both types of trial and a false pass counts against rejection', () => {
@@ -102,4 +102,21 @@ test('repeated chord trials distinguish a new strike from an already held key', 
   ]);
   assert.deepEqual(repeatTrials([60, 64], [48], []), [['held', [48, 60, 64]]]);
   assert.deepEqual(repeatTrials(keys, [], []), []);
+});
+
+test('octave trials use each target once, including the middle of a stack', () => {
+  assert.deepEqual(octaveTrials([48, 72], [60]), [
+    ['complete', [48, 72]], ['lower omit', [36, 48, 72]],
+    ['middle held', [48, 60, 72]], ['upper omit', [48, 72, 84]],
+  ]);
+  assert.deepEqual(octaveTrials([48, 60, 72], [36]), [
+    ['complete', [48, 60, 72]], ['lower held', [36, 48, 60, 72]],
+    ['middle extra', [48, 72]], ['lower extra', [60, 72]],
+    ['upper extra', [48, 60]], ['upper omit', [48, 60, 72, 84]],
+  ]);
+  assert.deepEqual(octaveTrials([36, 88], []), [
+    ['complete', [36, 88]], ['upper omit', [36, 48, 88]], ['lower omit', [36, 76, 88]],
+  ]);
+  assert.throws(() => octaveTrials([48, 60]), /held keys/);
+  assert.throws(() => octaveTrials([48], []), /chord/);
 });

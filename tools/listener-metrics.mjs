@@ -91,6 +91,23 @@ export function fifthTrials(played, held) {
   return [[held.includes(fifth) ? 'held' : 'omit', [...played, fifth].sort((a, b) => a - b)]];
 }
 
+// Challenge each possible octave partner exactly once. A pitch may be
+// both the upper octave of one note and the lower octave of another.
+// The altered targets share the same recording and are diagnostic only.
+export function octaveTrials(played, held) {
+  if (!Array.isArray(held) || !Array.isArray(played) || played.length < 2) throw Error('Expected a chord and held keys');
+  const trials = [['complete', played]];
+  const candidates = new Set(played.flatMap(n => [n - 12, n + 12]));
+  for (const n of candidates) {
+    if (n < 36 || n > 88) continue;
+    const above = played.includes(n - 12), below = played.includes(n + 12);
+    const side = above && below ? 'middle' : above ? 'upper' : 'lower';
+    if (played.includes(n)) trials.push([side + ' extra', played.filter(k => k !== n)]);
+    else trials.push([side + (held.includes(n) ? ' held' : ' omit'), [...played, n].sort((a, b) => a - b)]);
+  }
+  return trials;
+}
+
 // Score a repeated chord once, then challenge each repeated key as an
 // extra and each continuously held key as a missing new attack. These
 // controls share their recording and cannot count as independent pairs.

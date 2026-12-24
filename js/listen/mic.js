@@ -45,15 +45,16 @@ export function untimedBlocks(deliver, isTimed) {
     for (let i = 0; i < block.length; i += quantum) {
       const samples = block.subarray(i, i + quantum);
       const sound = samples.some(v => v !== 0);
-      // Hold at most two silent quanta. Keep a two-quantum pause unless
-      // the signal continues smoothly, and always keep longer pauses.
+      // A zero block can replace missing audio or interrupt an intact
+      // waveform. Close the gap only when both sides line up. Always
+      // keep longer pauses.
       if (!sound && audible && gap < 2) {
         gap++;
         continue;
       }
-      if (gap === 2 && (!sound || !continues(previous, samples))) {
+      if (gap && (!sound || !continues(previous, samples))) {
         append(silence);
-        append(silence);
+        if (gap === 2) append(silence);
       }
       const duplicate = !gap && sound && audible && samples.every((v, j) => v === previous[j]) &&
         samples.some(v => v !== samples[0]);

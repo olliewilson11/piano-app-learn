@@ -66,9 +66,17 @@ To reproduce the input checks, prepare the 432 Hz set in the [timing exercise](#
 node test/integration/mic-transport.mjs ../piano-432
 ```
 
-The test independently injects a delayed left channel, a delayed right channel and a two-block gap into each of 96 inputs. The worklet and untimed filter preserved the original samples in all 288 cases. These are checks of the microphone pipeline. They contribute no additional independent recordings to the accuracy estimate.
+The test independently injects a delayed left channel, a delayed right channel, one silent block and two silent blocks into each of 96 inputs. The worklet and untimed filter preserved the original samples in all 384 cases. These are checks of the microphone pipeline. They contribute no additional independent recordings to the accuracy estimate.
 
 Before these two input changes, two overlapping WebKit runs verified 21 of 24 full chords at A4 = 432 Hz. Both versions of the chord scorer missed the same two F attempts and one C attempt on identical microphone inputs. Replaying that C input with the two-block repair recovered G4. A subsequent single WebKit session verified 24 of 24 full chords. The sessions differed in load and timing, so the change in live scores is descriptive. All used the lab samples in a virtual microphone, with no physical iPhone or room.
+
+### When does removing silence make things worse?
+
+During the octave checks a later WebKit session verified 23 of 24 full chords. Both the previous and revised scorer missed F3 on the same captured input. About 70 ms into that F chord the simulated input contained one silent 128-sample block followed by the average of two consecutive blocks from a clean take. Skipping that silent block shortened the attack. Replaying the raw input with no repairs verified F3. Replaying with the previous repairs lost F3.
+
+Untimed practice now checks waveform continuity across both one-block and two-block gaps. It leaves a discontinuous gap in place. This recovered F3 on the affected input. Of 72 virtual microphone captures, 12 had different filtered samples under the two rules. We ran the model again on those 12. The other 11 full chords passed with either rule. The six previously captured song retries still identified the extra key correctly.
+
+A fresh mobile-sized WebKit session at A4 = 432 Hz verified 24 of 24 full chords, eight each for C, F and G. The simulated microphone timing varies between runs. Only the replay of the same captured input isolates the effect of the change. Neither check estimates physical phone accuracy.
 
 ## Current development results
 
@@ -87,7 +95,7 @@ The regression run missed **17 correct chords** and made **seven false passes**.
 
 The validation run missed **15 correct chords** and made **four false passes**. The player accepted three of 43 with a missing key, one of 31 with an extra key, none of 18 held keys and none of 33 substitutions. The lab made 230/250 correct decisions. Both paths returned decisions on every trial in both runs. Both verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The 71 C, F and G examples come from 47 performances and informed development.
 
-On the larger training split, song practice made 1,201/1,280 correct decisions (93.8%) with cached model predictions, up from 1,198 at `af164af`. It missed 49 of 640 correct chords, including three with no response. It gave credit to 8 of 216 omissions, 10 of 169 extra keys, 2 of 96 held keys and none of 159 substitutions. Ten more negative trials had no response. The smaller replays with zero held-key passes therefore do not show that held notes are solved.
+On the larger training split, song practice made 1,202/1,280 correct decisions (93.9%) with cached model predictions, up from 1,201 at `a041ead`. It missed 49 of 640 correct chords, including three with no response. It gave credit to 7 of 216 omissions, 10 of 169 extra keys, 2 of 96 held keys and none of 159 substitutions. Ten more negative trials had no response. The smaller replays with zero held-key passes therefore do not show that held notes are solved.
 
 For 33 of the 49 missed chords the lab also reported one or more unverified keys. In 24 of those 33 cases an unverified key had the lowest MIDI velocity in the chord, including ties. Across the 640 performances, the player missed 13 of 56 chords whose lowest velocity was 20 or below, and 36 of 584 above that threshold. This is an exploratory comparison on the training recordings.
 
@@ -136,18 +144,59 @@ Of the same 640 training performances, 477 have at least one repeated or held ke
 | Song practice | Trials | Advances at `af164af` | Advances now | Wrong verdicts now | Ungraded retries now | No response now |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Correct chord with a repeat | 238 | 210 | 210 | 15 | 10 | 3 |
-| Extra repeated key | 455 | 88 | 77 | 220 | 129 | 29 |
+| Extra repeated key | 455 | 88 | 76 | 220 | 130 | 29 |
 | Held key instead of a new strike | 665 | 24 | 18 | 530 | 109 | 8 |
 
 Only the first row should advance. No response counts as a failure on every row. In the extra-key exercise one previous false pass became a missing response and one previously silent trial received a correct rejection. The groups share recordings and include multiple controls per chord. They cannot be pooled into an independent accuracy estimate or used with `--require-98`.
 
-We checked the detector with fresh WebAssembly inference on 55 of these development recordings. We included all 19 recordings where a song verdict or lab pass changed in either the paired or repeat exercise. We then selected 12 more from each trial type by file digest without replacement. The practice verdict and lab pass status matched the cached predictions on all 184 repeat trials and 110 paired trials. This checks reproducibility on previously heard audio.
+Before the octave changes, we checked the detector with fresh WebAssembly inference on 55 of these development recordings. We included all 19 recordings where a song verdict or lab pass changed in either the paired or repeat exercise. We then selected 12 more from each trial type by file digest without replacement. The practice verdict and lab pass status matched the cached predictions on all 184 repeat trials and 110 paired trials. This checks reproducibility on previously heard audio.
 
 Regenerate the training manifest to include the repeated-key labels, then run the exercise separately.
 
 ```sh
 python3 tools/prepare-acoustic.py paired-train ../piano-development
 node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-development --repeats --details
+```
+
+### What if the missing key is an octave away?
+
+All five false passes in the independent upright test involved an octave. C3 alone produces sound at the frequency of C4. Even the other overtones of C4 can also come from C3. At the start of a phrase, the listener now checks the timing of the model's estimates and looks for additional frequencies when the two attacks coincide. A quiet bass can still qualify when the microphone loses its fundamental but picks up strong odd harmonics.
+
+During a phrase, a single weak estimate without sustain cannot establish both octaves. Conversely, a strong extra octave with its own attack, continued activity and rising harmonics can prevent a false advance. When three octaves sound together the middle key has no unique harmonic. The listener checks for a strong attack with sustained sound or two model readings after the top key's peak. These checks use the existing listening window.
+
+The exercise keeps the recording unchanged. We check the correct target once, then consider every key one octave above or below a played note within MIDI 36–88. Each candidate appears once per recording. If played, we remove it from the target to test an extra key. Otherwise we add it to the target to test a missing strike. A key already down according to the key log counts as held. A candidate between two played octaves is classed as middle.
+
+| Acoustic upright | Trials | Advances at `a041ead` | Advances now | Ungraded retries now | No response now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Correct chord | 119 | 119 | 119 | 0 | 0 |
+| Required lower key omitted | 357 | 16 | 5 | 24 | 0 |
+| Required upper key omitted | 357 | 87 | 29 | 328 | 0 |
+
+The lab and song player gave the same pass counts. On the original paired exercise the player now gets 238/238 on these same recordings. The five false passes became ungraded retries. We used these recordings to improve the listener, so the independent result remains **233/238**.
+
+| Concert training clips | Trials | Advances at `a041ead` | Advances now | Ungraded retries now | No response now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Correct chord | 640 | 591 | 591 | 24 | 3 |
+| Required lower key omitted | 1,336 | 36 | 35 | 144 | 19 |
+| Required middle key omitted | 70 | 54 | 53 | 16 | 0 |
+| Required upper key omitted | 1,469 | 182 | 162 | 948 | 18 |
+| Lower key held | 52 | 5 | 5 | 3 | 1 |
+| Upper key held | 52 | 6 | 6 | 29 | 0 |
+| Extra lower key | 362 | 28 | 28 | 93 | 10 |
+| Extra middle key | 44 | 15 | 15 | 25 | 0 |
+| Extra upper key | 362 | 95 | 92 | 206 | 10 |
+
+Only the first row in each table should advance. Missing responses always count as failures. A held note can still fool the player, and the listener frequently credits a missing middle octave. An early version also rejected a correctly played three-octave chord. The two later model readings recovered that chord in development. These altered targets share the same recordings and cannot count as independent trials for `--require-98`.
+
+In the concert octave exercise, the player stopped 25 false advances across 23 recordings. Seventeen became ungraded retries and eight became wrong verdicts. All 640 correct-chord outcomes stayed the same. We checked the cached predictions against the pinned WebAssembly model on 39 recordings, including all 23 that changed. Song verdicts and lab pass status agreed on 272 octave trials, 78 paired trials, 67 repeat trials and 42 fifth trials.
+
+Regenerate the upright and training manifests with held-key labels before running the exercise.
+
+```sh
+python3 tools/prepare-acoustic.py disklavier ../piano-upright
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-upright --octaves --details
+python3 tools/prepare-acoustic.py paired-train ../piano-development
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-development --octaves --details
 ```
 
 ### Can the listener separate a fifth from a bass overtone?

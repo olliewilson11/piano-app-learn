@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { assets, verify } from '../hearing-lab/assets.js';
 import { createListener, resampler, FRAME_MS } from '../hearing-lab/model.js';
 import { modelRate } from '../js/listen/combined.js';
-import { byOutcome, feedbackResult, fifthTrials, independentPairs, pairedMetrics, practiceOutcome, repeatTrials } from './listener-metrics.mjs';
+import { byOutcome, feedbackResult, fifthTrials, independentPairs, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from './listener-metrics.mjs';
 import { matchedDecision, passageResult, replayListener } from './replay-listener.mjs';
 
 const [modelDir, directory, ...args] = process.argv.slice(2);
@@ -24,15 +24,16 @@ if (references.length) console.log('A4 reference · ' + hz + ' Hz');
 const melodyTest = options.includes('--melody');
 const fifths = options.includes('--fifths');
 const repeats = options.includes('--repeats');
-const diagnostic = fifths || repeats;
-if (diagnostic && (melodyTest || (fifths && repeats) || options.includes('--require-98'))) {
+const octaves = options.includes('--octaves');
+const diagnostic = fifths || repeats || octaves;
+if (diagnostic && (melodyTest || [fifths, repeats, octaves].filter(Boolean).length > 1 || options.includes('--require-98'))) {
   throw Error('Run each diagnostic separately from the paired gate and other exercises');
 }
 if (melodyTest && (options.includes('--cold') || options.includes('--require-98'))) {
   throw Error('The melody exercise uses full development clips only');
 }
-if (!directory || options.some(o => !['--details', '--cold', '--require-98', '--melody', '--fifths', '--repeats'].includes(o))) {
-  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--a4=440] [--details] [--cold] [--require-98] [--melody|--fifths|--repeats]');
+if (!directory || options.some(o => !['--details', '--cold', '--require-98', '--melody', '--fifths', '--repeats', '--octaves'].includes(o))) {
+  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--a4=440] [--details] [--cold] [--require-98] [--melody|--fifths|--repeats|--octaves]');
 }
 const files = assets.map(asset => resolve(modelDir, asset.name));
 const [, wasm, model] = await Promise.all(assets.map(async (asset, i) => verify(asset, await readFile(files[i]))));
@@ -80,6 +81,10 @@ if (options.includes('--require-98') && !independentPairs(rows)) {
 if (fifths && (!paired || rows.some(row => !Array.isArray(row.held)))) {
   throw Error('Rebuild the paired manifest with held keys for --fifths');
 }
+if (octaves && (!paired || options.includes('--cold') || rows.some(row =>
+  (row.split !== 'train' && row.group !== 'upright') || !Array.isArray(row.held)))) {
+  throw Error('Use full paired-train or disklavier clips with held key labels for --octaves');
+}
 if (repeats && (!paired || options.includes('--cold') || rows.some(row =>
   row.split !== 'train' || !Array.isArray(row.repeated) || !Array.isArray(row.held)))) {
   throw Error('Use full paired-train clips with repeated and held key labels for --repeats');
@@ -122,7 +127,9 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     if (options.includes('--details')) console.log(JSON.stringify({ file, pitch, wrong, adjacent, positive, negative }));
     continue;
   }
-  const tests = repeats ? repeatTrials(score, held, repeated) : fifths ? fifthTrials(score, held) : [[label, score]];
+  const tests = repeats ? repeatTrials(score, held, repeated)
+    : fifths ? fifthTrials(score, held)
+    : octaves ? octaveTrials(score, held) : [[label, score]];
   if (control && !diagnostic) tests.push([error, control]);
   for (const [kind, keys] of tests) {
     const replay = await replayListener(pcm, sr, keys, batches, null, tuneCents);

@@ -20,9 +20,9 @@ function exercise(input, fault) {
   assert.ok(start > 0);
   for (let i = 0; i < input.length; i += quantum) {
     const offset = i / quantum - start;
-    if (fault === 'gap' && offset === 17) {
+    if ((fault === 'single' || fault === 'double') && offset === 17) {
       push(silence, silence);
-      push(silence, silence);
+      if (fault === 'double') push(silence, silence);
     }
     const current = input.subarray(i, i + quantum);
     const delayed = offset >= 3 && offset < 215 ? input.subarray(i - quantum, i) : current;
@@ -44,8 +44,8 @@ for (const { file, sha256 } of rows) {
   const count = pcm.length / 4;
   const input = new Float32Array((Math.ceil(count / 1024) + 2) * 1024);
   for (let i = 0; i < count; i++) input[i] = pcm.readInt16LE(i * 4) / 32768;
-  for (const fault of ['left', 'right', 'gap']) {
+  for (const fault of ['left', 'right', 'single', 'double']) {
     assert.ok(exercise(input, fault) >= count, file + ' truncated after ' + fault);
   }
 }
-console.log('Preserved the input in ' + rows.length * 3 + ' microphone fault checks.');
+console.log('Preserved the input in ' + rows.length * 4 + ' microphone fault checks.');

@@ -3,7 +3,7 @@
 // The model's attack scores and the spectrum use the same sample clock.
 const frequency = key => 440 * 2 ** ((key - 69) / 12);
 const partials = [12, 19, 24, 28, 31, 34, 36];
-const amplitude = (window, hz) => (window.peaks || []).reduce((high, p) =>
+export const amplitude = (window, hz) => (window.peaks || []).reduce((high, p) =>
   Math.abs(1200 * Math.log2(p.f / hz)) < 30 ? Math.max(high, p.a) : high, 0);
 const active = (frames, key) => frames.some(f => f.active?.includes(key) || f.notes.includes(key));
 
@@ -102,6 +102,10 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           found = harmonics.some((p, i) => p.rising && p.level > floor && independentPartial(n, i + 1, voices));
         }
       }
+      // An octave can supply several rising partials of the other key.
+      // A lone weak frame with no sustain cannot establish both attacks.
+      if (found && !ringing && peak < .5 && (keys.includes(n - 12) || keys.includes(n + 12)) &&
+          !active(group, n) && scores.filter(s => s >= .005).length < 2) found = false;
       (found ? heard : unresolved).push(n);
     } else {
       // A real extra strike can be quieter than the note still ringing.
@@ -128,7 +132,14 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           !linked.some(k => first.confidence[k] >= .4) && grows();
         const upperAttack = bass && onset && !otherOrigin(n, onset) &&
           ((onset.at < bass.at && (!ringing || partialsAt(n)[0].rising)) || (peak >= .9 && grows()));
-        if (separate || upperAttack) {
+        // Two estimates can peak a frame apart during a single attack.
+        // Check that each peak is clear of the other before calling an
+        // extra octave. The middle of a stack is especially ambiguous.
+        const octaveBase = keys.includes(n - 12) && attack(n - 12);
+        const extraOctave = octaveBase && onset && !ringing && !lower && onset.at !== octaveBase.at &&
+          !(onset.confidence[n - 12] >= .4 || octaveBase.confidence[n] >= .4) &&
+          peak >= .7 && group.some(f => f.at > onset.at && f.active?.includes(n)) && grows();
+        if (separate || upperAttack || extraOctave) {
           unexpected.push(n);
           continue;
         }
@@ -228,7 +239,7 @@ export class AttackHistory {
 }
 
 // A higher partial of one key can also be the fundamental of another.
-function independentPartial(note, order, others) {
+export function independentPartial(note, order, others) {
   const hz = frequency(note) * order;
   return !others.some(k => {
     const ratio = hz / frequency(k);

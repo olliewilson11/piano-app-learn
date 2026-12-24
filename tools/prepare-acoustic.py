@@ -204,7 +204,7 @@ def disklavier(root):
             # so the stream is listening before the attack at clip start.
             pcm = np.rint(np.clip(wave, -1, 1) * 32767).astype('<i2')
             data = bytes(sr) + np.repeat(pcm, 2).tobytes()
-            yield dict(file=name+'.pcm', group='upright', kind='complete', keys=keys, sr=sr,
+            yield dict(file=name+'.pcm', group='upright', kind='complete', keys=keys, sr=sr, held=[],
                        error=kind, control=control, onsetMs=250), data
 
 

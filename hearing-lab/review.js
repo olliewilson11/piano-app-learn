@@ -1,6 +1,6 @@
 // Combine evidence for one chord in practice or the Listening lab.
 // All times are sample-clock milliseconds, independent of worker speed.
-import { inPhrase, AttackHistory, sustainedExtra } from './attack.js';
+import { amplitude, independentPartial, inPhrase, AttackHistory, sustainedExtra } from './attack.js';
 import { modelRate } from '../js/listen/combined.js';
 import { StepListener } from '../js/listen/stream.js';
 import { spectrum, pickPeaks, levelAt } from '../js/listen/spectrum.js';
@@ -72,6 +72,53 @@ function peak(frames, key) {
     const score = frame.confidence[key] || 0;
     return score > best.score ? { score, at: frame.at } : best;
   }, { score: 0, at: -Infinity });
+}
+
+// In a quiet room the usual listener can credit both octaves of a
+// single strike. Compare the actual attacks, independently of which
+// hand the score assigns to each key.
+function checkOctaves(keys, confirmed, frames, peaksAt) {
+  // Between two other octaves, a strong simultaneous attack can have
+  // no unique partials. Require the note to persist after that attack.
+  const sustainedMiddle = n => keys.includes(n - 12) && keys.includes(n + 12) &&
+    frames.some(f => f.notes.includes(n) && f.confidence[n] >= .8 &&
+      frames.filter(g => g.at > f.at && g.at <= f.at + 96 && g.active?.includes(n)).length >= 2);
+
+  for (const low of keys) {
+    const high = low + 12;
+    if (!keys.includes(high)) continue;
+    const a = peak(frames, low), b = peak(frames, high);
+    if (a.score && b.score && Math.abs(a.at - b.at) > 67) continue;
+
+    // A bass estimate needs an odd partial that isn't already explained
+    // by the other strings. Leave room for phone mics that lose the
+    // fundamental but retain a strong third or a third and fifth.
+    if (confirmed.has(low) && a.score < .9 && b.score >= .8 && !sustainedMiddle(low)) {
+      const sound = peaksAt(b.at + 96);
+      if (sound?.peaks?.length) {
+        const top = Math.max(...sound.peaks.map(p => p.a));
+        const level = h => amplitude(sound, h * frequency(low)) / top;
+        const others = keys.filter(k => k !== low);
+        const own = [1, 3, 5, 7].some(h => level(h) > 0 && independentPartial(low, h, others));
+        // A softer middle key may have a separate onset continuing
+        // across two frames after the top key's peak.
+        const middle = keys.includes(low - 12) &&
+          frames.filter(f => f.at > b.at && f.at <= b.at + 96 && f.confidence[low] >= .1).length >= 2;
+        if (!own && !middle && level(3) <= .45 && !(level(3) > .1 && level(5) > .1)) confirmed.delete(low);
+      }
+    }
+    // A single estimate simultaneous with a strong bass needs a second
+    // piece of evidence beyond the bass string's second harmonic.
+    if (confirmed.has(high) && a.score >= .8 && b.score < .9 && (!b.score || b.at === a.at) &&
+        frames.filter(f => f.confidence[high] > .004).length < 2 && !sustainedMiddle(high)) {
+      const sound = peaksAt(a.at + 96);
+      if (!sound?.peaks?.length) continue;
+      const top = Math.max(...sound.peaks.map(p => p.a));
+      if (!b.score || ![2, 3, 4].some(h => amplitude(sound, h * frequency(high)) >= .25 * top)) {
+        confirmed.delete(high);
+      }
+    }
+  }
 }
 
 // Find the strongest group of near-synchronous attacks on each staff.
@@ -196,6 +243,7 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
           upperEvidence(key, keys, lower, peaksAt?.(at) ?? {}))) confirmed.add(key);
     }
   }
+  if (!unexpected.size && peaksAt) checkOctaves(keys, confirmed, group, peaksAt);
   const unresolved = keys.filter(k => !confirmed.has(k));
   return { complete: !unexpected.size && !unresolved.length, heard: [...confirmed], unresolved, unexpected: [...unexpected] };
 }
