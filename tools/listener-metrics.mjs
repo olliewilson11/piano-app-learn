@@ -16,6 +16,15 @@ export function lower95(hits, total) {
   return lo;
 }
 
+// A request to repeat withholds credit but does not mark the player
+// wrong. Report it separately from a wrong verdict and an absent event.
+export function practiceOutcome(song) {
+  if (!song) return 'noSongDecision';
+  if (song.verdict === 'right') return 'advanced';
+  if (song.verdict === 'wrong') return 'wrong';
+  return 'retry';
+}
+
 // Each performance contributes a positive and a negative. Estimate the
 // two rates separately, never assuming the paired readings are independent.
 export function pairedMetrics(totals) {

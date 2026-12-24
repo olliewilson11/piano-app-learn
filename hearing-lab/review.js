@@ -1,6 +1,7 @@
 // Combine evidence for one chord in practice or the Listening lab.
 // All times are sample-clock milliseconds, independent of worker speed.
 import { inPhrase, AttackHistory, sustainedExtra } from './attack.js';
+import { modelRate } from '../js/listen/combined.js';
 import { StepListener } from '../js/listen/stream.js';
 import { spectrum, pickPeaks, levelAt } from '../js/listen/spectrum.js';
 
@@ -102,6 +103,16 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
     if (support.length < 2 && !support.some(frame => frame.confidence[key] >= 0.5)) confirmed.delete(key);
   }
 
+  // A short burst can look like an extra key. Recheck only if the
+  // model has independent attacks on the exact chord and nothing else.
+  if (unexpected.size && keys.length > 1 && first && group.every(f => f.notes.every(n => keys.includes(n))) &&
+      keys.every(k => group.some(f => f.notes.includes(k) && f.confidence[k] >= .5))) {
+    for (const n of unexpected) {
+      if (peak(group, n).score < .01 && !group.some(f => f.active?.includes(n)) &&
+          !sustainedExtra(n, keys, first.at, peaksAt, { disputed: true })) unexpected.delete(n);
+    }
+  }
+
   const anchors = hands.map(hand => handAttack(hand, group));
   for (const [i, hand] of hands.entries()) {
     const at = anchors[i];
@@ -147,8 +158,9 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
 // streams by sample time and reuse the practice listener's two-second ring.
 // Each new lab target starts with a new instance and an empty model history.
 export class ChordListener extends StepListener {
-  constructor(sampleRate, notes, hands = [notes]) {
-    super({ sampleRate });
+  constructor(sampleRate, notes, hands = [notes], tuneCents = 0) {
+    super({ sampleRate, tuneCents });
+    this.modelRate = modelRate(sampleRate, tuneCents);
     this.expect({ notes, hands });
     this.reviews = [];
     this.frames = [];
@@ -182,7 +194,7 @@ export class ChordListener extends StepListener {
         const start = Math.round((t - 120) * this.rate / 1000);
         const end = Math.round((t + 20) * this.rate / 1000);
         const samples = this._slice(start, end - start);
-        return samples ? pitchPeaks(samples, this.rate) : {};
+        return samples ? pitchPeaks(samples, this.modelRate) : {};
       };
       const { notes, hands } = this.expected;
       const result = reviewChord(notes, reading, this.frames, peaksAt, hands);

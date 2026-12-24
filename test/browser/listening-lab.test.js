@@ -117,6 +117,7 @@ test('live checks keep matching readings together and never tell the listener wh
     await page.locator('#copy').tap();
     const report = await page.evaluate(() => window.report);
     assert.match(report, /Live · C major · Without G4/);
+    assert.match(report, /A4 reference · 440 Hz · Sample rate · 44100 Hz/);
     assert.match(report, /Live · C major · Without C4/);
     assert.match(report, /Live · C major · Without E4/);
     assert.match(report, /Live · C major · Without C3/);
@@ -142,13 +143,14 @@ test('lab drains a brief backlog without grading old notes and stops on repeated
       }`,
     }));
     await page.addInitScript(() => {
+      localStorage.setItem('coach', JSON.stringify({ tuning: 432 }));
       window.opens = window.closes = window.starts = 0;
       window.Worker = class {
-        postMessage({ type, id, seq }) {
+        postMessage({ type, id, seq, sampleRate }) {
           const send = data => this.onmessage({ target: this, data });
           if (type === 'load') send({ type: 'ready' });
           if (type === 'benchmark') send({ type: 'results', rows: [], timings: [10] });
-          if (type === 'start') window.starts++;
+          if (type === 'start') { window.starts++; window.modelRate = sampleRate; }
           if (type !== 'block') return;
           const through = seq * 1024 / 44.1;
           const ack = frames => send({ type: 'listening', id, seq, through, frames, timings: [] });
@@ -161,6 +163,8 @@ test('lab drains a brief backlog without grading old notes and stops on repeated
     await page.locator('#load').tap();
     await page.locator('#mic').tap();
     await page.waitForFunction(() => !!window.pump);
+    assert.match(await page.locator('#tuning').textContent(), /432 Hz/);
+    assert.ok(Math.abs(await page.evaluate(() => window.modelRate) - 44100 * 440 / 432) < 1e-6);
     const status = () => page.locator('#mic-status').textContent();
     const counts = () => page.evaluate(() => [window.opens, window.closes, window.starts]);
     const delay = () => page.evaluate(() => {
@@ -193,6 +197,81 @@ test('lab drains a brief backlog without grading old notes and stops on repeated
     await page.getByText(/fell behind/).waitFor({ timeout: 6000 });
     await page.evaluate(() => window.drain());
     assert.deepEqual(await counts(), [2, 2, 5]);
+    assert.deepEqual(errors, []);
+  }, { mobile: true, prefix: '/piano-app-learn' });
+});
+
+test('A4 calibration uses the open mic, pauses grading and changes Coach tuning only on confirmation', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.route('**/js/listen/mic.js', route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `export async function openMic() {
+        window.opens++;
+        const handlers = new Set();
+        window.input = block => handlers.forEach(cb => cb(block));
+        return {
+          sampleRate: 44100, onEnded() {}, async close() { handlers.clear(); },
+          onBlock(cb) { handlers.add(cb); return () => handlers.delete(cb); },
+        };
+      }`,
+    }));
+    await page.addInitScript(() => {
+      localStorage.setItem('coach', JSON.stringify({ tuning: 440, feedback: false }));
+      window.opens = window.blocks = 0;
+      window.Worker = class {
+        postMessage({ type, sampleRate }) {
+          const send = data => this.onmessage({ target: this, data });
+          if (type === 'load') send({ type: 'ready' });
+          if (type === 'benchmark') send({ type: 'results', rows: [], timings: [10] });
+          if (type === 'start') window.modelRate = sampleRate;
+          if (type === 'block') window.blocks++;
+        }
+      };
+    });
+    await page.goto(url + '/hearing-lab/');
+    await page.locator('#load').tap();
+    await page.locator('#tuning').tap();
+    assert.equal(await page.locator('#measure').isDisabled(), true);
+    await page.locator('#mic').tap();
+    await page.waitForFunction(() => !!window.input);
+    await page.evaluate(async () => {
+      const ctx = new OfflineAudioContext(1, 44100, 44100);
+      async function sample(name) {
+        const bytes = await (await fetch('../samples/' + name + '.mp3')).arrayBuffer();
+        return (await ctx.decodeAudioData(bytes)).getChannelData(0);
+      }
+      const piano = await sample('A4');
+      window.lower = await sample('A3');
+      window.reference = Float32Array.from({ length: 44100 * 3 }, (_, i) =>
+        piano[Math.floor(i * 432 / 440)] || 0);
+    });
+    const settings = () => page.evaluate(() => JSON.parse(localStorage.getItem('coach')));
+    const measure = page.locator('#measure');
+    await measure.tap();
+    await page.evaluate(() => window.input(window.lower));
+    assert.match(await page.locator('#measurement').textContent(), /No stable A4/);
+    assert.equal(await page.locator('#apply').isVisible(), false);
+    await measure.tap();
+    await page.evaluate(() => window.input(window.reference));
+    await page.locator('#apply').waitFor();
+    assert.equal(await page.evaluate(() => window.blocks), 0);
+    assert.equal((await settings()).tuning, 440);
+    assert.equal(await page.locator('#combined').textContent(), '—');
+    await page.locator('#apply').tap();
+    const saved = await settings();
+    assert.ok(Math.abs(saved.tuning - 432) <= 2);
+    assert.equal(saved.feedback, false);
+    assert.ok(Math.abs(await page.evaluate(() => window.modelRate) - 44100 * 440 / saved.tuning) < 1e-6);
+    assert.equal(await page.evaluate(() => window.opens), 1);
+    await measure.tap();
+    await page.evaluate(() => window.input(new Float32Array(44100 * 3)));
+    assert.match(await page.locator('#measurement').textContent(), /No stable A4/);
+    assert.equal(await page.locator('#apply').isVisible(), false);
+    await measure.tap();
+    await page.locator('#mic').tap();
+    assert.equal(await page.locator('#mic').textContent(), 'Start microphone');
+    assert.equal(await measure.isDisabled(), true);
+    assert.deepEqual(await settings(), saved);
     assert.deepEqual(errors, []);
   }, { mobile: true, prefix: '/piano-app-learn' });
 });

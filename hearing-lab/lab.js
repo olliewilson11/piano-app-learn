@@ -1,4 +1,7 @@
 import { ChordListener } from './review.js';
+import { micTime } from '../js/listen/combined.js';
+import { measureA4 } from '../js/listen/tuning.js';
+import { coachSettings, saveSetting } from '../js/ui/coach.js';
 import { openMic } from '../js/listen/mic.js';
 import { noteName, noteNames } from '../js/ui/note-names.js';
 import { assets } from './assets.js';
@@ -13,9 +16,57 @@ const progress = $('progress');
 const total = assets.reduce((sum, file) => sum + file.bytes, 0);
 let worker, timer, mic, session = 0, selected = 0, sent, started, measurements;
 let recent, first, lastNotes, lastClassic, lastStrike, settled, classic, reference, acknowledged;
-let results = '', trial = 'full';
-let recoveryTimer = null, slowdowns = [];
+let results = '', trial = 'full', liveTuning = 440, captureRate;
+let recoveryTimer = null, slowdowns = [], measurement = null, measuredHz = null;
 const liveReports = new Map();
+
+function readTuning() {
+  const hz = coachSettings().tuning;
+  liveTuning = Number.isInteger(hz) && hz >= 430 && hz <= 446 ? hz : 440;
+  $('#tuning').textContent = 'Piano tuning · A4 at ' + liveTuning + ' Hz';
+}
+function clearMeasurement() {
+  measurement?.cancel();
+  measurement = measuredHz = null;
+  $('#measure').disabled = !mic;
+  $('#measurement').textContent = '';
+  $('#apply').hidden = true;
+}
+
+$('#measure').onclick = async () => {
+  if (!mic || measurement) return;
+  clearMeasurement();
+  cancelRecovery();
+  // Do not send the tuning note to either chord detector. An older
+  // verdict still travelling from the worker must be discarded too.
+  session++;
+  worker.postMessage({ type: 'stop' });
+  if ($('#combined').textContent === 'Checking…') showCheck('Check interrupted');
+  $('#measure').disabled = true;
+  micStatus('Checking tuning. Chord listening is paused.');
+  $('#measurement').textContent = 'Play A4 now and hold for two seconds…';
+  const current = measurement = measureA4(mic);
+  const hz = await current.result;
+  if (current !== measurement) return;
+  measurement = null;
+  measuredHz = hz;
+  $('#measure').disabled = false;
+  $('#measurement').textContent = !hz ? 'No stable A4. Play just that key and try again.' :
+    hz === liveTuning ? 'A4 matches your setting of ' + hz + ' Hz.' :
+    'Measured A4 at ' + hz + ' Hz. Your current setting is ' + liveTuning + ' Hz.';
+  if (hz && hz !== liveTuning) {
+    $('#apply').textContent = 'Use ' + hz + ' Hz for this test and practice';
+    $('#apply').hidden = false;
+  }
+  startTrial();
+};
+
+$('#apply').onclick = () => {
+  if (!mic || !measuredHz) return;
+  saveSetting('tuning', measuredHz);
+  select(selected, trial);
+  $('#measurement').textContent = 'Using ' + liveTuning + ' Hz. You can change this in Coach.';
+};
 
 function describe(result) {
   if (!result) return 'No clear chord';
@@ -35,12 +86,15 @@ function saveReading() {
   const lines = ['Live · ' + chords[selected].name + ' · ' + instruction,
     'Combined · ' + $('#combined').textContent,
     'Model · ' + (lastNotes || '—'), 'Usual · ' + (lastClassic || '—')];
+  lines.push('A4 reference · ' + liveTuning + ' Hz · Sample rate · ' + captureRate + ' Hz');
   if (!$('#live-speed').hidden) lines.push($('#live-speed').textContent);
   liveReports.set(selected + '-' + trial, lines.join('\n'));
 }
 
 function select(i, mode = 'full') {
   saveReading();
+  clearMeasurement();
+  readTuning();
   selected = i;
   trial = mode;
   $('#trial').value = mode;
@@ -86,6 +140,7 @@ function stopMic(message = 'Microphone off.') {
   session++;
   const source = mic;
   mic = classic = null;
+  clearMeasurement();
   if (source) {
     worker?.postMessage({ type: 'stop' });
     source.close().catch(() => {});
@@ -178,7 +233,7 @@ async function receive(data) {
     clearTimeout(timer);
     showResults(data);
   } else if (data.type === 'listening' && mic && data.id === session) {
-    if (recoveryTimer === null) showLive(data);
+    if (recoveryTimer === null) showLive(micTime(data, classic.modelRate / mic.sampleRate));
     // Discard the entire backlog. Only restart when the worker has
     // acknowledged the final block of the interrupted trial.
     else if (data.seq === sent) startTrial();
@@ -215,12 +270,13 @@ function showResults({ timings, rows }) {
     'The model did not report an attack.';
   results += '\n' + $('#latency').textContent;
   $('#setup').hidden = true;
+  readTuning();
   $('#experiment').hidden = false;
   micStatus('Audio stays on this device. Stop anytime.');
 }
 
-function chordListener(rate, notes) {
-  return new ChordListener(rate, notes, [[notes[0]], notes.slice(1)]);
+function chordListener(rate, notes, tuning = 440) {
+  return new ChordListener(rate, notes, [[notes[0]], notes.slice(1)], 1200 * Math.log2(tuning / 440));
 }
 
 function cancelRecovery() {
@@ -252,9 +308,9 @@ function startTrial() {
   sent = acknowledged = 0;
   started = false;
   measurements = [];
-  classic = chordListener(mic.sampleRate, chords[selected].notes);
+  classic = chordListener(mic.sampleRate, chords[selected].notes, liveTuning);
   classic.calibrate(1);
-  worker.postMessage({ type: 'start', id: session, sampleRate: mic.sampleRate });
+  worker.postMessage({ type: 'start', id: session, sampleRate: classic.modelRate });
   micStatus('Stay quiet for one second while we measure the room.');
 }
 
@@ -268,6 +324,9 @@ $('#mic').onclick = async () => {
     const source = await openMic();
     if (session !== request || document.hidden) { await source.close(); return; }
     mic = source;
+    $('#measure').disabled = false;
+    readTuning();
+    captureRate = mic.sampleRate;
     $('#mic').disabled = false;
     $('#mic').textContent = 'Stop microphone';
     $('#mic').classList.add('listening');
@@ -275,7 +334,7 @@ $('#mic').onclick = async () => {
     $('#piano').scrollIntoView({ block: 'start' });
     source.onEnded(() => { if (mic === source) stopMic('Microphone interrupted. Start it again when ready.'); });
     source.onBlock(block => {
-      if (mic !== source || recoveryTimer !== null) return;
+      if (mic !== source || measurement || recoveryTimer !== null) return;
       // Bound work in flight. Never quietly build up seconds of stale notes.
       if ((sent - acknowledged) * 1024 > mic.sampleRate * 0.55) return catchUp();
       // As in regular practice, feed the existing listener directly.

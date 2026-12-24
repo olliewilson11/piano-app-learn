@@ -4,7 +4,7 @@ import { checkClock, concertPass, saveYear } from '../practice/piano-year.js';
 import { stagesFor } from './syllabus-data.js';
 import { finishLesson } from './courses.js';
 import { practiceStats, timingStats } from '../practice/analytics.js';
-import { estimateA4 } from '../listen/tuning.js';
+import { measureA4 } from '../listen/tuning.js';
 import { chordName, fingers } from './hints.js';
 // The player screen: the music, the microphone and the practice session, wired together.
 import { historyLog, record, weakBars } from '../store/history.js';
@@ -77,26 +77,14 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       if (stream !== mic) await stream.close();
       return null;
     }
-    const samples = new Float32Array(stream.sampleRate * 3);
-    let offset = 0;
-    const hz = await new Promise((resolve) => {
-      const finish = () => {
-        clearTimeout(timeout);
-        unsubscribe();
-        resolve(estimateA4(samples.subarray(0, offset), stream.sampleRate));
-      };
-      const timeout = setTimeout(finish, 3500);
-      const unsubscribe = stream.onBlock((block) => {
-        const chunk = block.subarray(0, samples.length - offset);
-        samples.set(chunk, offset);
-        offset += chunk.length;
-        if (offset === samples.length) finish();
-      });
-      cancelMeasurement = finish;
-    });
-    cancelMeasurement = null;
-    if (stream !== mic) await stream.close();
-    return hz;
+    const measurement = measureA4(stream);
+    cancelMeasurement = measurement.cancel;
+    try {
+      return await measurement.result;
+    } finally {
+      if (cancelMeasurement === measurement.cancel) cancelMeasurement = null;
+      if (stream !== mic) await stream.close();
+    }
   }
   // A generated sight-reading exercise is a theory lesson without a lesson id.
   const lessonKeys = !!(piece.lesson || piece.sightReading);

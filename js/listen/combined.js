@@ -22,6 +22,16 @@ export function assist(event, target, frames, peaksAt, review) {
       if (!result.complete || !event.heard?.includes(key) || !attack || attack.confidence[key] < .9 ||
           allowed.some(f => Math.abs(f.at - attack.at) <= 160 && f.notes.some(k => k !== key))) return event;
     }
+    // The chord check is deliberately cautious about octave overtones.
+    // In melody practice, two distinct simultaneous model attacks can
+    // still indicate a second pressed key, including a different octave.
+    if (attack && (event.verdict === 'right' || result.complete)) {
+      const simultaneous = allowed.filter(f => Math.abs(f.at - attack.at) <= 66);
+      const strong = simultaneous.flatMap(f => f.notes.filter(n => n !== key && f.confidence[n] >= .9 &&
+        !allowed.some(old => old.at < attack.at - 66 && old.at >= attack.at - 240 && old.active?.includes(n))));
+      if (strong.length) return { type: 'overlap', strike: event.strike,
+        heard: [...new Set([key, ...strong])], extra: true };
+    }
     if (event.verdict === 'right' || event.recovered) {
       // A bass overtone can satisfy the spectral check an octave away.
       // Ask for a retry only if the model clearly prefers the other key.
@@ -58,6 +68,14 @@ export function assist(event, target, frames, peaksAt, review) {
 export function modelRate(rate, cents) {
   const tuned = rate / 2 ** (cents / 1200);
   return tuned >= 16000 && tuned <= 192000 ? tuned : rate;
+}
+
+// Model frames are timestamped at the resampled pitch reference. Map them
+// back to microphone time before comparing an onset with an acoustic strike.
+export function micTime(data, scale, base = 0) {
+  if (scale === 1 && !base) return data;
+  return { ...data, through: base + data.through * scale,
+    frames: data.frames.map(f => ({ ...f, at: base + f.at * scale })) };
 }
 
 export function combinedInput(status, deliver) {
@@ -222,8 +240,9 @@ export function combinedInput(status, deliver) {
         }
         if (!source) return;
         ack = data.seq;
-        through = base + data.through * scale;
-        for (const f of data.frames) frames.push({ ...f, at: base + f.at * scale });
+        const audio = micTime(data, scale, base);
+        through = audio.through;
+        frames.push(...audio.frames);
         frames = frames.filter(f => f.at >= through - 1200);
         flush();
         if (ready && source) recover();

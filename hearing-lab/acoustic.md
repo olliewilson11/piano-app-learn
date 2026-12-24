@@ -2,26 +2,41 @@
 
 ## Current development results
 
-The 98% reliability goal is still open. No new blind set was used for this revision. The latest changes shorten the time that a released pitch can mask a new attack. An upper fifth that shares frequencies with the bass needs evidence across multiple harmonics. Single-note practice can recover an acoustic trigger that was missed and request a retry if the listeners disagree about the octave. All of this uses the existing model on the device.
+**The 98% goal is still open.** The latest WebAssembly replay scored 279/304 (91.8%) on the same performances previously used for independent evaluation. These recordings now serve as regression tests. We kept the unused recordings out of this development cycle. We still lack independently logged key presses on an acoustic piano recorded by a phone.
 
-| Song practice | Previous (`d6c92cd`) | Current |
-| --- | ---: | ---: |
-| Previously evaluated 152 recordings, now a regression test | 276/304 | 276/304 |
-| Validation decisions on 125 paired recordings | 228/250 | 230/250 |
-| Complete C, F and G chords verified | 36/37 | 37/37 |
-| C, F and G omissions or held notes accepted | 0/34 | 0/34 |
-| Melody notes accepted before a chord | 99/133 | 121/133 |
-| Correct note followed by correct chord | 93/124 | 109/124 |
+| Song practice | Last independent test version (`d6c92cd`) | Prior release (`a2f10cb`) | Current |
+| --- | ---: | ---: | ---: |
+| Regression decisions on 152 recorded performances | 276/304 | 276/304 | 279/304 |
+| Validation decisions on 125 other performances | 228/250 | 230/250 | 231/250 |
+| Complete C, F and G chords verified | 36/37 | 37/37 | 37/37 |
+| C, F and G omissions or held notes accepted | 0/34 | 0/34 | 0/34 |
+| Melody notes accepted before a chord | 99/133 | 121/133 | 121/133 |
+| Correct note followed by correct chord | 93/124 | 109/124 | 110/124 |
 
-On the same 152 recordings used in the independent test below, the total stayed at **90.8%**. The current player recognised one more complete chord and also allowed one more extra key. It missed 18 of 152 correct chords. It passed seven of 55 with an extra key, two of 44 with a missing key, one of 18 with a held key and none of 35 substitutions. The lab missed 18 and made nine false passes. Neither path left a trial unanswered.
+The regression run missed **17 correct chords** and made **eight false passes**. The player accepted six of 55 extra keys, two of 44 missing keys, none of 18 held keys and none of 35 substitutions. The lab produced the same totals. The one-sided 95% lower bounds for accepting correct chords and rejecting controls were 83.7% and 90.7%. These describe the replay only, since we have already seen this material.
 
-The current validation result includes **16 missed complete chords and four false passes**. The player accepted three of 43 with a missing key, one of 31 with an extra key, none of 18 held-key controls and none of 33 substitutions. It gave a decision on every trial. The lab made 229/250 correct decisions on the same audio. Both paths verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The 71 C, F and G examples come from 47 performances and informed development. A perfect score on those examples does not establish reliability on new pianos or phone microphones.
+The validation run missed **15 correct chords** and made **four false passes**. The player accepted three of 43 with a missing key, one of 31 with an extra key, none of 18 held keys and none of 33 substitutions. The lab made 230/250 correct decisions. Both paths returned decisions on every trial in both runs. Both verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The 71 C, F and G examples come from 47 performances and informed development.
+
+### What the player sees
+
+The benchmark reports a wrong verdict separately from an ungraded retry. Both withhold credit, so either one is a miss on correct playing. Only a wrong verdict can count against a learner. On an incorrect chord, either prevents a false pass. A missing decision always fails. The table shows the first response to each attack, before automatic following or subsequent attempts.
+
+| Replay | Played | Advanced | Wrong verdict | Ungraded retry | No response |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Regression | Correct | 135 | 11 | 6 | 0 |
+| Regression | Incorrect | 8 | 109 | 35 | 0 |
+| Validation | Correct | 110 | 10 | 5 | 0 |
+| Validation | Incorrect | 4 | 96 | 25 | 0 |
+
+None of these advances included unchecked pitches. The CLI also reports any such advances as `uncheckedPass`, a subset of `advanced`.
+
+A held lower key now needs independent acoustic evidence when a higher key could explain its apparent new attack. A short acoustic extra can clear if the model heard the exact chord, found no evidence of that pitch and the sound after the attack does not support it. The checks can still miss a quiet inner voice or a soft repeated note. In melody practice, two strong simultaneous attacks can trigger an ungraded retry even if they are an octave apart. A separate development replay recognised 488/527 correct melody notes as before. It passed 18/175 two-key attacks against single-note targets, down from 22. Four had no decision. These are stationary-target diagnostics and can overlap the development material below.
 
 ### Melody and next-chord exercise
 
 133 of the 640 training clips contain an earlier separated MIDI note between 320 and 960 ms into the excerpt. It must have at least 180 ms since the previous attack and 240 ms until the next. The last eligible note is selected before running recognition. In 124 of those clips the next attack is the labelled chord. The practice listener starts with the melody key and changes target only when it awards credit. The exercise checks untimed microphone advancement with a simulated worker. It excludes app navigation, lesson scoring and automatic following after mistakes.
 
-For each control the test changes the melody target by a semitone or an octave using the audio file digest. At the marked note, the previous player passed four wrong octaves and the current one passed none. In the current run, 12 of 133 controls advanced before the scoring window, and seven had no decision there. A preceding note can genuinely match the control, so early advances are reported separately. Neither group counts as a successful rejection. The current player gave no decision for three correct targets. We reused the model outputs for the release comparison and spot-checked the replay against the pinned WebAssembly runtime.
+For each control the test changes the melody target by a semitone or an octave using the audio file digest. At the marked note, the player at `d6c92cd` passed four wrong octaves and the current one passed none. In the current run, 12 of 133 controls advanced before the scoring window, and seven had no decision there. A preceding note can genuinely match the control, so early advances are reported separately. Neither group counts as a successful rejection. The current player gave no decision for three correct targets. We reused the model outputs for the release comparison and spot-checked the replay against the pinned WebAssembly runtime.
 
 To reproduce, regenerate the development manifest with the current `paired-train` command below and run the following in the repository. The input is the same audio used in the paired test. The `--melody` exercise cannot be used with the reliability gate.
 
@@ -147,7 +162,13 @@ At −10 cents with the mono mix, the raw model reported C3 G3 C4 E4 and the com
 
 Across 156 replays, no single uniform offset gave the combination of G4 unclear, F verified and D4 unclear. None of the 54 tests with the top key removed earned a complete pass. These controlled checks reuse the same source notes and cannot establish how often acoustic pianos will pass.
 
-The lab tests against the default pitch reference. The Coach tuning setting feeds the usual listener in songs and lessons. The live lab report has no measured tuning offset, per-key level or recording from which to establish why a particular note was missed.
+### Matching the tuning in the lab and in songs
+
+The current lab uses the saved Coach reference for live microphone input. The fixed device examples still use 440 Hz. In both the player and the lab the model receives pitch-corrected audio. Its timestamps are converted back to the microphone clock. The acoustic peaks use the same correction. The copyable report includes the reference and capture rate. It contains no audio.
+
+We replayed both channels described above at seven uniform offsets from −40 to +20 cents in 10-cent increments. Each offset has three chords in each mix, plus six replays without the top key. We compared 440 Hz with the nearest whole-Hz A4 for that offset (430, 432, 435, 437, 440, 443 and 445 Hz). The two configurations share the zero-offset run. The lab and player each verified 28/42 complete mixes at 440 Hz and 42/42 with matching tuning. Neither accepted an omission. At −40 cents the default setting produced no decision on all six complete chords and all six omissions, so those omissions cannot count as successful rejections. The matching setting gave a decision on every trial.
+
+This test supplies the reference in advance. It measures the effect of correct calibration, not the accuracy of automatic A4 measurement. The same few source recordings are reused. An individual string can still be sharp or flat relative to the piano's A4. To reproduce, run each tuning command below once per reference with `--a4=432` or the corresponding value and compare the matching `whole` and `omitted` rows. Use one fixed A4 value for an entire benchmark. Never choose a reference by trying to improve results on a holdout.
 
 ## Reproduce the checks
 

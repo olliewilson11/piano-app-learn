@@ -60,7 +60,13 @@ export function inPhrase(keys, reading, frames, peaksAt) {
         const rising = harmonics.filter(p => p.rising).length;
         const corroborated = scores.filter(s => s >= .005).length > 1;
         const fundamental = harmonics[0];
-        if (ringing) {
+        if (ringing && lower && !upper && peak < .35) {
+          // A held bass can swell as the upper keys arrive. Count
+          // a rise only when at least one partial belongs to the bass.
+          const voices = group.flatMap(f => f.notes).filter(k => k !== n);
+          found = peak >= .10 && rising >= 2 && fundamental.present &&
+            harmonics.some((p, i) => p.rising && p.level > .04 && independentPartial(n, i + 1, voices));
+        } else if (ringing) {
           found = peak >= .35 || (peak >= .10 && rising >= 2 && fundamental.present) ||
             (upper && peak >= .18 && fundamental.rising);
         } else if (keys.includes(n - 19)) {
@@ -164,22 +170,25 @@ export class AttackHistory {
   }
 }
 
+// A higher partial of one key can also be the fundamental of another.
+function independentPartial(note, order, others) {
+  const hz = frequency(note) * order;
+  return !others.some(k => {
+    const ratio = hz / frequency(k);
+    return Math.abs(1200 * Math.log2(ratio / Math.round(ratio))) < 30;
+  });
+}
+
 // Piano attacks can throw a burst of neighbouring model pitches on a
 // phone mic. A genuinely independent extra should have a fundamental
 // or independent low partials after the initial key noise.
-export function sustainedExtra(n, keys, at, peaksAt) {
+export function sustainedExtra(n, keys, at, peaksAt, { disputed = false } = {}) {
   if (!peaksAt) return true;
   const sound = peaksAt(at + 100);
-  if (!sound.peaks?.length) return true;
+  if (!sound?.peaks?.length) return true;
   const level = hz => amplitude(sound, hz);
   const top = Math.max(...sound.peaks.map(p => p.a));
   const f = frequency(n);
-  if (level(f) >= .06 * top) return true;
-  return [2, 3, 4, 5].filter(h => {
-    const shared = keys.some(k => {
-      const ratio = h * f / frequency(k);
-      return Math.abs(1200 * Math.log2(ratio / Math.round(ratio))) < 30;
-    });
-    return !shared && level(h * f) > .04 * top;
-  }).length >= 2;
+  if (level(f) >= .06 * top && (!disputed || independentPartial(n, 1, keys))) return true;
+  return [2, 3, 4, 5].filter(h => independentPartial(n, h, keys) && level(h * f) > .04 * top).length >= 2;
 }

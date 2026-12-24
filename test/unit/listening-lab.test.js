@@ -231,3 +231,35 @@ test('one uncovered note needs both a local transient and new pitch energy', asy
   src.fluxFloor = 9;
   assert.deepEqual(recover(.1), []);
 });
+
+test('a quiet held bass cannot borrow two rising harmonics from the higher octave', () => {
+  const keys = [48, 60];
+  const frames = [{ ...hit(288, []), active: [48] }, hit(416, [60], { 48: .24 })];
+  const held = { f: 130.81, a: .3 };
+  const peaks = [held, { f: 261.63, a: 1 }, { f: 523.25, a: .5 }];
+  const listen = () => reviewChord(keys, overlap, frames, t => ({ peaks: t < 300 ? [held] : peaks }));
+  assert.deepEqual(listen().unresolved, [48]);
+  peaks.push({ f: 392.43, a: .2 });
+  assert.equal(listen().complete, true);
+  peaks.pop();
+  frames[1] = hit(416, keys);
+  assert.equal(listen().complete, true);
+});
+
+test('a transient extra can clear only with an exact model attack and a clean note body', () => {
+  const reading = { ...overlap, wrong: [66] };
+  const peaks = [{ f: 130.81, a: 1 }, { f: 392, a: .7 }];
+  const listen = (frame, get = () => ({ peaks })) => reviewChord(chord, reading, [frame], get, hands);
+  const full = hit(416, chord);
+  assert.equal(listen(full).complete, true);
+  assert.deepEqual(listen(full, () => ({})).unexpected, [66]);
+  assert.deepEqual(listen({ ...full, active: [66] }).unexpected, [66]);
+  assert.deepEqual(listen(hit(416, chord, { 66: .04 })).unexpected, [66]);
+  assert.deepEqual(listen(hit(416, [48, 60, 64])).unexpected, [66]);
+  assert.deepEqual(listen(hit(416, [...chord, 73])).unexpected, [66]);
+  peaks.push({ f: 369.99, a: .12 });
+  assert.deepEqual(listen(full).unexpected, [66]);
+  peaks.pop();
+  peaks.push({ f: 739.98, a: .1 }, { f: 1109.97, a: .15 });
+  assert.deepEqual(listen(full).unexpected, [66]);
+});

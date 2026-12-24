@@ -6,16 +6,27 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assets, verify } from '../hearing-lab/assets.js';
 import { createListener, resampler, FRAME_MS } from '../hearing-lab/model.js';
-import { byOutcome, independentPairs, pairedMetrics } from './listener-metrics.mjs';
+import { modelRate } from '../js/listen/combined.js';
+import { byOutcome, independentPairs, pairedMetrics, practiceOutcome } from './listener-metrics.mjs';
 import { matchedDecision, passageResult, replayListener } from './replay-listener.mjs';
 
-const [modelDir, directory, ...options] = process.argv.slice(2);
+const [modelDir, directory, ...args] = process.argv.slice(2);
+// Match the one saved Coach setting for the whole run. Never infer it
+// from the target chord, file name or performance labels.
+const references = args.filter(arg => arg.startsWith('--a4='));
+const options = args.filter(arg => !references.includes(arg));
+const hz = references.length ? Number(references[0].slice(5)) : 440;
+if (references.length > 1 || !Number.isInteger(hz) || hz < 430 || hz > 446) {
+  throw Error('Use one A4 frequency in whole Hz from 430 to 446');
+}
+const tuneCents = 1200 * Math.log2(hz / 440);
+if (references.length) console.log('A4 reference · ' + hz + ' Hz');
 const melodyTest = options.includes('--melody');
 if (melodyTest && (options.includes('--cold') || options.includes('--require-98'))) {
   throw Error('The melody exercise uses full development clips only');
 }
 if (!directory || options.some(o => !['--details', '--cold', '--require-98', '--melody'].includes(o))) {
-  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--details] [--cold] [--require-98] [--melody]');
+  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--a4=440] [--details] [--cold] [--require-98] [--melody]');
 }
 const files = assets.map(asset => resolve(modelDir, asset.name));
 const [, wasm, model] = await Promise.all(assets.map(async (asset, i) => verify(asset, await readFile(files[i]))));
@@ -63,14 +74,14 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
   for (let i = 0; i < data.length; i += 4) {
     pcm[i / 4] = (data.readInt16LE(i) + data.readInt16LE(i + 2)) / 65536;
   }
-  const { batches, attacks } = await infer(pcm, sr);
+  const { batches, attacks } = await infer(pcm, modelRate(sr, tuneCents));
   if (melodyTest) {
     const { pitch, adjacent } = melody;
     // Use the file digest alone to choose a neighbouring key or octave.
     const distance = parseInt(sha256[0], 16) % 2 ? 1 : 12;
     const wrong = pitch + (pitch < 62 ? distance : -distance);
     const run = async key => {
-      const { practice } = await replayListener(pcm, sr, [key], batches, score);
+      const { practice } = await replayListener(pcm, sr, [key], batches, score, tuneCents);
       return passageResult(practice, melody.onsetMs, onsetMs);
     };
     const positive = await run(pitch), negative = await run(wrong);
@@ -91,20 +102,24 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
   const tests = [[label, score]];
   if (control) tests.push([error, control]);
   for (const [kind, keys] of tests) {
-    const replay = await replayListener(pcm, sr, keys, batches);
+    const replay = await replayListener(pcm, sr, keys, batches, null, tuneCents);
     // Score only the first matched verdict. Never substitute an earlier
     // resonance or cherry-pick the best reading from multiple attempts.
     const at = onsetMs - (cold ? 1000 : 0);
     const { result, usual, song } = matchedDecision(replay, at);
-    const modelNotes = [...new Set(attacks.filter(e => e.at >= at + 70 && e.at <= at + 500).flatMap(e => e.notes))];
+    const modelNotes = [...new Set(attacks.filter(e => {
+      const time = e.at * modelRate(sr, tuneCents) / sr;
+      return time >= at + 70 && time <= at + 500;
+    }).flatMap(e => e.notes))];
     const summary = totals[group + ' ' + kind] ??= {
-      trials: 0, verified: 0, noReading: 0, advanced: 0, noSongDecision: 0, topUnclear: 0, modelTop: 0, modelAll: 0, usualAll: 0,
+      trials: 0, verified: 0, noReading: 0, advanced: 0, uncheckedPass: 0, wrong: 0, retry: 0, noSongDecision: 0,
+      topUnclear: 0, modelTop: 0, modelAll: 0, usualAll: 0,
     };
     summary.trials++;
     if (result?.complete) summary.verified++;
     if (!result) summary.noReading++;
-    if (!song) summary.noSongDecision++;
-    if (song?.verdict === 'right') summary.advanced++;
+    summary[practiceOutcome(song)]++;
+    if (song?.verdict === 'right' && song.unchecked?.length) summary.uncheckedPass++;
     if (result?.unresolved.includes(keys.at(-1))) summary.topUnclear++;
     if (modelNotes.includes(keys.at(-1))) summary.modelTop++;
     if (keys.every(k => modelNotes.includes(k))) summary.modelAll++;

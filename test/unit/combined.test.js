@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assist, combinedInput } from '../../js/listen/combined.js';
+import { assist, combinedInput, micTime } from '../../js/listen/combined.js';
 import { reviewChord } from '../../hearing-lab/review.js';
 import { StepListener } from '../../js/listen/stream.js';
 
@@ -203,4 +203,33 @@ test('strong octave disagreement asks for a retry without inventing a mistake', 
   assert.equal(check([hit(512, [48])]), good);
   assert.equal(check([{ ...hit(416, [48]), confidence: { 48: .8, 60: .15 } }]), good);
   assert.equal(check([hit(416, [60])]), good);
+});
+
+test('melody practice disputes a newly struck octave but allows a held or unselected hand', () => {
+  const target = { notes: [60] };
+  const note = { type: 'verdict', strike: .25, verdict: 'right', heard: [60], wrong: [], unchecked: [] };
+  const listen = (frames, step = target) => assist(note, step, frames, null, reviewChord);
+  const both = hit(416, [48, 60]);
+  const conflict = listen([both]);
+  assert.equal(conflict.type, 'overlap');
+  assert.equal(conflict.verdict, undefined);
+  assert.deepEqual(conflict.heard, [60, 48]);
+  assert.equal(listen([both], { ...target, sounding: [48] }), note);
+  assert.equal(listen([{ ...hit(320, []), active: [48] }, both]), note);
+  assert.equal(listen([hit(416, [60]), hit(544, [72])]), note);
+  assert.equal(listen([{ ...both, confidence: { 48: .55, 60: .99 } }]), note);
+});
+
+test('lab and practice keep tuned model timings on the microphone clock across a long session', () => {
+  const data = { id: 1, seq: 91, frames: [{ at: 3600000, notes: [60] }], through: 3600032 };
+  assert.equal(micTime(data, 1), data);
+  const scale = 440 / 432;
+  const lab = micTime(data, scale);
+  const song = micTime(data, scale, 730);
+  assert.equal(lab.through, data.through * scale);
+  assert.equal(lab.frames[0].at, data.frames[0].at * scale);
+  assert.equal(song.through, lab.through + 730);
+  assert.equal(song.frames[0].at, lab.frames[0].at + 730);
+  assert.equal(data.frames[0].at, 3600000);
+  assert.equal(song.seq, data.seq);
 });

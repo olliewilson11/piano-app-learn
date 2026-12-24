@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byOutcome, independentPairs, lower95, pairedMetrics } from '../../tools/listener-metrics.mjs';
+import { byOutcome, independentPairs, lower95, pairedMetrics, practiceOutcome } from '../../tools/listener-metrics.mjs';
 import { matchedDecision, passageResult } from '../../tools/replay-listener.mjs';
 
 test('a missing decision fails both types of trial and a false pass counts against rejection', () => {
@@ -32,6 +32,10 @@ test('a later retry cannot replace the first matched verdict', () => {
   }, 500);
   assert.equal(result.complete, false);
   assert.equal(song.type, 'overlap');
+  assert.equal(practiceOutcome(song), 'retry');
+  assert.equal(practiceOutcome({ verdict: 'wrong', unchecked: [48] }), 'wrong');
+  assert.equal(practiceOutcome({ verdict: 'right' }), 'advanced');
+  assert.equal(practiceOutcome(undefined), 'noSongDecision');
 });
 
 test('a melody and its following chord must both advance at their own attacks', () => {

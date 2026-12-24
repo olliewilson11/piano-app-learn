@@ -60,6 +60,13 @@
         <div class="reading"><span>Piano model</span><strong id="model">—</strong></div>
         <div class="reading"><span>Usual listener</span><strong id="standard">—</strong></div>
         <p id="live-speed" hidden></p>
+        <details id="calibration">
+          <summary id="tuning">Piano tuning</summary>
+          <p class="small">With the microphone on, tap Measure A4 and hold the A above middle C for two seconds. It’s the white key between the second and third black keys in a group of three.</p>
+          <button class="secondary" id="measure" disabled>Measure A4</button>
+          <p id="measurement" class="small" role="status"></p>
+          <button id="apply" hidden></button>
+        </details>
         <p class="small">“Unclear” means we couldn’t verify a key. The listener always checks all four notes, even when you deliberately leave one out.</p>
       </section>
       <button class="secondary" id="copy">Copy test results</button>

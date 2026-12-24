@@ -3,7 +3,7 @@
 // there is no network or CPU backlog. No reference timestamps enter here.
 import { ChordListener } from '../hearing-lab/review.js';
 import { StepListener } from '../js/listen/stream.js';
-import { combinedInput } from '../js/listen/combined.js';
+import { combinedInput, micTime } from '../js/listen/combined.js';
 import { FRAME_MS } from '../hearing-lab/model.js';
 
 function step(notes) {
@@ -13,8 +13,9 @@ function step(notes) {
 
 // An optional following chord exercises the untimed player's target
 // changes. Advance on a pass, never on the known time of the next attack.
-export async function replayListener(pcm, rate, keys, batches, following = null) {
-  const current = following ? new StepListener({ sampleRate: rate }) : new ChordListener(rate, keys, step(keys).hands);
+export async function replayListener(pcm, rate, keys, batches, following = null, tuneCents = 0) {
+  const current = following ? new StepListener({ sampleRate: rate, tuneCents })
+    : new ChordListener(rate, keys, step(keys).hands, tuneCents);
   if (following) current.expect(step(keys));
   let position = 0;
   const readings = [], results = [], practice = [];
@@ -48,7 +49,10 @@ export async function replayListener(pcm, rate, keys, batches, following = null)
       }
       const frames = batches[b];
       through += frames.length * FRAME_MS;
-      if (!following) results.push(...current.update(frames, through));
+      if (!following) {
+        const live = micTime({ frames, through }, current.modelRate / rate);
+        results.push(...current.update(live.frames, live.through));
+      }
       worker.onmessage({ data: { type: 'listening', id: worker.id, seq: b + 1, frames, through } });
     }
     return { readings, results, practice };
