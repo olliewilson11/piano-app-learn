@@ -484,3 +484,49 @@ test('ambiguous replay and forward matches do not move the score', () => {
   assert.equal(s.followMiss(miss, missAt(74, 2)), null);
   assert.equal(s.current.index, 2);
 });
+
+test('an unclear chord can follow a distinct next attack without awarding the chord or a clean bar', () => {
+  const s = new Session(STEPS);
+  const pending = s.partialChord({ type: 'overlap', strike: 1, heard: [48] });
+  assert.deepEqual(pending.missing, [72]);
+  assert.equal(s.current.index, 0);
+  const deferred = s.followPartial(pending, missAt(74, 1.67), true);
+  assert.deepEqual(deferred, { bar: 0, keys: ['0:0', '0:1'] });
+  assert.equal(s.current.index, 1);
+  assert.equal(play(s, 5).finished, false);
+  assert.equal(s.checking, true);
+  assert.deepEqual(s.current.notes, [48, 72]);
+  assert.equal(s.partialChord({ type: 'overlap', strike: 6, heard: [72] }), null);
+  assert.equal(play(s, 1).finished, true);
+  assert.deepEqual(s.cleanBars, [1]);
+});
+
+test('an ambiguous partial, staggered hand, wrong next key or late note cannot move the marker', () => {
+  const s = new Session(STEPS);
+  const event = { type: 'overlap', strike: 1, heard: [72] };
+  for (const change of [{ extra: true }, { octave: true }, { heard: [48, 72] }, { heard: [] },
+    { heard: [74] }, { heard: [72, 73] }, { verdict: 'wrong' }])
+    assert.equal(s.partialChord({ ...event, ...change }), null);
+  const p = s.partialChord({ type: 'unclear', partial: [72], strike: 1 });
+  const next = missAt(74, 1.6);
+  for (const change of [{ strike: 1.23 }, { strike: 4 }, { verdict: 'right' }, { unchecked: [48] },
+    { heard: [72, 74] }, { wrong: [74, 79] }, { recovered: true }, { advice: { heard: [74, 75] } }])
+    assert.equal(s.followPartial(p, { ...next, ...change }, false), null);
+  assert.equal(s.current.index, 0);
+  s.setLoop(0);
+  assert.equal(s.followPartial(p, next, false), null);
+  assert.equal(s.partialChord(event), null);
+  const repeat = new Session([STEPS[0], { ...STEPS[1], notes: [note(72, 0, '1:0')] }]);
+  assert.equal(repeat.partialChord(event), null);
+});
+
+test('a partial chord in free play never forces a return or completes the last step alone', () => {
+  const s = new Session(STEPS);
+  const p = s.partialChord({ type: 'overlap', strike: 1, heard: [72] });
+  assert.ok(s.followPartial(p, missAt(74, 2), false));
+  play(s, 4);
+  assert.equal(s.partialChord({ type: 'overlap', strike: 7, heard: [79] }), null);
+  assert.equal(s.resting, false);
+  assert.equal(play(s, 1).finished, true);
+  assert.deepEqual(s.cleanBars, [1]);
+});

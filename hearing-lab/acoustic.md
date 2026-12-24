@@ -16,6 +16,22 @@ In the original [C, F and G study](#original-three-chord-study), a fresh run of 
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
 
+### When the top of a chord disappears
+
+A quiet G4 above C3 and C4 can blend into the overtones of those two strings. The combined listener now checks two spectra from the same strike. When every other key has a clear attack, it checks whether the seventh and eighth or ninth partials fit the same string in both windows. Higher partials of a stiff piano string tend to run progressively sharp. A lone, unusually sharp seventh above a weak fundamental can also indicate that a bass overtone fooled the model. The second window ends 264 ms after the acoustic strike, inside the existing 288 ms minimum chord review window. This adds computation only on candidate chords and requires no extra model inference.
+
+The [upper-key balance exercise](#what-if-the-top-note-is-quieter) replays 13 four-note voicings at four start offsets. We kept the model predictions fixed and compared the first song decision with release `637ced5`. The omission check also counts any late credit.
+
+| Condition | Previous correct decisions | Updated correct decisions |
+| --- | ---: | ---: |
+| Complete, usual volume | 51/52 | 51/52 |
+| Complete, top note 9 dB softer | 35/52 | 48/52 |
+| Top note absent, credit withheld | 45/52 | 51/52 |
+
+Five complete chords still needed another try and one omission received credit. These are development samples. The test reuses the same keys at several offsets and does not measure accuracy across acoustic pianos or phones.
+
+In Note by note, an ungraded partial chord can now be followed by a distinct, exactly matched next step. The previous chord stays grey. It earns no credit, adds no error and breaks a clean streak. A guided lesson must verify the chord before completion. This is separate from recognition and contributes no passes to the table.
+
 ### How much time does the listener need?
 
 The worker now skips multiplications by zero in one large layer of the piano model. A [local comparison](README.md#timing-and-model-checks) with the previous FFT worker on 18 interrupted exercises checked every active key, new attack and reported confidence. All 786 frames agreed. The quiet interval, first new strike and decay in a separate wake-up check also agreed. This checks computational consistency. Both workers can still mishear the same chord.

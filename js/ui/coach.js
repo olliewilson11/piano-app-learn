@@ -141,7 +141,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     [
       'follow',
       'Follow my playing',
-      'In Note by note, the mic can follow you past a miss or back to a short replay. Lessons check missed notes at the end. Turn off to wait for every note.',
+      'In Note by note, retry or keep playing. When the next step is clear, an unconfirmed chord stays grey and unscored. Lessons check it at the end. Turn off to wait for every note.',
     ],
     ['fade', 'Fade hints', 'Hide note names in clean bars until you miss a note.'],
     ['labels', 'Names on the score', 'Show the next notes below the current bar.'],

@@ -52,6 +52,12 @@ export function showResults(panel, result, practise, retry) {
           ' notes could not be verified by the microphone and were excluded from pitch scoring.',
       }),
     );
+  if (result.unclearBars?.length)
+    panel.append(el('p', {
+      textContent: 'The mic heard only part of a chord in ' +
+        (result.unclearBars.length === 1 ? 'bar ' : 'bars ') +
+        result.unclearBars.map(bar => bar + 1).join(', ') + '. Those attempts were left unscored.',
+    }));
   if (result.extras)
     panel.append(el('p', { textContent: result.extras + ' extra notes outside the timing windows.' }));
   if (bars.length)

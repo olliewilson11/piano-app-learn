@@ -378,6 +378,60 @@ function maskedFifths(keys, reading, frames, peaksAt) {
   });
 }
 
+// The bass's third partial can hide an entire upper fifth. Piano
+// strings are stiff, so the higher partials of a *separate* string
+// sharpen roughly as the square of their order. Look for the same
+// series twice in the existing spectra, below the normal peak floor.
+// A single loud bass partial or a single model frame cannot supply it.
+function upperString(keys, reading, frames, peaksAt, result) {
+  const high = Math.max(...keys), low = high - 19;
+  if (!keys.includes(low) || !keys.includes(high - 7) || result.unexpected.length ||
+      result.disputed || reading.wrong?.length ||
+      (!result.complete && (result.unresolved.length !== 1 || result.unresolved[0] !== high))) return;
+  const first = firstAttack(reading, frames);
+  if (!first || frames.some(f => f.at < first.at - 34 && f.at >= first.at - 480 &&
+      (f.active?.includes(high) || f.notes.includes(high)))) return;
+  const onset = frames.filter(f => Math.abs(f.at - first.at) <= 66);
+  if (!keys.every(n => n === high || onset.some(f => f.notes.includes(n) && f.confidence[n] >= .5))) return;
+  const hz = frequency(high);
+  let prior;
+  function evidence(at) {
+    const sound = peaksAt(at);
+    if (!sound?.spec || !sound.peaks?.length) return;
+    const top = Math.max(...sound.peaks.map(p => p.a));
+    const base = amplitude(sound, hz);
+    if (base < .1 * top || amplitude(sound, hz * 2) < .04 * top) return;
+    // Only weak fundamentals qualify for the bass-only veto below.
+    if (result.complete && base >= .25 * top) return;
+    prior ??= peaksAt(first.at - 210)?.spec;
+    const { peaks } = pickPeaks(sound.spec, null, { relFloorDb: -50, fmin: hz * 6.8, fmax: hz * 9.25 });
+    const offsets = h => peaks.filter(p => p.a > .004 * top &&
+      Math.abs(p.f / (hz * h) - 1) < .022 && (!prior || p.a > 2 * levelAt(prior, p.f, 6)))
+      .map(p => 1200 * Math.log2(p.f / (hz * h)));
+    const seventh = offsets(7);
+    const series = [];
+    for (const cents of seventh) {
+      if (cents < 1 || cents > 24) continue;
+      for (const h of [8, 9]) {
+        const predicted = cents * (h * h - 1) / 48;
+        if (offsets(h).some(c => Math.abs(c - predicted) < 3)) series.push({ h, cents });
+      }
+    }
+    // Only a sharp, isolated seventh above a weak fundamental is
+    // consistent with the bass alone. A missing frequency band is neutral.
+    return { series, sharp: seventh.some(c => c > 25) && !seventh.some(c => Math.abs(c) < 24) &&
+      !offsets(9).some(c => c > 0 && c < 30) };
+  }
+  // Place both windows on the acoustic strike, independent of which
+  // 32 ms model frame saw the loudest note. Both finish before 288 ms.
+  const a = evidence(reading.at + 148);
+  if (!a) return;
+  const b = evidence(reading.at + 244);
+  if (!b) return;
+  if (a.series.some(x => b.series.some(y => x.h === y.h && Math.abs(x.cents - y.cents) < 3))) return true;
+  if (a.sharp && b.sharp) return false;
+}
+
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   // The acoustic listener can end a chord early when a new attempt
   // starts outside the hand-spread window. Reserve the new attack's
@@ -392,6 +446,18 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   };
   const result = inPhrase(keys, reading, frames, peaksAt) ??
     isolatedChord(keys, reading, frames, peaksAt, hands);
+  if (peaksAt && keys.length >= 3) {
+    const upper = upperString(keys, reading, frames, peaksAt, result);
+    if (upper === true && !result.complete) {
+      result.complete = true;
+      result.heard = [...keys];
+      result.unresolved = [];
+    }
+    if (upper === false && result.complete) {
+      const high = Math.max(...keys);
+      return { ...result, complete: false, heard: keys.filter(n => n !== high), unresolved: [high], disputed: true };
+    }
+  }
   if (!result.complete || !peaksAt || keys.length < 3) return result;
   const disputed = new Set(heldOctaves(keys, reading, frames, peaksAt));
   for (const key of maskedFifths(keys, reading, frames, peaksAt)) disputed.add(key);

@@ -180,3 +180,45 @@ test('both hands can lead in the same bar without skipping the repeated E or log
     assert.deepEqual(errors, []);
   }, { mobile: true });
 });
+
+test('a partial chord can be retried or followed, without counting it as correct or wrong', async () => {
+  await withPage(async (page, url, errors) => {
+    // Supply the disputed reading at the microphone boundary. The score,
+    // player, preferences and practice history are the real mobile app.
+    await page.route('**/js/listen/combined.js', route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `export function combinedInput(status, deliver) {
+        window.readChord = deliver;
+        return { attach() {}, enable() {}, close() {}, reset() {}, block() {}, check() {} };
+      }`,
+    }));
+    await song(page, url, false, true);
+    const cue = page.locator('.cue');
+    const heard = page.locator('.heard');
+    const feedback = page.locator('.feedback');
+    const feed = e => page.evaluate(event => window.readChord(event), e);
+    const clear = (heard, strike) => feed({ type: 'verdict', strike, heard, verdict: 'right', missing: [], wrong: [], unchecked: [] });
+    await feed({ type: 'overlap', strike: 2, heard: [48] });
+    await expectResponse(cue, /Next C3 E4/);
+    await clear([48, 64], 2.5);
+    await clear([64], 3);
+    await feed({ type: 'overlap', strike: 3.5, heard: [52] });
+    await expectResponse(cue, /Next E3 F4/);
+    await expectResponse(heard, 'Heard E3');
+    await expectResponse(feedback, /Couldn’t confirm F4/);
+    await feed({ type: 'verdict', strike: 4.1, verdict: 'wrong', heard: [67], wrong: [67], missing: [52, 65], unchecked: [] });
+    await expectResponse(cue, /Bar 2 · Next D3 G4/);
+    await expectResponse(feedback, /Unclear chord left grey/);
+    await expectResponse(heard, 'Heard G4');
+    await click(page, 'Back');
+    const report = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0]);
+    assert.equal(report.attempts, 3);
+    assert.equal(report.correct, 3);
+    assert.equal(report.longest, 2);
+    assert.equal(report.uncertain, 2);
+    assert.deepEqual(report.unclearBars, [0]);
+    assert.equal(report.clean, 0);
+    assert.deepEqual(report.errors, {});
+    assert.deepEqual(errors, []);
+  }, { mobile: true });
+});

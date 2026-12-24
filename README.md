@@ -58,11 +58,11 @@ The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hea
 
 **Coach → Show heard notes** shows the last detected key or chord beside the score. For example, if **Next** says E4 and **Heard** says F4, check the key you pressed. The microphone can mistake a ringing string or room noise for a note. **Unclear** means it could not identify a pitch. With MIDI, the display shows the keys reported by the instrument. You can also hide or show it in the guided Piano year exercises.
 
-For two-handed chords in **Note by note**, the microphone checks the notes on each staff together. Either hand can land first. If it can’t distinguish a hand from the other hand’s overtones, the marker waits without recording a mistake. Release the pedal and play the chord again with one hand a little ahead of the other. Individual notes that remain uncertain can stay grey even when the marker moves on. In timed modes the written beat still determines which notes belong together.
+For two-handed chords in **Note by note**, either hand can land first. If the mic hears only part of a chord, try again with the pedal up or let one hand land slightly ahead. When following is enabled, you can also play on. If the next step is distinct and the mic hears it clearly, the unresolved chord stays grey. Results lists the bar and excludes that attempt from scoring. Guided lessons return to the chord at the end. A repeated key, an extra note or an ambiguous match can still require a retry.
 
 **Coach → Follow my playing** is on by default for microphone practice in **Note by note**. After a miss, retry the highlighted note or carry on. The marker can catch up by one missed step. Playing two distinct notes from a recent phrase can also bring the marker back. It looks for a unique match within six earlier steps in this bar or the previous one, with no more than 2.5 seconds between strikes. If the match is ambiguous the marker waits.
 
-The miss still counts in Results. Guided lessons bring you back to missed steps at the end. Turn following off to wait for every note. Loops, independent checks, individual Piano year exercises, MIDI and screen keys keep their own checks. Timed modes keep moving to the beat. Both settings are saved on this device. The matching runs locally and does not store recordings.
+A confirmed wrong note still counts in Results. Guided lessons bring you back to missed steps at the end. Turn following off to wait for every note. Loops, independent checks, individual Piano year exercises, MIDI and screen keys keep their own checks. Timed modes keep moving to the beat. Both settings are saved on this device. The matching runs locally and does not store recordings.
 
 ## Practice modes
 

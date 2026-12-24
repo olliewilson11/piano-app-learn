@@ -85,6 +85,37 @@ export class Session {
     this.pos = start;
   }
 
+  // An incomplete, ungraded mic reading is different from a wrong key.
+  // It can anchor the next step only if that step has a distinct attack.
+  partialChord(event) {
+    if (this.looping || this.checking || this.resting || this.pos < 0 ||
+        event.extra || event.octave || event.verdict || !Number.isFinite(event.strike)) return null;
+    const heard = event.type === 'overlap' ? event.heard : event.partial;
+    const { notes, index } = this.current;
+    if (!heard?.length || notes.length < 2 || heard.some(n => !notes.includes(n))) return null;
+    const missing = notes.filter(n => !heard.includes(n));
+    const next = this._from(this.pos + 1);
+    if (!missing.length || next < 0) return null;
+    const target = ascending(this._mine(this.steps[next]).map(n => n.midi));
+    if (target.every(n => notes.includes(n))) return null;
+    return { index, strike: event.strike, missing, target, next };
+  }
+
+  followPartial(previous, now, checkLater) {
+    if (!previous || this.looping || this.checking || this.resting || previous.index !== this.current?.index ||
+        now.verdict !== 'wrong' || now.unchecked.length || now.decay || now.recovered ||
+        !(now.strike - previous.strike >= .33 && now.strike - previous.strike <= 2.5)) return null;
+    const { target, next } = previous;
+    const exact = heard => heard?.length === target.length && target.every(n => heard.includes(n));
+    if (!exact(now.heard) || (now.advice && !exact(now.advice.heard)) ||
+        !now.wrong.length || now.wrong.some(n => !target.includes(n))) return null;
+    const step = this.steps[this.pos];
+    if (checkLater) this.toCheck.add(this.pos);
+    this.slipped = this.visits[this.pos] === this.visits[next];
+    this.pos = next;
+    return { bar: step.bar, keys: this._mine(step).map(n => n.key) };
+  }
+
   /**
    * A first miss has already been marked. If the next microphone strike
    * unambiguously belongs nearby, position the marker before grading it.

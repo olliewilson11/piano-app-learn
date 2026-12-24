@@ -1136,3 +1136,31 @@ test('a ringing upper octave needs a new strike, with room for quiet repeats', (
   frames.splice(0, 4, hit(544, [60]));
   assert.equal(read(ringing).complete, true);
 });
+
+test('a quiet G4 can separate from C3 without crediting a missing, held or substituted key', async () => {
+  const { mixNote, rate } = await import('../../tools/chord-fixtures.mjs');
+  const keys = [48, 60, 64, 67];
+  const reading = { type: 'overlap', at: 263, heard: [48, 60, 64] };
+  const hands = [[48], [60, 64, 67]];
+  // Hold the model output constant. Only the sampled piano changes.
+  const attacks = [{ at: 416, notes: [48, 60, 64], active: [48, 60, 64],
+    confidence: { 48: .99, 60: .99, 64: .99 } }];
+  function check(upper, options = {}) {
+    const pcm = new Float32Array(rate);
+    for (const key of reading.heard) mixNote(pcm, key, .25, .25);
+    if (upper) mixNote(pcm, upper, .25, .25 * 10 ** (-9 / 20));
+    const inspect = t => {
+      if (options.dropTail && t > reading.at + 200) return {};
+      return pitchPeaks(pcm.subarray(Math.round((t - 120) * rate / 1000), Math.round((t + 20) * rate / 1000)), rate);
+    };
+    return reviewChord(keys, { ...reading, ...options.reading }, options.frames || attacks, inspect, hands);
+  }
+  assert.deepEqual(check(67).heard, keys);
+  assert.equal(check(67).complete, true);
+  assert.equal(check(null).complete, false);
+  assert.equal(check(66).complete, false);
+  assert.equal(check(68).complete, false);
+  assert.equal(check(67, { dropTail: true }).complete, false);
+  assert.equal(check(67, { reading: { wrong: [68] } }).complete, false);
+  assert.equal(check(67, { frames: [{ at: 300, active: [67], notes: [], confidence: {} }, ...attacks] }).complete, false);
+});

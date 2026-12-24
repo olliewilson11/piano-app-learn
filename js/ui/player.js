@@ -370,10 +370,10 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     saveProgress(piece.id, { cleanBars: session.cleanBars, hand: session.hand }).catch(() => {});
   };
 
-  let lastMiss = null;
+  let lastMiss = null, partial = null;
   function pauseDetection() {
     check?.flush();
-    lastMiss = null;
+    lastMiss = partial = null;
     expecting = null;
     listener?.expect(null);
     combined.reset();
@@ -404,7 +404,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     midi = null,
     lastReport = null;
   const timed = () => ['Follow along', 'Performance'].includes(mode.value);
-  let attempts, correct, uncertain, trouble, passed, completed, analytics, covered;
+  let attempts, correct, uncertain, trouble, passed, completed, analytics, covered, unclearBars;
   const inputSource = () => (midi ? 'MIDI' : mic ? 'Microphone' : lessonKeys ? 'Keyboard' : null);
   function resetStats() {
     attempts = correct = uncertain = 0;
@@ -413,6 +413,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     covered = new Set();
     passed = new Set();
     completed = new Set();
+    unclearBars = new Set();
   }
   resetStats();
   function track(v, bar, finished, endedBar, index) {
@@ -492,7 +493,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       errors: trouble,
       uncertain,
       resumeBar: barOf(session.current),
-      clean: [...completed].filter((bar) => !trouble[bar]).length,
+      clean: [...completed].filter((bar) => !trouble[bar] && !unclearBars.has(bar)).length,
+      ...(unclearBars.size && { unclearBars: [...unclearBars] }),
       bars: passed.size,
     });
     results.hidden = false;
@@ -688,7 +690,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (!events.length) return;
     if (!mic) primePlayback();
     pressed.clear();
-    lastMiss = null;
+    lastMiss = partial = null;
     resetReadout();
     view.clearAll();
     view.showLoop(null);
@@ -894,6 +896,18 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     // and verdict, including a player moving ahead of the display.
     if (!run && (v.type === 'overlap' || v.type === 'unclear') &&
         !v.heard?.length && v.strike * 1000 < listener?.expectedSince) return;
+    if (!run && (v.type === 'overlap' || v.type === 'unclear')) {
+      partial = canFollow() ? session.partialChord(v) : null;
+      if (partial) {
+        lastMiss = null;
+        readout.show(v.partial ?? v.heard);
+        if (coach.options.feedback) {
+          say('');
+          feedback.textContent = 'Couldn’t confirm ' + noteNames(partial.missing) + '. Retry or keep playing.';
+        }
+        return;
+      }
+    }
     if (v.type === 'overlap') {
       lastMiss = null;
       readout.show(v.heard);
@@ -918,17 +932,27 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     if (!run) {
       if (timed() || !session.current) return;
       const follow = canFollow();
-      const match = follow && session.followMiss(lastMiss, v, !!lesson);
+      const deferred = follow && session.followPartial(partial, v, !!lesson);
+      partial = null;
+      const match = deferred ? 'partial' : follow && session.followMiss(lastMiss, v, !!lesson);
       readout.show(match ? v.heard : shown.heard, !independent && !match && v.verdict === 'wrong');
       if (match) {
-        // The old verdict concerned the held marker. Grade only the
-        // exact new pitches matched by followMiss, never the omitted step.
+        // Grade only the pitches of the matched step. A partial chord
+        // receives neither credit nor an error, even when we move on.
+        if (deferred) {
+          for (const key of deferred.keys) view.mark(key, 'unchecked');
+          uncertain += deferred.keys.length;
+          unclearBars.add(deferred.bar);
+          passed.add(deferred.bar);
+          analytics.breakChain();
+        }
         const matched = { verdict: 'right', wrong: [], missing: [], unchecked: [] };
         if (match === 'pair' || match === 'replay') analytics.reassignExtras(lastMiss.advice?.wrong ?? lastMiss.wrong);
         if (match === 'pair') onVerdict(matched);
         onVerdict(matched);
         if (!session.resting && !session.checking && coach.options.feedback)
-          feedback.textContent = match === 'replay' ? 'Following your restart.' : 'Kept going after a miss.';
+          feedback.textContent = deferred ? (lesson ? 'We’ll check that chord at the end.' : 'Unclear chord left grey.') :
+            match === 'replay' ? 'Following your restart.' : 'Kept going after a miss.';
       } else {
         onVerdict(shown);
         lastMiss = follow && v.verdict === 'wrong' && !session.loop ? v : null;
@@ -960,7 +984,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   }
 
   function resetHints() {
-    lastMiss = null;
+    lastMiss = partial = null;
     pressed.clear();
     misses = 0;
     feedback.textContent = '';
@@ -1087,7 +1111,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     for (const bar of result.clearBars) view.clearBar(bar); // a loop starting again, or a repeat going back
     loopJustCleared = result.loopCleared;
     if (session.checking && result.moved) {
-      feedback.textContent = 'Play the missed notes to finish.';
+      feedback.textContent = unclearBars.has(barOf(session.current))
+        ? 'Check this chord to finish.' : 'Play the missed notes to finish.';
       say('');
     } else if (verdict.verdict === 'right')
       say(

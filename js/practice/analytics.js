@@ -5,6 +5,7 @@ export function practiceStats() {
   const stats = { activeMs: 0, attempts: 0, correct: 0, longest: 0, missed: {}, extra: {} };
   return {
     stats,
+    breakChain() { chain = 0; },
     // A second strike can identify the previous keys as part of the
     // music. Keep the missed target without also counting those keys as extras.
     reassignExtras(notes) {
