@@ -117,7 +117,11 @@ def attacks(score, duration):
             continue
         held = sorted({p for start, p, _, length in notes[max(0, i-100):i]
                        if start + length > t and p not in keys and 36 <= p <= 88})
-        yield round(t, 5), after, keys, held, melody_before(notes, i, round(t, 5))
+        # Repeated attacks and keys already held down are different tests.
+        # Leave 300 ms of context before the first strike in the excerpt.
+        repeated = sorted({p for start, p, _, _ in notes[max(0, i-100):i]
+                           if start >= t - .96 and p in keys})
+        yield round(t, 5), after, keys, held, repeated, melody_before(notes, i, round(t, 5))
 
 
 def contrast(name, keys, held):
@@ -244,7 +248,7 @@ def paired(root, split):
     rng.shuffle(indices)
     for index in indices[:640]:
         path, choices = candidates[index]
-        t, after, keys, held, melody = rng.choice(choices)
+        t, after, keys, held, repeated, melody = rng.choice(choices)
         name = f'{index}-{t}'
         kind, control = contrast(name, keys, held)
         header = read_range(path, 0, 1023)
@@ -258,8 +262,10 @@ def paired(root, split):
         data = read_range(path, first, last)
         label = dict(file=name+'.pcm', path=path, split=split, t=t, sr=sr, keys=keys,
                      group=split, kind='complete', held=held, control=control, error=kind, onsetMs=1260)
-        if split == 'train' and melody:
-            label['melody'] = melody
+        if split == 'train':
+            label['repeated'] = repeated
+            if melody:
+                label['melody'] = melody
         yield label, data
 
 
@@ -281,7 +287,7 @@ SINGLES = {54:203501, 58:203502, 66:203500, 78:203499, 48:203479, 60:203478, 64:
            67:203492, 55:203493, 59:203463, 62:203472, 53:203468, 57:203458}
 
 
-def phones(root):
+def phones(root, repeats=False):
     import numpy as np
     sr = 44100
     hashes = json.loads(Path(__file__).with_name('phone-previews.json').read_text())
@@ -300,20 +306,34 @@ def phones(root):
                                        '-ac', '1', '-ar', str(sr), '-f', 'f32le', '-'])
         return np.frombuffer(raw, dtype='<f4')
 
-    def clip(file, x, group, keys, kind):
+    def clip(file, x, group, keys, kind, onset=260):
         data = np.repeat(np.rint(np.clip(x, -1, 1) * 32767).astype('<i2'), 2).tobytes()
-        return dict(file=file, group=group, keys=keys, sr=sr, kind=kind, onsetMs=260), data
+        return dict(file=file, group=group, keys=keys, sr=sr, kind=kind, onsetMs=onset), data
 
-    for source, events in FIELD.items():
-        x = read(source)
-        name = source.split('_')[0]
-        for keys, times in events:
-            for t in times:
-                yield clip(f'{name}-{t}.pcm', x[round((t-.26)*sr):round((t+.72)*sr)], name, keys, 'field')
+    if not repeats:
+        for source, events in FIELD.items():
+            x = read(source)
+            name = source.split('_')[0]
+            for keys, times in events:
+                for t in times:
+                    yield clip(f'{name}-{t}.pcm', x[round((t-.26)*sr):round((t+.72)*sr)], name, keys, 'field')
 
     singles = {key: read(f'{number}_1622584') for key, number in SINGLES.items()}
     for group, keys in [('iPhone F#', [54, 58, 66, 78]), ('pack C', CHORDS['C']),
                         ('pack G', CHORDS['G'][1:]), ('pack F', CHORDS['F'][1:])]:
+        if repeats:
+            # Compare a repeat, a softer repeat and the same decaying
+            # recording alone. The first strike is identical in all three.
+            for prior in keys:
+                for kind, gain in [('repeat', 1), ('soft', .3), ('omit', 0)]:
+                    x = np.zeros(round(sr * 1.6))
+                    first, chord = round(.38 * sr), round(.72 * sr)
+                    x[first:first+len(singles[prior])] = singles[prior] * .15
+                    for key in keys:
+                        scale = gain if key == prior else 1
+                        x[chord:chord+len(singles[key])] += singles[key] * (.15 * scale)
+                    yield clip(f'{keys[0]}-{prior}-{kind}.pcm', x, group, keys, kind, 720)
+            continue
         for n in (len(keys), len(keys)-1):
             for delay in (0, .12, -.12):
                 x = np.zeros(round(sr * 1.1))
@@ -362,6 +382,7 @@ if __name__ == '__main__':
                'paired-validation': (lambda root: paired(root, 'validation'), 125),
                'paired-test': (lambda root: paired(root, 'test'), 152),
                'disklavier': (disklavier, 119),
+               'phone-repeats': (lambda root: phones(root, repeats=True), 42),
                'maestro': (maestro, 71), 'phones': (phones, 42), 'tuning': (tuning, 78),
                'tuning-mono': (lambda root: tuning(root, mono=True), 78)}
     parser.add_argument('source', choices=sources)

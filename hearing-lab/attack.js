@@ -40,12 +40,13 @@ export function inPhrase(keys, reading, frames, peaksAt) {
   }
 
   const attack = key => group.find(f => f.notes.includes(key) && f.confidence[key] >= .5);
+  const strikes = [...new Set(group.flatMap(f => f.notes))];
   // Another played string might already account for the same harmonic.
   function otherOrigin(key, onset) {
     return keys.some(k => k !== key - 19 && partials.includes(key - k) && attack(k)?.at <= onset.at);
   }
   const heard = [], unresolved = [], unexpected = [];
-  const candidates = new Set([...keys, ...(reading.wrong ?? []), ...group.flatMap(f => f.notes)]);
+  const candidates = new Set([...keys, ...(reading.wrong ?? []), ...strikes]);
   for (const n of candidates) {
     const scores = group.map(f => f.confidence[n] || 0);
     const peak = Math.max(...scores);
@@ -69,12 +70,14 @@ export function inPhrase(keys, reading, frames, peaksAt) {
         const rising = harmonics.filter(p => p.rising).length;
         const corroborated = scores.filter(s => s >= .005).length > 1;
         const fundamental = harmonics[0];
-        if (ringing && lower && !upper && peak < .35) {
-          // A held bass can swell as the upper keys arrive. Count
-          // a rise only when at least one partial belongs to the bass.
-          const voices = group.flatMap(f => f.notes).filter(k => k !== n);
-          found = peak >= .10 && rising >= 2 && fundamental.present &&
-            harmonics.some((p, i) => p.rising && p.level > .04 && independentPartial(n, i + 1, voices));
+        if (ringing && !upper && peak < .10) {
+          // A soft repeated key can lead the louder fingers. Recover at
+          // most one, with two onset frames and its own rising fundamental.
+          found = keys.length > 1 && peak >= .06 && group[scores.indexOf(peak)].at <= first.at &&
+            scores.filter(s => s >= .04).length >= 2 && fundamental.rising && rising >= 3 &&
+            keys.every(k => k === n || attack(k)) && independentPartial(n, 1, strikes.filter(k => k !== n));
+        } else if (ringing && lower && !upper && peak < .35) {
+          found = rising >= 2 && fundamental.present;
         } else if (ringing) {
           found = peak >= .35 || (peak >= .10 && rising >= 2 && fundamental.present) ||
             (upper && peak >= .18 && fundamental.rising);
@@ -90,9 +93,29 @@ export function inPhrase(keys, reading, frames, peaksAt) {
             (upper && corroborated && harmonics[2].rising && harmonics[2].level > .25) ||
             (fundamental.present && corroborated && (fundamental.rising || peak >= .06)) || (rising >= 2 && peak >= .03 && !lower);
         }
+        // Even without an octave in the score, two different strings can
+        // share several partials. Don't count a swell explained entirely
+        // by other strikes as evidence of a fresh, weak attack.
+        if (found && !upper && rising >= 2 && (lower || (ringing && peak < .30))) {
+          const voices = strikes.filter(k => k !== n);
+          const floor = ringing && lower && peak < .35 ? .04 : 0;
+          found = harmonics.some((p, i) => p.rising && p.level > floor && independentPartial(n, i + 1, voices));
+        }
       }
       (found ? heard : unresolved).push(n);
     } else {
+      // A real extra strike can be quieter than the note still ringing.
+      // Reserve this model-only veto for separated pitches. An adjacent
+      // key can bleed into a ringing neighbour and still needs the
+      // acoustic checks below. Earlier sustain cannot confirm a new hit.
+      if (keys.length > 1 && ringing && !lower && !upper && peak >= .8 &&
+          keys.every(k => Math.abs(k - n) > 1)) {
+        const onset = attack(n);
+        if (onset && group.some(f => f.at > onset.at && f.active?.includes(n))) {
+          unexpected.push(n);
+          continue;
+        }
+      }
       if (keys.length > 1 && upper) {
         // The same ordering matters for a key outside the score. A
         // leading upper note can be real even when the lower strings

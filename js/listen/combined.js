@@ -82,7 +82,13 @@ function chordAdvice(event, keys, at, frames, review) {
       group.filter(f => f.active?.includes(n)).length >= 2 &&
       !frames.some(f => f.at >= first.at - 130 && f.at < first.at - 34 && f.active?.includes(n));
   });
-  const heard = keys.filter(n => hits.has(n) || review.heard.includes(n));
+  // Both listeners already agree on an extra key. If the microphone
+  // heard a requested pitch and two model frames support it, keep it
+  // in the readout instead of accusing the player of a second mistake.
+  // This is advice on a rejected chord and never grants credit.
+  const agreedExtra = wrong.some(n => event.wrong.includes(n));
+  const heard = keys.filter(n => hits.has(n) || review.heard.includes(n) ||
+    (agreedExtra && event.heard?.includes(n) && group.filter(f => f.confidence[n] >= .005).length >= 2));
   const missing = keys.filter(n => !heard.includes(n) && (event.missing.includes(n) || review.unresolved.includes(n)));
   return { ...event, advice: { heard: [...heard, ...wrong].sort((a, b) => a - b), wrong, missing } };
 }

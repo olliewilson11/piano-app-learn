@@ -265,6 +265,29 @@ test('chord feedback names the attacked key, without feeding overtones or correc
   assert.equal(other, raw);
 });
 
+test('an agreed extra key does not turn a corroborated quiet pitch into a second accusation', () => {
+  const target = { notes: [60, 65, 69, 77] };
+  const raw = { ...event, type: 'verdict', verdict: 'wrong', heard: [53, 60, 65, 69],
+    wrong: [53], missing: [], unchecked: [77] };
+  const frames = [
+    { ...hit(288, []), active: [65] },
+    hit(416, [53, 60, 69, 77]),
+    hit(448, []),
+  ];
+  frames[1].confidence[65] = .07;
+  frames[2].confidence[65] = .05;
+  const body = () => ({ peaks: [{ f: 174.6, a: 1 }, { f: 349.2, a: .3 }] });
+  const listen = e => assist(e, target, frames, body, reviewChord);
+  const result = listen(raw);
+  assert.equal(result.verdict, 'wrong');
+  assert.deepEqual(result.advice, { heard: [53, 60, 65, 69, 77], wrong: [53], missing: [] });
+  assert.deepEqual(result.heard, raw.heard);
+  assert.deepEqual(listen({ ...raw, wrong: [] }).advice.missing, [65]);
+  assert.deepEqual(listen({ ...raw, heard: [53, 60, 69] }).advice.missing, [65]);
+  frames[2].confidence[65] = 0;
+  assert.deepEqual(listen(raw).advice.missing, [65]);
+});
+
 async function fakeListener(t) {
   let worker;
   const original = globalThis.Worker;

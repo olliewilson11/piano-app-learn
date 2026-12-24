@@ -12,6 +12,8 @@ When the hands land slightly apart, practice looks back up to three model frames
 
 For pitches such as G4 above C3 or D4 above G2, the bass string can produce nearly the same frequency as the upper key. During a phrase the listener now compares the order of the two attacks and checks whether other sounding strings could explain the apparent extra pitch. The [upper-note exercise](acoustic.md#can-the-listener-separate-a-fifth-from-a-bass-overtone) measures misses and false passes for that interval.
 
+If a key is still ringing, the listener checks for a fresh attack. It can recognise a quiet repeat when the key's own pitch grows and the other fingers have clear attacks. It can also flag a repeated extra key even if the first strike was louder. The [repeat exercise](acoustic.md#repeated-and-held-keys) checks these cases separately against the piano's key log.
+
 ## Testing on a phone
 
 1. Open the lab in Safari over Wi-Fi. Tap **Download & test**. It silently checks three known chords. Expand **Compare sample chords** to see the combined judgement and both sets of detected notes.

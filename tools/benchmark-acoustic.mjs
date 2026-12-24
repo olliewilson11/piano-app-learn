@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { assets, verify } from '../hearing-lab/assets.js';
 import { createListener, resampler, FRAME_MS } from '../hearing-lab/model.js';
 import { modelRate } from '../js/listen/combined.js';
-import { byOutcome, feedbackResult, fifthTrials, independentPairs, pairedMetrics, practiceOutcome } from './listener-metrics.mjs';
+import { byOutcome, feedbackResult, fifthTrials, independentPairs, pairedMetrics, practiceOutcome, repeatTrials } from './listener-metrics.mjs';
 import { matchedDecision, passageResult, replayListener } from './replay-listener.mjs';
 
 const [modelDir, directory, ...args] = process.argv.slice(2);
@@ -23,14 +23,16 @@ const tuneCents = 1200 * Math.log2(hz / 440);
 if (references.length) console.log('A4 reference · ' + hz + ' Hz');
 const melodyTest = options.includes('--melody');
 const fifths = options.includes('--fifths');
-if (fifths && (melodyTest || options.includes('--require-98'))) {
-  throw Error('Run the fifth exercise separately from the paired gate and melody exercise');
+const repeats = options.includes('--repeats');
+const diagnostic = fifths || repeats;
+if (diagnostic && (melodyTest || (fifths && repeats) || options.includes('--require-98'))) {
+  throw Error('Run each diagnostic separately from the paired gate and other exercises');
 }
 if (melodyTest && (options.includes('--cold') || options.includes('--require-98'))) {
   throw Error('The melody exercise uses full development clips only');
 }
-if (!directory || options.some(o => !['--details', '--cold', '--require-98', '--melody', '--fifths'].includes(o))) {
-  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--a4=440] [--details] [--cold] [--require-98] [--melody|--fifths]');
+if (!directory || options.some(o => !['--details', '--cold', '--require-98', '--melody', '--fifths', '--repeats'].includes(o))) {
+  throw Error('Usage: node tools/benchmark-acoustic.mjs MODEL_DIR CLIP_DIR [--a4=440] [--details] [--cold] [--require-98] [--melody|--fifths|--repeats]');
 }
 const files = assets.map(asset => resolve(modelDir, asset.name));
 const [, wasm, model] = await Promise.all(assets.map(async (asset, i) => verify(asset, await readFile(files[i]))));
@@ -78,7 +80,12 @@ if (options.includes('--require-98') && !independentPairs(rows)) {
 if (fifths && (!paired || rows.some(row => !Array.isArray(row.held)))) {
   throw Error('Rebuild the paired manifest with held keys for --fifths');
 }
-for (const { sr, group, kind: label, file, sha256, keys: score, control, error, onsetMs, melody, held } of rows) {
+if (repeats && (!paired || options.includes('--cold') || rows.some(row =>
+  row.split !== 'train' || !Array.isArray(row.repeated) || !Array.isArray(row.held)))) {
+  throw Error('Use full paired-train clips with repeated and held key labels for --repeats');
+}
+for (const { sr, group, kind: label, file, sha256, keys: score, control, error, onsetMs, melody, held, repeated } of rows) {
+  if (repeats && !repeated.length && !held.length) continue;
   if (melodyTest && !melody) continue;
   const bytes = await readFile(join(directory, 'excerpts', file));
   if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw Error('Mismatched audio: ' + file);
@@ -115,8 +122,8 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     if (options.includes('--details')) console.log(JSON.stringify({ file, pitch, wrong, adjacent, positive, negative }));
     continue;
   }
-  const tests = fifths ? fifthTrials(score, held) : [[label, score]];
-  if (control && !fifths) tests.push([error, control]);
+  const tests = repeats ? repeatTrials(score, held, repeated) : fifths ? fifthTrials(score, held) : [[label, score]];
+  if (control && !diagnostic) tests.push([error, control]);
   for (const [kind, keys] of tests) {
     const replay = await replayListener(pcm, sr, keys, batches, null, tuneCents);
     // Score only the first matched verdict. Never substitute an earlier
@@ -135,7 +142,7 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     if (result?.complete) summary.verified++;
     if (!result) summary.noReading++;
     summary[practiceOutcome(song)]++;
-    if (!fifths && control && kind === error && keys.length > 1 && song?.verdict === 'wrong') {
+    if (!diagnostic && control && kind === error && keys.length > 1 && song?.verdict === 'wrong') {
       trackFeedback('Original correction', score, keys, song);
       trackFeedback('Displayed correction', score, keys, song.advice ?? song);
     }
@@ -149,7 +156,7 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
 }
 if (melodyTest) console.table([melodyStats]);
 else console.table(totals);
-if (paired && !melodyTest && !fifths) {
+if (paired && !melodyTest && !diagnostic) {
   if (Object.keys(corrections).length) console.table(corrections);
   const report = pairedMetrics(byOutcome(totals));
   const percent = x => (100 * x).toFixed(2) + '%';

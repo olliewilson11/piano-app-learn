@@ -246,6 +246,67 @@ test('a quiet held bass cannot borrow two rising harmonics from the higher octav
   assert.equal(listen().complete, true);
 });
 
+test('a held C cannot borrow two overtones from fresh E and G strikes', () => {
+  const frames = [{ ...hit(288, []), active: [48] }, hit(416, [52, 55], { 48: .18 })];
+  const held = { f: 130.81, a: .3 };
+  // The third and fifth partials of C3 coincide with harmonics of G3 and E3.
+  const peaks = [held, { f: 392, a: 1 }, { f: 655, a: .4 }];
+  const listen = () => reviewChord([48, 52, 55], overlap, frames,
+    t => ({ peaks: t < 300 ? [held] : peaks }));
+  assert.deepEqual(listen().unresolved, [48]);
+  peaks.push({ f: 261.63, a: .3 });
+  assert.equal(listen().complete, true);
+});
+
+test('a quiet repeat needs its own rising fundamental, two onset frames and clear neighbours', () => {
+  const frames = [
+    { ...hit(288, []), active: [48] },
+    hit(416, [60, 64], { 48: .09 }),
+    hit(448, [], { 48: .05 }),
+  ];
+  const peaks = [{ f: 130.81, a: .25 }, { f: 261.63, a: 1 }, { f: 523.25, a: .5 }];
+  const listen = (before = .05) => reviewChord([48, 60, 64], overlap, frames,
+    t => ({ peaks: t < 300 ? [{ f: 130.81, a: before }] : peaks }));
+  assert.equal(listen().complete, true);
+  assert.deepEqual(listen(.25).unresolved, [48]);
+  frames[2] = hit(448, [], { 48: .03 });
+  assert.deepEqual(listen().unresolved, [48]);
+  frames[2] = hit(448, [], { 48: .09 });
+  frames[1] = hit(416, [60, 64], { 48: .05 });
+  assert.deepEqual(listen().unresolved, [48]);
+  frames[1] = hit(416, [60], { 48: .09, 64: .4 });
+  assert.deepEqual(listen().unresolved, [48]);
+});
+
+test('an extra re-strike needs a strong onset and continued activity even over a loud sustain', () => {
+  const frames = [
+    { ...hit(288, []), active: [57] },
+    { ...hit(416, [48, 57, 64], { 57: .88 }), active: [57] },
+    { ...hit(448, []), active: [57] },
+  ];
+  const listen = () => reviewChord([48, 64], overlap, frames, () => ({ peaks: [{ f: 220, a: 1 }] }));
+  assert.deepEqual(listen().unexpected, [57]);
+  frames[2].active = [];
+  frames.splice(1, 0, { ...hit(384, []), active: [57] });
+  assert.equal(listen().complete, true);
+  frames[3].active = [57];
+  frames[2].notes = [48, 64];
+  assert.equal(listen().complete, true);
+});
+
+test('a neighbouring semitone still needs acoustic evidence to veto a correct chord', () => {
+  const frames = [
+    { ...hit(288, []), active: [53] },
+    { ...hit(416, [52, 53, 62], { 53: .86 }), active: [53] },
+    { ...hit(448, []), active: [53] },
+  ];
+  const peaks = [{ f: 174.6, a: .8 }, { f: 349.2, a: .3 }];
+  const listen = before => reviewChord([52, 62], overlap, frames,
+    t => ({ peaks: t < 300 ? before : peaks }));
+  assert.equal(listen(peaks).complete, true);
+  assert.deepEqual(listen([]).unexpected, [53]);
+});
+
 test('a transient extra can clear only with an exact model attack and a clean note body', () => {
   const reading = { ...overlap, wrong: [66] };
   const peaks = [{ f: 130.81, a: 1 }, { f: 392, a: .7 }];

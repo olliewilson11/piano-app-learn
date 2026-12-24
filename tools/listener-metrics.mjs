@@ -90,3 +90,14 @@ export function fifthTrials(played, held) {
   }
   return [[held.includes(fifth) ? 'held' : 'omit', [...played, fifth].sort((a, b) => a - b)]];
 }
+
+// Score a repeated chord once, then challenge each repeated key as an
+// extra and each continuously held key as a missing new attack. These
+// controls share their recording and cannot count as independent pairs.
+export function repeatTrials(played, held, repeated) {
+  const tests = [];
+  if (repeated.length) tests.push(['complete', played]);
+  for (const pitch of repeated) tests.push(['extra', played.filter(k => k !== pitch)]);
+  for (const pitch of held) tests.push(['held', [...played, pitch].sort((a, b) => a - b)]);
+  return tests;
+}

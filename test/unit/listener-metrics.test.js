@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byOutcome, feedbackResult, fifthTrials, independentPairs, lower95, pairedMetrics, practiceOutcome } from '../../tools/listener-metrics.mjs';
+import { byOutcome, feedbackResult, fifthTrials, independentPairs, lower95, pairedMetrics, practiceOutcome, repeatTrials } from '../../tools/listener-metrics.mjs';
 import { matchedDecision, passageResult } from '../../tools/replay-listener.mjs';
 
 test('a missing decision fails both types of trial and a false pass counts against rejection', () => {
@@ -92,4 +92,14 @@ test('fifth diagnostics separate real strikes, extra keys, omissions and previou
   assert.deepEqual(fifthTrials([41, 53, 57, 65], []), [['omit', [41, 53, 57, 60, 65]]]);
   assert.deepEqual(fifthTrials([70, 74], []), []);
   assert.throws(() => fifthTrials([48, 60]), /held keys/);
+});
+
+test('repeated chord trials distinguish a new strike from an already held key', () => {
+  const keys = [48, 60, 64, 67];
+  assert.deepEqual(repeatTrials(keys, [55, 72], [60, 67]), [
+    ['complete', keys], ['extra', [48, 64, 67]], ['extra', [48, 60, 64]],
+    ['held', [48, 55, 60, 64, 67]], ['held', [48, 60, 64, 67, 72]],
+  ]);
+  assert.deepEqual(repeatTrials([60, 64], [48], []), [['held', [48, 60, 64]]]);
+  assert.deepEqual(repeatTrials(keys, [], []), []);
 });

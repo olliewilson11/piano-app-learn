@@ -71,9 +71,9 @@ The regression run missed **17 correct chords** and made **seven false passes**.
 
 The validation run missed **15 correct chords** and made **four false passes**. The player accepted three of 43 with a missing key, one of 31 with an extra key, none of 18 held keys and none of 33 substitutions. The lab made 230/250 correct decisions. Both paths returned decisions on every trial in both runs. Both verified all 12 complete phone-sample mixes and withheld credit on all 12 omissions. The 71 C, F and G examples come from 47 performances and informed development.
 
-On the larger training split, song practice made 1,198/1,280 correct decisions (93.6%) with cached model predictions. It missed 50 of 640 correct chords, including three with no response. It gave credit to 8 of 216 omissions, 10 of 169 extra keys, 4 of 96 held keys and none of 159 substitutions. Ten more negative trials had no response. The smaller replays with zero held-key passes therefore do not show that held notes are solved.
+On the larger training split, song practice made 1,201/1,280 correct decisions (93.8%) with cached model predictions, up from 1,198 at `af164af`. It missed 49 of 640 correct chords, including three with no response. It gave credit to 8 of 216 omissions, 10 of 169 extra keys, 2 of 96 held keys and none of 159 substitutions. Ten more negative trials had no response. The smaller replays with zero held-key passes therefore do not show that held notes are solved.
 
-For 34 of the 50 missed chords the lab also reported one or more unverified keys. In 25 of those 34 cases an unverified key had the lowest MIDI velocity in the chord, including ties. Across the 640 performances, the player missed 14 of 56 chords whose lowest velocity was 20 or below, and 36 of 584 above that threshold. This is an exploratory comparison on the training recordings.
+For 33 of the 49 missed chords the lab also reported one or more unverified keys. In 24 of those 33 cases an unverified key had the lowest MIDI velocity in the chord, including ties. Across the 640 performances, the player missed 13 of 56 chords whose lowest velocity was 20 or below, and 36 of 584 above that threshold. This is an exploratory comparison on the training recordings.
 
 ### What the player sees
 
@@ -92,7 +92,7 @@ A held lower key now needs independent acoustic evidence when a higher key could
 
 ### Are the corrections useful?
 
-The player cross-checks the note names against model attacks for wrong chord verdicts. The original acoustic event is still available to follow a restart. For a chord that was rejected, a second detection of its fading notes should neither clear the hint nor give credit for a subset. A new attack can be accepted immediately.
+The player cross-checks the note names against model attacks for wrong chord verdicts. When both listeners agree on an extra key, the feedback can keep a quiet requested pitch that the acoustic listener heard and two model frames support. This avoids labelling the same pitch as missing. The chord stays rejected. The original acoustic event is still available to follow a restart. For a chord that was rejected, a second detection of its fading notes should neither clear the hint nor give credit for a subset. A new attack can be accepted immediately.
 
 We compare what the acoustic listener would have named with the revised hint on the same graded mistakes. This table includes only negative controls with at least two target notes and a wrong verdict. It excludes correct playing, false passes, ungraded retries and single-note targets. A misleading hint names at least one key incorrectly. A partial hint is correct but incomplete. The last column separately checks every pitch in the heard-note display.
 
@@ -104,6 +104,35 @@ We compare what the acoustic listener would have named with the revised hint on 
 | Validation | Revised | 84 | 72 | 4 | 8 | 0 | 72 |
 
 The timing change lets a quiet finger arrive up to three model frames before the main attack. On a targeted replay of 14 development clips selected for timing differences, correct chord approvals rose from four to nine. The same one extra-key control still passed incorrectly. The two larger concert replays above show no overall gain in approval accuracy from this change.
+
+### Repeated and held keys
+
+An acoustic piano can still be sounding when the next chord arrives. When several frequencies grow louder, the listener checks whether the other keys already explain that growth. A weak repeat can earn credit if its own pitch rises, the attack starts with or before the louder fingers, the model supports it across two frames and every other target has a clear attack. This uses the existing audio and adds no wait for another frame.
+
+A repeated extra key can also be quieter than the earlier strike. A strong, distinct new attack with continuing activity can flag that extra even without a large change in volume. For neighbouring semitones and harmonically related keys, the listener still checks the acoustic evidence. An earlier candidate caused an unnecessary retry on a correct E3 chord when the model reported F3 as well. That example is now a regression check.
+
+Of the same 640 training performances, 477 have at least one repeated or held key. We use the MIDI key log alone to choose the following trials.
+
+* For each chord containing a key pressed in the previous 960 ms, check the complete chord once.
+* For each repeated key, remove it from the score. The player has now pressed an extra key.
+* For each different key already down when the chord starts, add it to the score. A required new attack is missing even if the old note is still audible.
+
+| Song practice | Trials | Advances at `af164af` | Advances now | Wrong verdicts now | Ungraded retries now | No response now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Correct chord with a repeat | 238 | 210 | 210 | 15 | 10 | 3 |
+| Extra repeated key | 455 | 88 | 77 | 220 | 129 | 29 |
+| Held key instead of a new strike | 665 | 24 | 18 | 530 | 109 | 8 |
+
+Only the first row should advance. No response counts as a failure on every row. In the extra-key exercise one previous false pass became a missing response and one previously silent trial received a correct rejection. The groups share recordings and include multiple controls per chord. They cannot be pooled into an independent accuracy estimate or used with `--require-98`.
+
+We checked the detector with fresh WebAssembly inference on 55 of these development recordings. We included all 19 recordings where a song verdict or lab pass changed in either the paired or repeat exercise. We then selected 12 more from each trial type by file digest without replacement. The practice verdict and lab pass status matched the cached predictions on all 184 repeat trials and 110 paired trials. This checks reproducibility on previously heard audio.
+
+Regenerate the training manifest to include the repeated-key labels, then run the exercise separately.
+
+```sh
+python3 tools/prepare-acoustic.py paired-train ../piano-development
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-development --repeats --details
+```
 
 ### Can the listener separate a fifth from a bass overtone?
 
@@ -236,6 +265,27 @@ For example, the iPhone loop has a repeating figure near G3 and B3. The model re
 We also tried 24 **mixes** from [Tesabob2001's individually named keys](https://freesound.org/people/Tesabob2001/packs/12995/). Only the four files used for F♯ specifically identify iPhone capture. The instrument type is unconfirmed. We combined keys with the bass simultaneous, 120 ms early or 120 ms late. The check verified 5/12 complete mixes and 0/12 with the top note removed. The C mix uses the exact lab chord. F and G use three notes because the pack starts at C3. Repeated mixes of a single take are correlated.
 
 [Fraunhofer IDMT-PIANO-MM](https://www.idmt.fraunhofer.de/en/publications/datasets/piano-mm.html) includes three phone models and seven acoustic pianos. Its [archive](https://doi.org/10.5281/zenodo.7544248) returned HTTP 403 from the test environment. None of the numbers above uses it.
+
+### Can the listener hear a repeat in a phone sample mix?
+
+We reused the individual key recordings from the same pack. Each of 14 key positions across the four chords gets a separate test. We start that key 340 ms before the chord, then either repeat it at the original level, repeat it at 30% amplitude or leave the second strike out. The first sample is allowed to decay naturally. The exact key-down duration is unknown. These are constructed overlaps using compressed clips, and the instrument type is unconfirmed. Only the F♯ clips explicitly identify iPhone capture.
+
+| Chord | Full repeats accepted | Quiet repeats accepted | Omitted repeats accepted in error |
+| --- | ---: | ---: | ---: |
+| F♯ | 3/4 | 1/4 | 0/4 |
+| C | 0/4 | 0/4 | 0/4 |
+| G | 3/3 | 2/3 | 0/3 |
+| F | 1/3 | 0/3 | 0/3 |
+| Total | 7/14 | 3/14 | 0/14 |
+
+The lab and practice agreed on every pass and returned decisions on all 42 trials. These results are unchanged from `af164af`. The F and G mixes contain only the three upper notes. In several C trials the listener reported an extra A3. Relaxing the check for short-lived extra pitches also let an omitted C4 through, so we kept the stricter check. These tests expose failures that did not show up with the same recordings in isolated chords. They cannot estimate accuracy for an acoustic piano on a phone.
+
+To reproduce using the pinned model and FFmpeg, run the following in the repository.
+
+```sh
+python3 tools/prepare-acoustic.py phone-repeats ../phone-repeats
+node tools/benchmark-acoustic.mjs /path/to/model-files ../phone-repeats --details
+```
 
 ## Original tuning experiment
 
