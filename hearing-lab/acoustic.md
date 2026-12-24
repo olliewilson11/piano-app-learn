@@ -39,6 +39,22 @@ The [repeatable alignment check](README.md#does-the-answer-depend-on-when-the-ch
 
 The changes preserved the earlier first responses and whole-clip advances on 468 interrupted chords and 135 other development clips. The three live WebKit [song checks](#live-song-behaviour) still failed. All three stopped at the extra A♯3. In the first, G3 alone advanced the next G3–G4 step. In the second, G4 alone stopped correctly and a complete octave then failed to advance. In the third, the model was still catching up when the test checked its status. These runs used desktop WebKit with simulated microphone input. The 16 separate Chromium browser checks passed.
 
+### Can the right hand alone get credit for the bass?
+
+At `414576a` the hosted lab in WebKit verified C3 even though the virtual microphone supplied only C4, E4 and G4. The usual listener included C3 in the reading. The model reported the three played notes, D♯2 and G3. In Chromium the model fell behind during the omission checks and stopped listening. Both browsers verified the three complete chords.
+
+The upper keys can account for the bass string’s second, third and fifth harmonics. If the model heard neither a bass onset nor continuing bass activity, the listener now checks two windows 64 and 128 ms after the upper octave’s first attack. It disputes the bass only when the upper attacks explain the strong shared frequencies, the frequencies are present in both windows, and the fundamental and seventh partial are absent in both. The player gets a chance to retry without a penalty.
+
+We captured 36 more WebKit examples with virtual microphone input. Half omitted the bass. The change corrected one false pass at the original timing. The table covers eight shifts of each recording after a second of quiet. The lab and player agreed on first passes.
+
+| Song practice | `414576a` | With bass check |
+| --- | ---: | ---: |
+| Missed complete chords on first response | 8/144 | 8/144 |
+| Missing bass passed on first response | 19/144 | 0/144 |
+| Missing bass passed at any time | 20/144 | 1/144 |
+
+All 19 corrected passes were C chords without C3. The remaining false pass was an F chord without F2. The player rejected the initial strike and advanced during the decay. The eight missed complete chords were seven missed G4s in C and one missed G3 in G. The G chord passed on a later reading. These are development timings of the app’s own samples. They are correlated and do not measure performance on an acoustic piano in a room.
+
 ### Can one strike move the score forward twice?
 
 We checked every advance through the end of each of the 468 [interrupted octave drills](#did-the-upper-key-sound-again). Each drill contains one intended chord. A copied 1,024-sample packet can look like a fresh attack after the listener has already delivered its verdict. The microphone now checks for at least 128 consecutive, varying samples that match the earlier input exactly at a whole worklet-block delay. This check runs on candidate attacks, including attempts by the model to recover a missed strike. It leaves the sample clock unchanged.

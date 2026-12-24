@@ -134,6 +134,26 @@ function bassOvertone(low, bass, octave, apart, frames, peaksAt) {
   return dip(last) && (clear(last) || dips.some(clear));
 }
 
+// The upper notes of a triad can supply the apparent second, third
+// and fifth harmonics of an absent bass. Check their first attacks,
+// not a later model peak. Only dispute the bass if both windows have
+// the shared harmonics and neither has an independent bass partial.
+function borrowedBass(low, keys, frames, peaksAt) {
+  if (keys.length < 4 || frames.some(f => f.notes.includes(low) || f.active?.includes(low))) return false;
+  const octave = frames.find(f => f.notes.includes(low + 12));
+  if (!octave) return false;
+  const upper = keys.filter(n => n > low && frames.some(f =>
+    f.notes.includes(n) && Math.abs(f.at - octave.at) <= 67));
+  if (independentPartial(low, 3, upper) || independentPartial(low, 5, upper)) return false;
+  const hz = frequency(low);
+  return [octave.at + 64, octave.at + 128].every(t => {
+    const sound = peaksAt(t);
+    if (!sound?.peaks?.length) return false;
+    const level = h => amplitude(sound, h * hz);
+    return level(3) && level(5) && !level(1) && !level(7);
+  });
+}
+
 // In a quiet room the usual listener can credit both octaves of a
 // single strike. Compare the actual attacks, independently of which
 // hand the score assigns to each key.
@@ -167,6 +187,8 @@ function checkOctaves(keys, confirmed, frames, peaksAt, reading) {
     if (keys.length === 2 && a.score >= .5 && frames.some(f => f.active?.includes(low)) &&
         !frames.some(f => f.active?.includes(high) || f.notes.includes(high))) confirmed.delete(high);
     const apart = a.score && b.score && Math.abs(a.at - b.at) > 67;
+
+    if (confirmed.has(low) && borrowedBass(low, keys, frames, peaksAt)) confirmed.delete(low);
 
     // A bass estimate needs an odd partial that isn't already explained
     // by the other strings. Leave room for phone mics that lose the

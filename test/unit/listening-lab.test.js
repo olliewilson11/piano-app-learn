@@ -173,6 +173,26 @@ test('a weak bass estimate cannot borrow all its evidence from the upper notes',
   assert.equal(listen().complete, true);
 });
 
+test('a triad cannot verify its missing bass using shared harmonics alone', () => {
+  const notes = [48, 60, 64, 67];
+  const event = { type: 'verdict', verdict: 'right', strike: .25, heard: notes, unchecked: [] };
+  const body = [{ f: 262, a: .28 }, { f: 392, a: 1 }, { f: 523, a: .97 }, { f: 659, a: .56 }];
+  const onset = hit(416, [60, 64, 67], { 48: .065 });
+  const tail = hit(448, [], { 48: .024 });
+  const play = (frame, peaks = body, later = peaks) => assist(event, { notes, hands }, [frame, tail],
+    t => ({ peaks: t < 500 ? peaks : later }), reviewChord);
+  const result = play(onset);
+  assert.equal(result.type, 'overlap');
+  assert.equal(result.verdict, undefined);
+  assert.deepEqual(result.heard, [60, 64, 67]);
+  // Preserve a real bass onset, its fundamental or its own odd partial.
+  assert.equal(play(hit(416, notes, { 48: .74 })).verdict, 'right');
+  assert.equal(play(onset, [...body, { f: 131, a: .08 }]).verdict, 'right');
+  assert.equal(play(onset, [...body, { f: 916, a: .08 }]).verdict, 'right');
+  assert.equal(play(onset, body, []).verdict, 'right');
+  assert.equal(play(onset, body, [...body, { f: 131, a: .08 }]).verdict, 'right');
+});
+
 test('a middle octave can have its own attack even when all its partials are shared', () => {
   const keys = [48, 60, 72];
   const notes = { at: 250, heard: keys };
