@@ -42,13 +42,15 @@ test('the reliability gate keeps a small perfect run from passing', () => {
 });
 
 test('a later retry cannot replace the first matched verdict', () => {
-  const { result, song } = matchedDecision({
+  const { result, song, anyAdvance } = matchedDecision({
     results: [{at: 100, complete: true}, {at: 510, complete: false}, {at: 580, complete: true}],
     practice: [{strike: .51, heard: [], type: 'overlap'}, {strike: .58, heard: [60], verdict: 'right'}],
     readings: [],
   }, 500);
   assert.equal(result.complete, false);
   assert.equal(song.type, 'overlap');
+  assert.equal(anyAdvance, true);
+  assert.equal(matchedDecision({ results: [], practice: [song], readings: [] }, 500).anyAdvance, false);
   assert.equal(practiceOutcome(song), 'retry');
   assert.equal(practiceOutcome({ verdict: 'wrong', unchecked: [48] }), 'wrong');
   assert.equal(practiceOutcome({ verdict: 'right' }), 'advanced');

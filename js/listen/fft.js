@@ -40,6 +40,25 @@ function blackman(n) {
   return w;
 }
 
+// Single-frequency DFT with the same amplitude scale as fftMag. Keep
+// phase for comparing equally spaced windows of an already ringing note.
+export function component(samples, sampleRate, hz) {
+  if (!(hz > 0 && hz < sampleRate / 2) || samples.length < 3) return;
+  const win = blackman(samples.length);
+  const angle = -2 * Math.PI * hz / sampleRate;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  let c = 1, s = 0, re = 0, im = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const x = samples[i] * win.values[i];
+    re += x * c;
+    im += x * s;
+    const next = c * cos - s * sin;
+    s = c * sin + s * cos;
+    c = next;
+  }
+  return { re: 2 * re / win.sum, im: 2 * im / win.sum };
+}
+
 /**
  * Magnitude spectrum of `samples` under a Blackman window, zero-padded to `nfft` (a power of two).
  * Returns nfft/2 + 1 values, scaled so a steady tone of amplitude A peaks at A.

@@ -69,6 +69,9 @@ export function matchedDecision({ readings, results, practice }, at) {
     result: results.find(e => match(e.at)),
     usual: readings.find(e => match(e.strike * 1000)),
     song: practice.find(e => e.heard && match(e.strike * 1000)),
+    // Keep this diagnostic separate from first-response accuracy. A
+    // second trigger can still move the player past an incomplete chord.
+    anyAdvance: practice.some(e => e.verdict === 'right'),
   };
 }
 

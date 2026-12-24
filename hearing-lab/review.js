@@ -1,6 +1,7 @@
 // Combine evidence for one chord in practice or the Listening lab.
 // All times are sample-clock milliseconds, independent of worker speed.
-import { amplitude, independentPartial, inPhrase, AttackHistory, sustainedExtra } from './attack.js';
+import { amplitude, octaveLevels, independentPartial, inPhrase, firstAttack, AttackHistory, sustainedExtra } from './attack.js';
+import { component } from '../js/listen/fft.js';
 import { modelRate } from '../js/listen/combined.js';
 import { StepListener } from '../js/listen/stream.js';
 import { spectrum, pickPeaks, levelAt } from '../js/listen/spectrum.js';
@@ -52,7 +53,7 @@ export function clearRetry(keys, frames, at, peaksAt) {
 export function pitchPeaks(samples, rate) {
   const spec = spectrum(samples, rate, 4);
   const { peaks } = pickPeaks(spec, null, { fmin: 60, fmax: 6000, relFloorDb: -32 });
-  return { peaks, spec };
+  return { peaks, spec, component: hz => component(samples, rate, hz) };
 }
 
 function upperEvidence(key, keys, lower, { peaks, spec }) {
@@ -106,19 +107,45 @@ function peak(frames, key) {
   }, { score: 0, at: -Infinity });
 }
 
-// Compare the upper key's second and fourth harmonics to the surrounding
-// bass partials. Require audible neighbours on both sides of each dip.
-// Even a faint fourth harmonic during sustain can belong to a quiet key.
-function weakOctave(low, attack, sustain) {
-  function dip(sound, tail) {
-    if (!sound?.peaks?.length) return false;
-    const top = Math.max(...sound.peaks.map(p => p.a));
-    const level = i => amplitude(sound, i * frequency(low)) / top;
-    return level(2) >= .25 && level(4) < Math.min(.30, level(2) / 2) &&
-      level(3) > .1 && level(5) > .1 && level(7) > .04 && level(9) > .04 &&
-      (tail ? level(8) === 0 : level(8) < .05);
-  }
-  return dip(attack, false) && dip(sustain, true);
+function weakOctave(levels, strong, tail) {
+  if (!levels || levels.second < .25) return false;
+  const { second, fourth, eighth, aroundFourth, aroundEighth } = levels;
+  // Even a fairly confident onset can be the second harmonic alone.
+  if (fourth < .4 * second && fourth < .75 * aroundFourth && !eighth) return true;
+  if (strong) return false;
+  if (fourth < .1 * second && eighth < aroundEighth / 3) return true;
+  return fourth < Math.min(.30, second / 2) && (tail ? !eighth : eighth < .05);
+}
+
+function bassOvertone(low, bass, octave, apart, frames, peaksAt) {
+  const upper = frames.filter(f => f.notes.includes(low + 12));
+  const levels = t => octaveLevels(low, peaksAt(t));
+  const strong = octave.score >= .95;
+  if (!apart && !upper.some(f => f.at < bass.at - 34) &&
+      weakOctave(levels(bass.at), strong, false) &&
+      weakOctave(levels(bass.at + 96), strong, true)) return true;
+
+  // A gap can split one attack into two and move the strongest bass
+  // estimate to the second one. Check the original strike as long as
+  // the upper key has no separate attack of its own.
+  if (strong) return false;
+  const first = frames.find(f => f.notes.includes(low) && f.confidence[low] >= .5);
+  if (!first || upper.some(f => Math.abs(f.at - first.at) > 34 &&
+      !(f.notes.includes(low) && f.confidence[low] >= .5 && f.confidence[low + 12] < .8))) return false;
+  if (apart && upper.some(f => Math.abs(f.at - bass.at) > 67 && !f.notes.includes(low))) return false;
+
+  // A split peak can hide the second harmonic in one window. Look for
+  // two dips with no eighth partial, including one clear second harmonic.
+  // When the bass peaks later than the upper attack, a faint upper
+  // partial may only become audible as the first attack dies away.
+  const dip = s => s && s.fourth < .30 && !s.eighth;
+  const clear = s => s.second > .25 && s.fourth < .55 * s.second;
+  const dips = [levels(first.at), levels(first.at + 96)].filter(dip);
+  if (!dips.length) return false;
+  if (apart && upper.some(f => Math.abs(f.at - first.at) <= 34) && levels(first.at + 160)?.eighth) return false;
+  if (dips.length === 2 && dips.some(clear)) return true;
+  const last = levels(first.at + 160);
+  return dip(last) && (clear(last) || dips.some(clear));
 }
 
 // In a quiet room the usual listener can credit both octaves of a
@@ -193,15 +220,10 @@ function checkOctaves(keys, confirmed, frames, peaksAt, reading) {
       confirmed.add(high);
       continue;
     }
-    if (apart) continue;
-    // For a disputed octave within a chord, the bass alone can
-    // sustain an apparent upper key. Preserve a leading upper attack.
     if (keys.length > 2 && confirmed.has(high) && confirmed.has(low) &&
-        a.score >= .5 && b.score < .95 && !sustainedMiddle(high) &&
-        !frames.some(f => f.notes.includes(high) && f.at < a.at - 34) &&
-        weakOctave(low, peaksAt(a.at), peaksAt(a.at + 96))) {
-      confirmed.delete(high);
-    }
+        a.score >= .5 && b.score < .99 && !sustainedMiddle(high) &&
+        bassOvertone(low, a, b, apart, frames, peaksAt)) confirmed.delete(high);
+    if (apart) continue;
     // A single estimate simultaneous with a strong bass needs a second
     // piece of evidence beyond the bass string's second harmonic.
     if (confirmed.has(high) && a.score >= .8 && b.score < .9 && (!b.score || b.at === a.at) &&
@@ -291,6 +313,47 @@ function disputedTenth(key, keys, frames, peaksAt) {
   return sound.some(s => !partials.some(h => amplitude(s, h * frequency(key))));
 }
 
+// A lower octave can make the upper key look newly struck. Track a
+// high partial of the old string that is usually weak in the bass. For
+// a freely decaying vibration, successive complex ratios b/a and c/b
+// should match, even if the piano is slightly off concert pitch.
+function continuousPartial(key, at, peaksAt) {
+  // Each window is centred 50 ms before its timestamp. Model attacks
+  // lag by about 160 ms, so these span -180, -60 and +60 ms.
+  const hz = frequency(key) * 4;
+  const before = peaksAt(at - 170);
+  if (!before?.component || !before.peaks?.length) return false;
+  const a = peaksAt(at - 290)?.component?.(hz);
+  const b = before.component(hz);
+  if (!a || !b) return false;
+  const ma = Math.hypot(a.re, a.im), mb = Math.hypot(b.re, b.im);
+  if (mb <= .6 * ma || mb >= 1.4 * ma ||
+      Math.min(ma, mb) <= .12 * Math.max(...before.peaks.map(p => p.a))) return false;
+  const c = peaksAt(at - 50)?.component?.(hz);
+  if (!c) return false;
+  // |a*c - b*b| / |b*b| is the relative prediction error.
+  const re = a.re * c.re - a.im * c.im - b.re * b.re + b.im * b.im;
+  const im = a.re * c.im + a.im * c.re - 2 * b.re * b.im;
+  return Math.hypot(re, im) < .25 * mb * mb;
+}
+
+function heldOctaves(keys, reading, frames, peaksAt) {
+  const upper = keys.filter(n => keys.includes(n - 12));
+  if (!upper.length) return [];
+  const first = firstAttack(reading, frames);
+  if (!first) return [];
+  const prior = frames.filter(f => f.at >= first.at - 300 && f.at < first.at - 34);
+  const group = frames.filter(f => f.at >= first.at - 34 && f.at <= first.at + 66);
+  return upper.filter(n =>
+    group.some(f => f.notes.includes(n - 12)) &&
+    group.some(f => f.notes.some(k => keys.includes(k) && k !== n && k !== n - 12)) &&
+    !group.some(f => f.confidence[n] >= .8) &&
+    prior.filter(f => f.active?.includes(n)).length >= 7 &&
+    !prior.some(f => f.active?.includes(n - 12) || f.notes.includes(n)) &&
+    frames.some(f => f.at >= first.at - 900 && f.at <= first.at - 350 && f.notes.includes(n)) &&
+    continuousPartial(n, first.at, peaksAt));
+}
+
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   reading = chordWindow(keys, reading, frames);
   const spectra = new Map();
@@ -299,8 +362,16 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
     if (!spectra.has(t)) spectra.set(t, read(t));
     return spectra.get(t);
   };
-  const phrase = inPhrase(keys, reading, frames, peaksAt);
-  if (phrase) return phrase;
+  const result = inPhrase(keys, reading, frames, peaksAt) ??
+    isolatedChord(keys, reading, frames, peaksAt, hands);
+  if (!result.complete || !peaksAt || keys.length < 3) return result;
+  const held = heldOctaves(keys, reading, frames, peaksAt);
+  if (!held.length) return result;
+  return { ...result, complete: false, heard: result.heard.filter(n => !held.includes(n)),
+    unresolved: held, disputed: true };
+}
+
+function isolatedChord(keys, reading, frames, peaksAt, hands) {
   const confirmed = new Set(reading.heard.filter(k => keys.includes(k)));
   const window = frames.filter(frame => frame.at >= reading.at + 70 && frame.at <= reading.at + 500);
   const first = window.find(frame => frame.notes.length);
@@ -358,6 +429,15 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
         const supported = (strongAnchor && bass.length > 0) ||
           (near.filter(f => f.confidence[key] >= .005).length >= 2 &&
             bass.some(f => f.confidence[lower] >= .8 && anchored(f, .5)));
+        // When both hands register weakly in the same frame, require
+        // two estimates of the fifth and independent higher partials.
+        const paired = !supported && score >= .1 && bass.some(f => f.confidence[lower] >= .5 && anchored(f, .5)) &&
+          near.filter(f => f.confidence[key] >= .05).length >= 2;
+        if (paired && strongFifth(key, peaksAt(at)) && strongFifth(key, peaksAt(at + 96)) &&
+            upperEvidence(key, keys, lower, peaksAt(at))) {
+          confirmed.add(key);
+          continue;
+        }
         // A strong initial fifth can lose several dB relative to
         // the bass before the second window. Require the same three
         // partials in both windows and a supporting onset estimate.

@@ -516,6 +516,28 @@ test('a slow first model batch leaves time for the other hand without waiting in
   assert.equal(results[1], timeout);
 });
 
+test('a late bass-only model frame cannot erase a correct microphone readout', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const { worker, src, model, results } = await fakeListener(t);
+  const notes = [55, 62];
+  src.expect({ notes, hands: [[55], [62]] });
+  const raw = { type: 'verdict', strike: .25, verdict: 'wrong', heard: [55, 58, 62],
+    wrong: [58], missing: [], unchecked: [] };
+  src.count = 730 * 48;
+  model.check(raw);
+  clock = 200;
+  worker.send({ type: 'listening', seq: 1, frames: [hit(384, [55])], through: 392 });
+  assert.deepEqual(results, [raw]);
+  worker.send({ type: 'listening', seq: 2, frames: [hit(416, [58, 62])], through: 768 });
+  assert.deepEqual(results, [raw]);
+  const next = { ...raw, strike: 1.25 };
+  src.count = 1730 * 48;
+  model.check(next);
+  worker.send({ type: 'listening', seq: 3, frames: [hit(1384, [55]), hit(1416, [58, 62])], through: 1768 });
+  assert.deepEqual(results[1].advice.heard, raw.heard);
+});
+
 test('a fading subset keeps the chord correction, but a new attack is never suppressed', async t => {
   const { play, results } = await fakeListener(t);
   const wrong = { ...event, type: 'verdict', verdict: 'wrong', wrong: [65], missing: [], unchecked: [] };

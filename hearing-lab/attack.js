@@ -10,6 +10,20 @@ function peakAt(window, hz) {
 export const amplitude = (window, hz) => peakAt(window, hz)?.a ?? 0;
 const active = (frames, key) => frames.some(f => f.active?.includes(key) || f.notes.includes(key));
 
+// On the bass string, partials 4 and 8 coincide with the upper
+// octave's second and fourth harmonics. Only trust a dip when we can
+// hear its neighbours on both sides. A missing band is inconclusive.
+export function octaveLevels(low, sound) {
+  if (!sound?.peaks?.length) return;
+  const top = Math.max(...sound.peaks.map(p => p.a));
+  const hz = frequency(low);
+  const level = n => amplitude(sound, n * hz) / top;
+  const third = level(3), fifth = level(5), seventh = level(7), ninth = level(9);
+  if (third <= .1 || fifth <= .1 || seventh <= .04 || ninth <= .04) return;
+  return { second: level(2), fourth: level(4), eighth: level(8),
+    aroundFourth: Math.sqrt(third * fifth), aroundEighth: Math.sqrt(seventh * ninth) };
+}
+
 // A recent solo strike on the same bass can be a reference for a
 // disputed octave. The upper key contributes only to even multiples of
 // the bass. Match the level using odd partials, then check the changes
@@ -62,9 +76,13 @@ function weakerOctave(low, prior, bass, peaksAt) {
   });
 }
 
-export function inPhrase(keys, reading, frames, peaksAt) {
-  const first = frames.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
+export function firstAttack(reading, frames) {
+  return frames.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
     f.notes.some(n => f.confidence[n] >= .4));
+}
+
+export function inPhrase(keys, reading, frames, peaksAt) {
+  const first = firstAttack(reading, frames);
   if (!first || !peaksAt) return;
   const previous = frames.filter(f => f.at >= first.at - 480 && f.at < first.at - 34);
   // Preserve the isolated, hand-by-hand check for a cold start and for
@@ -151,10 +169,18 @@ export function inPhrase(keys, reading, frames, peaksAt) {
   // still dominate both apparent components of the upper key.
   function bassDominates(low, at) {
     const hz = frequency(low);
-    return [at, at + 96].every(t => {
-      const s = peaksAt(t);
+    const pair = [peaksAt(at), peaksAt(at + 96)];
+    if (pair.every(s => {
       const [a, b, c, d] = [1, 2, 3, 4].map(i => amplitude(s, i * hz));
       return b > 0 && d > 0 && a > 1.5 * b && c > d;
+    })) return true;
+    // The second partial can be louder than the bass fundamental.
+    // Check that the fourth and eighth are both weak despite clear
+    // neighbouring harmonics, in both windows of the same strike.
+    return pair.every(s => {
+      const levels = octaveLevels(low, s);
+      return levels && levels.second >= .25 && levels.fourth < .3 * levels.second &&
+        !levels.eighth && amplitude(s, hz) > .5 * amplitude(s, 2 * hz);
     });
   }
   // Another played string might already account for the same harmonic.

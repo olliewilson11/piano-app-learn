@@ -1,7 +1,7 @@
 // Song and lesson practice use the lab model to resolve uncertain microphone
 // readings. The streaming listener owns the clock, strike and score target.
 // A model prediction alone can never invent an attack or a new mistake.
-export function assist(event, target, frames, peaksAt, review, expectedSince = 0) {
+export function assist(event, target, frames, peaksAt, review, expectedSince = 0, through = Infinity) {
   if (!target?.notes.length || !frames.length) return event;
   const { notes, sounding = [] } = target;
   const hands = target.hands ?? (target.targets && [0, 1]
@@ -74,7 +74,7 @@ export function assist(event, target, frames, peaksAt, review, expectedSince = 0
         if (ringing(low) && !ringing(high) && sustain.length >= 2) return { ...event, partial: [high] };
       }
     }
-    return chordAdvice(event, notes, reading.at, allowed, result);
+    return chordAdvice(event, notes, reading.at, allowed, result, through);
   }
   if (event.verdict === 'right' && !event.unchecked.length) return event;
   return { ...event, type: 'verdict', verdict: 'right', heard: [...notes],
@@ -84,10 +84,12 @@ export function assist(event, target, frames, peaksAt, review, expectedSince = 0
 // Keep the acoustic event intact for following a restart. When it has
 // already been graded wrong, name only pitches supported by this attack,
 // instead of every peak the acoustic listener caught (often overtones).
-function chordAdvice(event, keys, at, frames, review) {
+function chordAdvice(event, keys, at, frames, review, through) {
   if (event.verdict !== 'wrong' || keys.length < 2 || !event.missing) return event;
   const first = frames.find(f => f.at >= at + 70 && f.at <= at + 235 && f.notes.length);
-  if (!first) return event;
+  // A slow worker can reach the feedback deadline with just the bass
+  // attack. Keep the mic's readout until the whole group was analysed.
+  if (!first || through < first.at + 165) return event;
   const group = frames.filter(f => f.at >= first.at && f.at <= first.at + 165);
   if (!group.some(f => f.notes.some(n => keys.includes(n) && f.confidence[n] >= .7))) return event;
   const hits = new Set(group.flatMap(f => f.notes));
@@ -364,7 +366,7 @@ export function combinedInput(status, deliver) {
       }
       const strike = item.aligned ? { ...event, strike: item.aligned / 1000 } : event;
       const result = assist(strike, target, group, peaksAt, engine.reviewChord,
-        timeline ? base : Math.max(base, source.expectedSince));
+        timeline ? base : Math.max(base, source.expectedSince), Math.min(through, item.end));
       // A tentative early chord may still be waiting for the other hand.
       // Finish only disputed, untimed chords on the lab's 500 ms clock.
       if (!timeline && target.notes.length > 1 &&

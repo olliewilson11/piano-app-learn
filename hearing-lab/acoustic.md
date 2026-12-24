@@ -16,6 +16,57 @@ In the original [C, F and G study](#original-three-chord-study), a fresh run of 
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
 
+### Did the upper key sound again?
+
+A C3 can make C4 appear to be present, even if the player only struck C3. If C4 was already ringing, a loud new bass can also make it sound as though C4 was struck again. Two checks now help the lab and song practice deal with this.
+
+* For a new chord, compare the bass string’s fourth and eighth harmonics with nearby harmonics across several moments. A second burst of bass can obscure the original attack. A faint upper harmonic that survives in a later window can save a genuine quiet strike.
+* When a higher key has been ringing for several model frames and there is no convincing new attack on it, follow the phase and loudness of its fourth harmonic. If both continue along the same decay through the bass attack, leave the upper key unverified. The learner can retry without a mistake. This uses three short windows from the existing microphone buffer. It adds no recording or upload.
+
+We tested 36 WebKit virtual microphone captures using the app’s piano samples. Half omitted the lower right-hand key. We also deleted, silenced or repeated 128, 512 or 1,024 samples at eight offsets from 85 to 240 ms. These are repeated development inputs. Each cell counts **misses of correct chords** or **false passes of incomplete chords** on the first song verdict.
+
+| Input | Misses at `b3e522e` | Misses now | False passes at `b3e522e` | False passes now |
+| --- | ---: | ---: | ---: | ---: |
+| Original captures | 1/18 | 0/18 | 1/18 | 0/18 |
+| Interrupted C major, checking C4 | 9/96 | 5/96 | 23/96 | 0/96 |
+| Interrupted F major, checking F3 | 0/24 | 0/24 | 11/24 | 0/24 |
+| Interrupted G major, checking G3 | 1/24 | 1/24 | 14/24 | 3/24 |
+
+The lab missed one additional interrupted C chord. All 288 interrupted trials returned a decision. These faults reproduce possible failure modes. They cannot identify the cause of a particular phone reading.
+
+We also varied the bass from C2 to C3, using both the mono mix and the left channel of the sample set. Three interruptions per pitch gave 78 trials per row. In the two repeat rows and the held control the upper key first sounded 400 ms before the chord. The repeat controls add a new strike of that same key. All figures below count **song advances**. Higher is better for the first four rows. Lower is better for the last two.
+
+| Required upper octave | First verdict at `b3e522e` | First verdict now | Any advance at `b3e522e` | Any advance now |
+| --- | ---: | ---: | ---: | ---: |
+| Normal strike | 74 | 74 | 74 | 74 |
+| 9 dB softer | 52 | 52 | 54 | 54 |
+| Normal repeat | 71 | 71 | 71 | 71 |
+| 9 dB softer repeat | 48 | 48 | 57 | 57 |
+| Key omitted entirely | 28 | 13 | 31 | 16 |
+| Key still ringing, no repeat | 50 | 33 | 56 | 42 |
+
+All other first song responses were ungraded retries. The lab passed 12 omissions and otherwise matched the counts. The extra false advances in the last two rows all followed a repeated block of audio. Separate counts matter because a later trigger can move the song forward after a retry. The model predictions were reused for the comparisons. Rerunning the pinned model from scratch on 36 of the 468 trials reproduced all lab decisions, first song verdicts and whole-clip advance flags.
+
+To reproduce the 468 trials locally, run the following from the repository with the [model files](README.md). Keep the output outside the site. In the summary, `advanced` counts first matched verdicts and `anyAdvance` counts clips that received credit at any point. Only use the latter on isolated trials. In a performance an earlier or later strike may belong to another step.
+
+```sh
+python3 tools/prepare-acoustic.py octave-interruptions ../octave-interruptions
+node tools/benchmark-acoustic.mjs /path/to/model-files ../octave-interruptions --details
+```
+
+### What happened in the song player?
+
+We tested the untimed song player in WebKit at iPhone size using a virtual microphone. Three runs during batch testing and another three with batch testing stopped all failed at least one check. In one of the latter runs, the player displayed an extra A♯5 after the correct feedback. In another it missed G4 above G3. Chromium passed 15 of 16 checks under load. All four Chromium hearing tests, including the failed restart, passed when repeated separately.
+
+Instrumenting three further WebKit runs exposed two issues.
+
+* The acoustic check correctly heard G3, A♯3 and D4. At the feedback deadline the model had processed only 141 ms after the strike. It replaced the whole chord with G3. Practice now retains the acoustic feedback if the model has yet to process the complete 165 ms group after its first attack. A delayed worker test checks that later frames cannot issue a second grade.
+* G3 by itself advanced a G3–G4 step. The model marked G4 active for several frames even though the acoustic check heard only G3. When the bass has a loud second harmonic, the listener now checks the fourth and eighth against nearby harmonics twice. Replaying those frames and samples withheld credit on the captured G3, withheld credit on G4 alone and still verified the complete octave.
+
+In 240 earlier WebKit octave replays the previous and revised checks both missed two of 136 complete octaves and rejected 104 of 104 single keys. The [384 two-step drills](#repeated-bass-and-octave-drills) also retained their previous verdicts. The replays reuse input and model predictions and cannot measure how quickly a phone will process a new strike.
+
+**All three final WebKit song runs failed to finish the full sequence.** All displayed the correct G3, A♯3 and D4 feedback initially. One was still recovering when the test checked the model status. The other two missed a complete octave. Processing averaged 41.6, 38.5 and 40.0 ms per 32 ms frame in the first session of each run. All entered recovery. This is desktop WebKit using a virtual microphone. The timing does not measure a physical iPhone.
+
 ### Can a gap in the sound create a key?
 
 The hosted lab once approved F2, F3 and C4 as a full F major chord. We could not establish the cause from the displayed notes alone. We reproduced the failure locally by interrupting audio captured from a virtual microphone in WebKit. The fifth harmonic of F2 is close to the second harmonic of A3. A short interruption can create a peak near A3 itself, and the model can briefly report the same missing key.

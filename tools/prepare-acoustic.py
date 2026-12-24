@@ -541,6 +541,51 @@ def inner_balance(root, interval):
         yield from balance(root, interval=interval, mono=mono)
 
 
+def octave_interruptions(root):
+    """One simulated input fault per chord. The lower right-hand key varies."""
+    import numpy as np
+    sr = 44100
+    names = {36:'C2', 45:'A2', 48:'C3', 51:'Ds3', 54:'Fs3', 57:'A3',
+             60:'C4', 63:'Ds4', 66:'Fs4'}
+    for channel in ('mono', 'left'):
+        waves = piano_waves(names, sr, mono=channel == 'mono')
+        for bass in range(36, 49):
+            keys = [bass, bass+12, bass+16, bass+19]
+            for fault, delay, at, size in [('lost', 4, 111, 128), ('silence', 12, 173, 512),
+                                           ('repeat', 20, 207, 1024)]:
+                onset = 650 + delay
+                start = round(onset * sr / 1000)
+                cut = start + round(at * sr / 1000)
+                for mode in ('normal', 'soft', 'omit', 'held', 'restrike', 'quiet-restrike'):
+                    samples = np.zeros(start + 3 * sr // 4)
+
+                    def strike(key, t, gain=1):
+                        base = min(waves, key=lambda n: abs(n-key))
+                        wave = waves[base]
+                        times = np.arange(len(samples)-t) * 2**((key-base)/12)
+                        samples[t:] += gain * np.interp(times, np.arange(len(wave)), wave, right=0) / 4
+
+                    # Keep the same ringing string in both the held control
+                    # and its positive controls. Only the new strike differs.
+                    if mode in ('held', 'restrike', 'quiet-restrike'):
+                        strike(keys[1], start - round(.4 * sr))
+                    for key in keys:
+                        if key == keys[1] and mode in ('omit', 'held'):
+                            continue
+                        quiet = key == keys[1] and mode in ('soft', 'quiet-restrike')
+                        strike(key, start, 10**(-9/20) if quiet else 1)
+                    if fault == 'lost':
+                        samples = np.delete(samples, slice(cut, cut+size))
+                    elif fault == 'repeat':
+                        samples[cut:cut+size] = samples[cut-size:cut]
+                    else:
+                        samples[cut:cut+size] = 0
+                    pcm = np.rint(samples * 32767).clip(-32768, 32767).astype('<i2')
+                    kind = mode if mode in ('omit', 'held') else 'complete'
+                    yield dict(file=f'{channel}-{bass}-{fault}-{mode}.pcm', sr=sr, keys=keys,
+                               group=f'{fault} {mode}', kind=kind, onsetMs=onset), pcm.repeat(2).tobytes()
+
+
 def balance(root, *, interval=19, mono=True):
     """Test one right-hand key at normal level, 9 dB softer and absent."""
     import numpy as np
@@ -620,6 +665,7 @@ if __name__ == '__main__':
                'octave-drills': (octave_drills, 384),
                'balance': (balance, 156),
                'octave-balance': (lambda root: inner_balance(root, 12), 312),
+               'octave-interruptions': (octave_interruptions, 468),
                'middle-balance': (lambda root: inner_balance(root, 16), 312),
                'alignment': (lambda root: tuning(root, alignment_hz=440), 96),
                'alignment-432': (lambda root: tuning(root, alignment_hz=432), 96),

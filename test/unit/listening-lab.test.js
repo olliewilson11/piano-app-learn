@@ -215,6 +215,26 @@ test('a bare octave cannot advance on a bass-only onset even with strong overton
   }
 });
 
+test('a loud second harmonic can sustain a phantom octave in a phrase', () => {
+  const notes = [55, 67];
+  const reading = { at: 250, type: 'overlap', heard: [55] };
+  const frames = [
+    { ...hit(256, []), active: [62] },
+    { ...hit(416, notes, { 67: .71 }), active: notes },
+    ...[448, 480, 512].map(at => ({ ...hit(at, []), active: notes })),
+  ];
+  const check = (fourth, eighth, ninth = .08) => reviewChord(notes, reading, frames, t => ({
+    peaks: [.64, 1, .27, fourth, .26, .16, .51, t >= 512 ? eighth : 0, ninth]
+      .map((a, i) => ({ f: 196 * (i + 1), a })).filter(p => p.a),
+  }), [[55], [67]]);
+  assert.deepEqual(check(.23, 0).unresolved, [67]);
+  assert.equal(check(.23, .09).complete, true);
+  assert.equal(check(.45, 0).complete, true);
+  assert.equal(check(.23, 0, 0).complete, true);
+  frames[1].confidence[67] = .97;
+  assert.equal(check(.23, 0).complete, true);
+});
+
 test('an isolated octave can have a distinct upper peak below the hard attack threshold', () => {
   const reading = { at: 250, type: 'overlap', heard: [55] };
   const bass = { ...hit(416, [55], { 67: .08 }), active: [55] };
@@ -883,4 +903,105 @@ test('two gaps in the upper octave need neighbouring sound, a common attack and 
   assert.equal(listen([disputed], sound(), {}).complete, true);
   assert.equal(listen([hit(410, chord)], sound(), sound()).complete, true);
   assert.equal(listen([hit(350, [60], { 60: .8 }), disputed], sound(), sound()).complete, true);
+});
+
+test('a bass re-trigger after an interruption cannot supply the other hand', () => {
+  const sound = levels => ({
+    peaks: levels.map((a, i) => ({ f: 130.813 * (i + 1), a })).filter(p => p.a),
+  });
+  const bass = sound([1, .64, .46, .12, .43, .35, .06, 0, .08]);
+  const split = sound([1, 0, .46, .12, .43, .35, .06, 0, .08]);
+  const full = sound([1, .66, .45, .69, .42, .28, .05, .09, .07]);
+  const first = hit(416, chord, { 48: .90, 60: .63 });
+  const second = hit(544, [48, 64, 67]);
+  const read = (samples, frames = [first, second]) => reviewChord(chord, overlap, frames,
+    t => samples.get(t) ?? {}, hands);
+  const peaks = new Map([[416, split], [512, bass]]);
+  assert.deepEqual(read(peaks).unresolved, [60]);
+  peaks.set(576, full);
+  assert.equal(read(peaks).complete, true);
+  peaks.delete(576);
+  peaks.set(512, full);
+  assert.equal(read(peaks).complete, true);
+  peaks.set(576, bass);
+  assert.deepEqual(read(peaks).unresolved, [60]);
+  assert.equal(read(new Map([[416, split], [512, split]])).complete, true);
+  assert.equal(read(peaks, [first, hit(544, [60], { 60: .74 }), second]).complete, true);
+  assert.equal(read(peaks, [first, hit(544, chord)]).complete, true);
+});
+
+test('disputing a strong octave requires two deep dips with audible neighbours', () => {
+  const key = hit(416, chord, { 60: .97 });
+  const read = (fourth, eighth, seventh = .08) => reviewChord(chord, overlap, [key], () => ({
+    peaks: [1, .64, .46, fourth, .43, .35, seventh, eighth, .08]
+      .map((a, i) => ({ f: 130.813 * (i + 1), a })).filter(p => p.a),
+  }), hands);
+  assert.deepEqual(read(.12, 0).unresolved, [60]);
+  assert.equal(read(.12, .03).complete, true);
+  assert.equal(read(.36, 0).complete, true);
+  assert.equal(read(.12, 0, 0).complete, true);
+});
+
+test('a quiet fifth over two weak hand attacks needs upper partials and two onset estimates', () => {
+  const frames = [
+    hit(448, [48, 64], { 48: .66, 64: .54, 60: .43, 67: .09 }),
+    hit(480, [60], { 67: .23 }),
+  ];
+  const peaks = [1, .66, .53, .69, .42, .31, .05, .09, .08, 0, 0, .11]
+    .map((a, i) => ({ f: 130.813 * (i + 1), a })).filter(p => p.a);
+  peaks.push({ f: 329.63, a: .31 }, { f: 2744, a: .1 });
+  const spec = { mag: new Float32Array(6001), binHz: 1 };
+  spec.mag[2744] = .1;
+  const reading = { at: 302, heard: [48, 60, 64], unchecked: [67] };
+  const read = (tail = true) => reviewChord(chord, reading, frames,
+    t => tail || t === 480 ? { peaks, spec } : {}, hands);
+  assert.equal(read().complete, true);
+  assert.deepEqual(read(false).unresolved, [67]);
+  delete frames[0].confidence[67];
+  assert.deepEqual(read().unresolved, [67]);
+  frames[0].confidence[67] = .09;
+  peaks.pop();
+  assert.deepEqual(read().unresolved, [67]);
+});
+
+test('the phase check tracks both quadratures without keeping samples in the result', () => {
+  const rate = 44100, hz = 1031.25;
+  for (const phase of [0, .67, -1.2]) {
+    const samples = Float32Array.from({ length: 6174 }, (_, i) =>
+      .3 * Math.cos(2 * Math.PI * hz * i / rate + phase));
+    const sound = pitchPeaks(samples, rate);
+    const result = sound.component(hz);
+    assert.equal(sound.component(rate - hz), undefined);
+    assert.deepEqual(Object.keys(result), ['re', 'im']);
+    assert.ok(Math.abs(result.re - .3 * Math.cos(phase)) < 1e-6);
+    assert.ok(Math.abs(result.im - .3 * Math.sin(phase)) < 1e-6);
+  }
+});
+
+test('a ringing upper octave needs a new strike, with room for quiet repeats', () => {
+  const peaks = chord.flatMap(k => [1, 2, 3, 4, 5, 6].map(h =>
+    ({ f: 440 * 2 ** ((k - 69) / 12) * h, a: 1 / h })));
+  const frames = [
+    hit(416, [60]),
+    ...Array.from({ length: 12 }, (_, i) => ({ ...hit(448 + 32 * i, []), active: [60] })),
+    hit(832, chord, { 60: .73 }),
+  ];
+  const read = (last, first = 1) => reviewChord(chord, { ...overlap, at: 662 }, frames, t => ({
+    peaks, component: () => ({ 542: { re: first, im: 0 }, 662: { re: 0, im: .85 }, 782: last })[t],
+  }), hands);
+  // Each step rotates a quarter turn and retains 85% of its amplitude.
+  const ringing = { re: -(.85 ** 2), im: 0 };
+  const held = read(ringing);
+  assert.equal(held.disputed, true);
+  assert.deepEqual(held.unresolved, [60]);
+  assert.deepEqual(held.heard, [48, 64, 67]);
+  assert.equal(read({ re: -.5, im: -.5 }).complete, true);
+  assert.equal(read({ re: -1.1, im: 0 }).complete, true);
+  assert.equal(read(ringing, .05).complete, true);
+  assert.equal(read(undefined).complete, true);
+  frames.at(-1).confidence[60] = .97;
+  assert.equal(read(ringing).complete, true);
+  frames.at(-1).confidence[60] = .73;
+  frames.splice(0, 4, hit(544, [60]));
+  assert.equal(read(ringing).complete, true);
 });
