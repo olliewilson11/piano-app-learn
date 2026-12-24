@@ -20,6 +20,25 @@ test('model resolves an overlap without charging held or unselected keys as extr
   assert.equal(check(wrong, chord.notes), wrong);
 });
 
+test('a phantom A3 over F2 neither advances practice nor appears in the heard notes', () => {
+  const notes = [41, 53, 57, 60];
+  const target = { notes, hands: [[41], [53, 57, 60]] };
+  const first = hit(416, [41, 53, 60]);
+  first.confidence[57] = .016;
+  const frames = [first, { ...hit(448, []), confidence: { 57: .013 } }];
+  const peaks = [87.3, 174.6, 261.6, 436.5, 873].map(f => ({ f, a: .4 }));
+  for (const reading of [
+    { type: 'overlap', strike: .25, heard: [41, 57] },
+    { type: 'verdict', verdict: 'right', strike: .25, heard: [41, 53, 57], unchecked: [60] },
+  ]) {
+    const retry = assist(reading, target, frames, () => ({ peaks }), reviewChord);
+    assert.deepEqual(retry, { type: 'overlap', strike: .25, heard: [41, 53, 60], extra: false });
+    const correct = assist(reading, target, frames, () => ({ peaks: [...peaks, { f: 220, a: .1 }] }), reviewChord);
+    assert.equal(correct.verdict, 'right');
+    assert.deepEqual(correct.heard, notes);
+  }
+});
+
 test('worker results follow the sample clock, drop obsolete targets and fall back on lag', async t => {
   let worker;
   const original = globalThis.Worker;
@@ -349,7 +368,7 @@ async function fakeListener(t) {
   return { worker, src, model, results, play };
 }
 
-async function stalledChord(t, sustained = false) {
+async function stalledChord(t, sustained = false, afterDrain) {
   const state = await fakeListener(t);
   const { src, model, worker } = state;
   const old = worker.id;
@@ -360,6 +379,13 @@ async function stalledChord(t, sustained = false) {
   src.ring.fill(.15, sustained ? 0 : strike * src.rate, src.count);
   for (let i = 0; i < 30; i++) model.block(new Float32Array(1024));
   const attempt = { ...event, strike };
+  if (afterDrain) {
+    // Recovery ends between the strike and its final acoustic look.
+    src.count = 1.24 * src.rate;
+    worker.send({ type: 'listening', seq: worker.lastBlock.seq, through: 640, frames: [] });
+    src.count = 1.28 * src.rate;
+    afterDrain(state);
+  }
   model.check(attempt);
   const { seq, id } = worker.lastBlock;
   const reply = (keys = notes, session = id) => worker.send({
@@ -387,6 +413,31 @@ test('recovery keeps a missing note ungraded', async t => {
   const { reply, results, attempt } = await stalledChord(t);
   reply([48, 64]);
   assert.deepEqual(results, [attempt]);
+});
+
+test('a chord crossing the end of recovery gets one check on the original clock', async t => {
+  const { worker, results, attempt, reply, model } = await stalledChord(t, false, () => {});
+  assert.equal(worker.lastBlock.seq, 0);
+  assert.equal(results.length, 0);
+  reply();
+  assert.equal(results[0].strike, attempt.strike);
+  assert.equal(results[0].verdict, 'right');
+  const session = worker.id;
+  model.check(attempt);
+  assert.equal(worker.id, session);
+  assert.deepEqual(results.slice(1), [attempt]);
+});
+
+test('a chord crossing recovery cannot borrow an omitted key or a new target', async t => {
+  const missing = await stalledChord(t, false, ({ model }) => model.block(new Float32Array(1024)));
+  missing.reply([48, 64]);
+  assert.deepEqual(missing.results, [missing.attempt]);
+  const changed = await stalledChord(t, false, ({ src }) => src.expect(chord));
+  assert.notEqual(changed.worker.lastBlock.seq, 0);
+  assert.deepEqual(changed.results, [changed.attempt]);
+  const held = await stalledChord(t, true, () => {});
+  assert.notEqual(held.worker.lastBlock.seq, 0);
+  assert.deepEqual(held.results, [held.attempt]);
 });
 
 test('an overdue chord cannot advance a new target', async t => {

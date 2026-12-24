@@ -49,6 +49,11 @@ export function assist(event, target, frames, peaksAt, review, expectedSince = 0
     }
   }
   if (!result.complete) {
+    // The acoustic overlap can still list the very pitch the combined
+    // check disputed. Keep the retry ungraded and show the verified keys.
+    if (result.disputed && (event.type === 'overlap' || event.verdict === 'right')) {
+      return { type: 'overlap', strike: event.strike, heard: result.heard, extra: false };
+    }
     // Contradictory evidence should neither advance nor cost the learner
     // a mistake. Never promote a model-only extra to a wrong note.
     if ((event.recovered || (notes.length > 1 && event.verdict === 'right')) && (result.phrase || result.unexpected.length ||
@@ -123,7 +128,7 @@ export function micTime(data, scale, base = 0) {
 
 export function combinedInput(status, deliver) {
   let worker, engine, source, timer, deadline, base, sent, ack, through, history, scale;
-  let lastAdvice, retry;
+  let lastAdvice, retry, interrupted;
   let paused = false, draining = false, slowdowns = [];
   let id = 0, frames = [], pending = [], enabled = false, ready = false;
 
@@ -133,10 +138,12 @@ export function combinedInput(status, deliver) {
     frames = [];
     lastAdvice = null;
     retry = null;
+    interrupted = null;
   }
 
-  function reset(offset = 0) {
+  function reset(offset = 0, gap = null) {
     clear();
+    interrupted = gap;
     id++;
     if (!ready) return;
     if (!source) {
@@ -183,11 +190,16 @@ export function combinedInput(status, deliver) {
     slowdowns.push(now);
     const outstanding = pending;
     clear();
+    if (!source.targetAt && source.expected) interrupted = { target: source.expected, base };
+    beginDrain();
+    for (const item of outstanding) if (valid(item)) deliver(item.event);
+  }
+
+  function beginDrain() {
     draining = true;
     ready = false;
     timer = setTimeout(() => fail(true), 3000);
     status('recovering', 'Using the usual listener while the piano model catches up.');
-    for (const item of outstanding) if (valid(item)) deliver(item.event);
   }
 
   function valid(item) {
@@ -198,15 +210,15 @@ export function combinedInput(status, deliver) {
   // The worker can be draining a backlog exactly when a chord arrives.
   // Give one ungraded, isolated chord a chance on its own sample clock.
   // Never repeat a grade, replay a timed step or queue a second clip.
-  function retryOverlap(event) {
+  function retryOverlap(event, gap) {
     const target = source.expected;
-    if (!sent || source.targetAt || source.calibration || !target || target.notes.length < 2 ||
+    if ((!sent && !gap) || source.targetAt || source.calibration || !target || target.notes.length < 2 ||
         event.type !== 'overlap' || event.verdict || event.extra || event.wrong?.length || !event.heard?.length ||
         !event.heard.every(n => target.notes.includes(n))) return false;
     const { rate, count } = source;
     const start = Math.round((event.strike - .16) * rate);
     const length = count - start;
-    if (start * 1000 / rate < Math.max(base, source.expectedSince) ||
+    if (start * 1000 / rate < Math.max(gap?.base ?? base, source.expectedSince) ||
         length < .48 * rate || length > .72 * rate) return false;
     const block = source._slice(start, length);
     if (!block) return false;
@@ -215,6 +227,10 @@ export function combinedInput(status, deliver) {
     // Resetting the model on a held chord can make old notes look new.
     if (!(energy(.19) > 100 * energy(0))) return false;
     const sampleRate = modelRate(rate, source.tuneCents);
+    if (gap) {
+      clear();
+      beginDrain();
+    }
     retry = { event, target, timeline: source.targetAt, start: start * 1000 / rate,
       scale: sampleRate / rate, until: performance.now() + 500 };
     deadline = setTimeout(() => finishRetry(), 500);
@@ -411,7 +427,9 @@ export function combinedInput(status, deliver) {
           if (worker !== current || data.id !== id) return;
           draining = false;
           ready = true;
-          return reset();
+          // The strike may precede this reset while the acoustic verdict
+          // arrives just after it. Retain only the old target and clock.
+          return reset(0, interrupted);
         }
         if (!source) return;
         ack = data.seq;
@@ -431,11 +449,12 @@ export function combinedInput(status, deliver) {
   return {
     enable,
     attach(listener) {
+      interrupted = null;
       retry = null;
       source = listener;
       if (ready) reset();
     },
-    reset() { retry = null; if (ready) reset(); },
+    reset() { interrupted = retry = null; if (ready) reset(); },
     block(block) {
       if (!ready || !source) return;
       // While measuring the room, reading instructions or playing a demo
@@ -451,8 +470,12 @@ export function combinedInput(status, deliver) {
     },
     check(event) {
       if (retry) finishRetry();
+      const gap = interrupted;
+      interrupted = null;
       if (source && draining && retryOverlap(event)) return;
       if (!ready || !source) return deliver(event);
+      if (gap && gap.target === source.expected && !pending.length &&
+          event.strike * 1000 < base && retryOverlap(event, gap)) return;
       const timeline = source.targetAt;
       const target = timeline ? timeline(event.strike) : source.expected;
       if (!target?.notes.length || event.strike * 1000 < base) return deliver(event);

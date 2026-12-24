@@ -233,6 +233,33 @@ test('an isolated octave can have a distinct upper peak below the hard attack th
   assert.equal(check(levels, reading, [bass, { ...tail, active: [] }]), false);
   assert.equal(check(levels, reading, [bass, { ...tail, at: 480 }]), false);
   assert.equal(check(levels, reading, [{ ...bass, confidence: { 55: .99 } }, tail]), false);
+  const early = { ...bass, confidence: { 55: .99, 67: .41 } };
+  const follow = score => ({ ...tail, confidence: { 67: score } });
+  assert.equal(check(levels, reading, [early, follow(.22)]), true);
+  assert.equal(check(levels, reading, [early, follow(.01)]), false);
+  assert.equal(check(levels, reading, [early]), false);
+});
+
+test('a weaker upper series than the last bass alone can dispute an apparent octave', () => {
+  const notes = [55, 67];
+  const reading = { at: 750, type: 'overlap', heard: [55] };
+  const spectrum = a => ({ peaks: a.map((level, i) => ({ f: 196 * (i + 1), a: level })) });
+  function review(delay, { prior = [55], strength = .61, sustain = .24 } = {}) {
+    const frames = [hit(160, prior), { ...hit(608, []), active: [62] }];
+    for (let i = 0; i < 5; i++) {
+      const keys = [...(i ? [] : [55]), ...(i === delay ? [67] : [])];
+      frames.push({ ...hit(896 + i * 32, keys, i === delay ? { 67: strength } : {}),
+        active: i < delay ? [55] : notes });
+    }
+    return reviewChord(notes, reading, frames, t => t < 500 ? spectrum([.2, 1, .5, .44]) :
+      spectrum([.8, 1, .23, t === 896 ? .24 : sustain]), [[55], [67]]);
+  }
+  assert.deepEqual(review(0).unresolved, [67]);
+  assert.deepEqual(review(2).unresolved, [67]);
+  assert.equal(review(2, { prior: notes }).complete, true);
+  assert.equal(review(2, { strength: .98 }).complete, true);
+  assert.equal(review(2, { sustain: .95 }).complete, true);
+  assert.equal(review(3).complete, true);
 });
 
 test('a ringing bass can trigger a spurious sustained octave with weak upper harmonics', () => {
@@ -675,6 +702,61 @@ test('a cold G4 estimate split across frames can overcome a G3 overtone', () => 
   }
   peaks.pop();
   assert.deepEqual(read(.25, .335).unresolved, [67]);
+});
+
+test('a fading G4 needs three matching partials at attack and sustain', () => {
+  const reading = { at: 250, heard: [48, 60, 64], unchecked: [67] };
+  const sound = (fundamental, second, third) => ({ peaks: [{ f: 130.8, a: 1 },
+    { f: 392, a: fundamental }, { f: 784, a: second }, { f: 1176, a: third }] });
+  const clear = sound(.63, .35, .07), tail = sound(.45, .18, .05);
+  const play = (start, end, score = .2) => reviewChord(chord, reading,
+    [hit(416, [48, 60, 64], { 67: score })], t => t < 500 ? start : end, hands);
+  assert.equal(play(clear, tail).complete, true);
+  assert.deepEqual(play(tail, tail).unresolved, [67]);
+  assert.deepEqual(play(clear, sound(.45, .18, 0)).unresolved, [67]);
+  assert.deepEqual(play(clear, tail, .02).unresolved, [67]);
+});
+
+test('an octave arriving one frame after the right hand needs an attack and continued activity', () => {
+  const reading = { at: 250, heard: [48, 64, 67], unchecked: [60] };
+  const play = (delay, count, attack = true, extra = false) => {
+    const frames = [hit(416, reading.heard)];
+    for (let i = 0; i < count; i++) {
+      const notes = i === 0 && attack ? [60] : [];
+      if (i === 1 && extra) notes.push(65);
+      frames.push({ ...hit(416 + delay + 32 * i, notes, i ? {} : { 60: .59 }), active: [60] });
+    }
+    return reviewChord(chord, reading, frames, () => ({ peaks: [{ f: 130.81, a: 1 }] }), hands);
+  };
+  assert.equal(play(32, 4).complete, true);
+  assert.deepEqual(play(32, 3).unresolved, [60]);
+  assert.deepEqual(play(32, 4, false).unresolved, [60]);
+  assert.deepEqual(play(64, 4).unresolved, [60]);
+  assert.deepEqual(play(32, 4, true, true).unresolved, [60]);
+});
+
+test('a brief major tenth needs sound independent of the bass in two windows', () => {
+  for (const low of [41, 43, 48]) {
+    const key = low + 16;
+    const notes = [low, low + 12, key, low + 19];
+    const reading = { at: 250, heard: [low, key] };
+    const freq = n => 440 * 2 ** ((n - 69) / 12);
+    const shared = [1, 2, 3, 5, 10].map(h => ({ f: freq(low) * h, a: 1 / h }));
+    const sound = (...orders) => ({ peaks: [...shared, ...orders.map(h => ({ f: freq(key) * h, a: .05 }))] });
+    const play = (attack, sustain, score = .51, count = 2) => {
+      const frames = Array.from({ length: count }, (_, i) => ({
+        ...hit(416 + i * 32, i ? [] : notes, i ? {} : { [key]: score }), active: notes,
+      }));
+      return reviewChord(notes, reading, frames, t => t < 500 ? attack : sustain, [[low], notes.slice(1)]);
+    };
+    assert.deepEqual(play(sound(), sound()).unresolved, [key]);
+    assert.deepEqual(play(sound(1, 3), sound()).unresolved, [key]);
+    assert.deepEqual(play(sound(), sound(5)).unresolved, [key]);
+    assert.equal(play(sound(3), sound(1)).complete, true);
+    assert.equal(play(sound(), sound(), .97).complete, true);
+    assert.equal(play(sound(), sound(), .51, 3).complete, true);
+    assert.equal(play(sound(), {}).complete, true);
+  }
 });
 
 test('a dip between clear bass partials can dispute a simultaneous model-only C4 over F2', () => {

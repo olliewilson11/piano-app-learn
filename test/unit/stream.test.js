@@ -348,3 +348,21 @@ test('a short release click cannot cancel a second hand that already landed', ()
   const { verdicts } = listen(room(2.8, { notes, clicks }), [both(52, [65]), step([67])]);
   assert.deepEqual(verdicts.map(v => [v.verdict, v.heard]), [['right', [52, 65]]]);
 });
+
+test('a brief gap can hide the leading hand but cannot supply a missing key', () => {
+  function play(high, low) {
+    const notes = [{ midi: high, at: 1.5 }];
+    if (low) notes.push({ midi: low, at: 1.74 });
+    const samples = room(2.2, { notes });
+    // Lose half a cycle during the first look. The octave survives
+    // this discontinuity even when the fundamental is split.
+    const gap = Math.round(1.62 * RATE);
+    samples.copyWithin(gap, gap + Math.round(.5 * RATE / freq(65)));
+    return listen(samples, [both(52, [65])]).verdicts.map(v => [v.verdict, v.heard]);
+  }
+  assert.deepEqual(play(65, 52), [['right', [52, 65]]]);
+  for (const [high, low] of [[65, 53], [65, null], [77, 52]]) {
+    const verdicts = play(high, low);
+    assert.ok(verdicts.length && verdicts.every(([verdict]) => verdict === 'wrong'));
+  }
+});

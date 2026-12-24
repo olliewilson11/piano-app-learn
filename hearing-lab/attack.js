@@ -42,6 +42,26 @@ function octaveChange(low, prior, bass, peaksAt) {
   if (start === 'same' && compare(85) !== 'added') return 'same';
 }
 
+// A recent bass attack gives a reference when the model also
+// reports its octave. Check for a drop of more than 6 dB in both
+// upper components relative to the fundamental of the bass.
+function weakerOctave(low, prior, bass, peaksAt) {
+  const hz = frequency(low);
+  const before = peaksAt(prior.at);
+  if (!before?.peaks?.length) return false;
+  const reference = amplitude(before, hz);
+  if (reference < .1 * Math.max(...before.peaks.map(p => p.a))) return false;
+  return [bass.at, bass.at + 96].every(t => {
+    const now = peaksAt(t);
+    if (!now?.peaks?.length) return false;
+    const level = amplitude(now, hz);
+    return [2, 4].every(h => {
+      const upper = amplitude(now, hz * h);
+      return upper > 0 && 2 * upper * reference < level * amplitude(before, hz * h);
+    });
+  });
+}
+
 export function inPhrase(keys, reading, frames, peaksAt) {
   const first = frames.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
     f.notes.some(n => f.confidence[n] >= .4));
@@ -249,11 +269,14 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           }
           const high = attack(n);
           if (peak < .9 && peak >= .01 && !ringing &&
-              (!high || (high.at >= bass.at && high.at <= bass.at + 34))) {
+              (!high || (high.at >= bass.at && high.at <= bass.at + 66))) {
             const prior = frames.findLast(f => f.at <= bass.at - 300 && f.at >= bass.at - 1000 &&
               f.notes.length === 1 && f.notes[0] === n - 12 && f.confidence[n - 12] >= .8);
             if (prior && !active(frames.filter(f => Math.abs(f.at - prior.at) <= 96), n)) {
-              const change = octaveChange(n - 12, prior, bass, peaksAt);
+              if (high && found && peak < .8 && bass.confidence[n - 12] >= .9 &&
+                  reading.type === 'overlap' && reading.heard.length === 1 && reading.heard[0] === n - 12 &&
+                  weakerOctave(n - 12, prior, bass, peaksAt)) found = false;
+              const change = !high || high.at <= bass.at + 34 ? octaveChange(n - 12, prior, bass, peaksAt) : null;
               if (change === 'same') found = false;
               if (change === 'added' && bass.confidence[n - 12] >= .8) found = true;
             }

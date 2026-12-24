@@ -2,7 +2,7 @@
 
 ## Current development results
 
-**We have yet to demonstrate 98% reliability on unheard performances.** On each concert replay, the new held-key check stopped one false advance on a missing key. No other first verdict changed from `23cb5e6` in these three paired sets. All recordings have been used before.
+**We have yet to demonstrate 98% reliability on unheard performances.** These are previously used recordings. The table shows the last full replays at `67eb514`. Targeted checks of isolated chords and octaves on the concert and upright recordings found no changes to the first verdicts.
 
 | Song practice | Correct decisions | Missed correct chords | Passed omissions | Passed extras | Passed held keys | Passed substitutions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -15,6 +15,51 @@ The validation misses include nine wrong verdicts and five ungraded retries. The
 In the original [C, F and G study](#original-three-chord-study), a fresh run of the model on the same recordings verified 11/11 C, 15/15 F and 11/11 G chords. Both the lab and song practice withheld credit in 18/18 cases with the top key absent and 16/16 with it held. The song player also accepted all 12 complete phone-sample mixes and rejected all 12 without the top note.
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
+
+### Can a gap in the sound create a key?
+
+The hosted lab once approved F2, F3 and C4 as a full F major chord. We could not establish the cause from the displayed notes alone. We reproduced the failure locally by interrupting audio captured from a virtual microphone in WebKit. The fifth harmonic of F2 is close to the second harmonic of A3. A short interruption can create a peak near A3 itself, and the model can briefly report the same missing key.
+
+When the bass and a disputed note are 16 semitones apart, the combined listener now checks for sound the other keys cannot explain. It checks both the attack and the sound 96 ms later. Strong or sustained model readings bypass this check. If evidence is missing, practice shows the other verified keys and asks for an ungraded retry. This check uses the existing in-memory audio buffer.
+
+We took 20 earlier virtual microphone captures of isolated chords played with the app’s piano samples. We silenced, deleted or repeated 128, 512 or 1,024 samples at 44.1 kHz. We screened 7,380 variants, varying the interruption from 60 to 460 ms after the attack. The **510 development replays** below deliberately favour omissions where the acoustic check alone reported a phantom note. They share the same few inputs and cannot estimate real-world error rates.
+
+| Input | Trials | Advances at `67eb514` | Advances now |
+| --- | ---: | ---: | ---: |
+| Full F major | 180 | 179 | 179 |
+| F major without A3 | 216 | 27 | 0 |
+| C major without E4 | 114 | 0 | 0 |
+
+All 27 false passes became ungraded retries showing F2, F3 and C4. The one missed complete chord still needed a retry for F3. We ran the local model on each interrupted input and replayed the predictions in the lab and the untimed song player. We also reran the pinned browser model on the 27 previous false passes and 16 complete examples, including the miss. The decisions agreed. These are simulated faults. They do not establish whether a particular iPhone dropped audio or whether the piano was in tune.
+
+### Can the acoustic listener recover the leading hand?
+
+In a separate Chromium test with the model unavailable, F4 arrived about 240 ms before E3. In one capture the first analysis window split F4 into peaks near 340 and 358 Hz and reported F5. A window starting 40 ms earlier showed a clear F4 at 349 Hz. Both keys appeared in later windows, but the listener had already treated the attempt as a wrong single note.
+
+In untimed practice, when only the octave above a target is heard, an earlier window can now keep the chord open for the other hand. The earlier window cannot add notes to the verdict. Replaying the failed input now verifies E3 and F4. The other five captures still passed their four steps. The failed run stopped at the third step, so there was no fourth step to replay.
+
+We reproduced the split by dropping half a cycle of F4 at nine offsets during the initial strike. The earlier version accepted six of nine complete chords, each with an extra F5 in the readout. The revised version accepted all nine with the correct pitches. It gave no credit on 45 controls with a missing or substituted key.
+
+Chromium still missed E3 and F4 in the live two-hand test with the model unavailable. The other 15 browser checks passed. We repeated the two-hand test six times with tracing. Five completed all four steps. One heard extra pitches on the opening C3 and E4 and did not reach the E3 and F4 step.
+
+### What if one finger plays more softly?
+
+The listener can now recognise an upper octave that registers one model frame after the other right-hand notes. It needs a clear attack on that key, continued activity across four frames and no competing notes. For a fifth above the octave, the listener can recognise a fading note when it finds all three expected frequency components in both windows and the model also supports the attack.
+
+Each row varies one key of a four-note chord across 13 bass pitches from C2 to C3 at four timing offsets. The first two rows use mono and left-channel versions. The last uses mono only. The counts show correctly accepted complete chords and **incorrectly accepted omissions**, before and after the changes. The lab and song player agreed. The rows reuse some identical full chords.
+
+| Key varied | Normal level | 9 dB softer | False passes when omitted |
+| --- | ---: | ---: | ---: |
+| Lower right, e.g. F3 | 96 → 100 of 104 | 72 → 81 of 104 | 6 → 6 of 104 |
+| Middle right, e.g. A3 | 96 → 100 of 104 | 97 → 99 of 104 | 0 → 0 of 104 |
+| Upper right, e.g. C4 | 47 → 51 of 52 | 35 → 35 of 52 | 7 → 7 of 52 |
+
+The remaining errors include omitted upper notes earning credit and quiet notes causing retries. The inputs use isolated sample keys. For the middle key, run the following alongside the [lower right-hand test](#what-if-the-missing-key-is-an-octave-away) and [upper-note test](#can-the-listener-separate-a-fifth-from-a-bass-overtone).
+
+```sh
+python3 tools/prepare-acoustic.py middle-balance ../middle-balance
+node tools/benchmark-acoustic.mjs /path/to/model-files ../middle-balance --details
+```
 
 ### Was the key struck again?
 
@@ -53,11 +98,31 @@ Compared with `23cb5e6`, three held keys changed from false advances to ungraded
 
 The [phone repeat exercise](#can-the-listener-hear-a-repeat-in-a-phone-sample-mix) still passed only 8/14 full repeats and 5/14 quiet repeats, with 0/14 false advances on omitted repeats. Single-key mixes do not measure how well a phone captures a pianist. On [18 original phone excerpts](#original-phone-recordings), song practice agreed with just two proposed targets. There is no independent record of the keys pressed, so the other 16 disagreements cannot be classified as errors.
 
+### Octaves in song practice
+
+We replayed 120 variations of the same 23 virtual microphone recordings described [below](#when-only-the-bass-registers). On a complete octave the strongest upper estimate can land in either of two consecutive model frames. The revised check still requires both frames, a sustained lower key and two windows of supporting harmonics. On a single bass note the model sometimes reported the upper note as well. When a recent attack of the same bass is available for comparison, the listener checks whether both apparent upper components have grown much weaker relative to the bass. An uncertain reading earns a retry.
+
+| Practice engine | At `67eb514` | Revised |
+| --- | ---: | ---: |
+| All steps correct | 111/120 | 118/120 |
+| Missed complete octave | 7/136 | 2/136 |
+| Advanced on one key | 2/104 | 0/104 |
+
+The gains came from just four recordings. A broader rule rejected two correctly played octave drills, so we dropped it. The revised version preserved the outcomes on 384 two-step drills and on 117 earlier octave cases. **The 120 replays use familiar inputs and on-time worker delivery.** Live WebKit checks also encounter stalls, missed octaves and false advances. They are separate from these timing variations.
+
+Of three live WebKit runs before the leading-hand change, two completed the song test. Both stopped on the single note and advanced on the complete octave. In the third, the player correctly rejected the extra key and accepted its correction, then heard only G3 on the first G3 and G4 octave. The worker was active. These runs used a virtual microphone and a mobile viewport.
+
+In the next three WebKit runs on the revised version, the model repeatedly fell behind. One test stopped at the worker status check after correctly identifying the extra key. One missed the corrected chord and one missed the final octave. None completed the full test.
+
+We repeated the three scenarios with model timing measurements on each version. **One of three runs finished on each version.** The revised listener missed one complete octave and the other failure occurred at the status check. The previous listener missed one correction and also failed a status check. In the revised run that missed the octave, processing took 33 ms on average for each 32 ms of input, with the 95th percentile at 53 ms. The worker still showed as active. The test now prints processing times by session on failure. These are host timings and do not establish the cause of a miss on an iPhone.
+
+In a further WebKit run the new timing report showed 90.6 and 79.9 ms per 32 ms frame across two worker sessions. The song correctly stopped on the extra key during recovery but named A♯4 and F5 instead of A♯3. This is a feedback error even though the score stayed in place.
+
 ### When only the bass registers
 
 In one simulated WebKit song run, G3 alone correctly left the marker in place. The following G3 and G4 also failed to advance. At the deadline the worker was 16 blocks behind. Even after it caught up, the estimate for G4 peaked one frame after G3 and the model never reported G4 as active.
 
-For an isolated, ungraded octave where the mic heard just the lower key, the listener can use an upper estimate spanning two model frames. It requires a strong bass attack, a distinct later peak, evidence for both strings and two strong upper harmonics in two windows 96 ms apart. In a phrase, a simultaneous upper reading can instead be caused by the bass alone. If the lower string still dominates in both windows, the player withholds credit for that disputed octave.
+At `67eb514`, for an isolated, ungraded octave where the mic heard just the lower key, the listener could use an upper estimate spanning two model frames. It required a strong bass attack, a distinct later peak, evidence for both strings and two strong upper harmonics in two windows 96 ms apart. In a phrase, a simultaneous upper reading can instead be caused by the bass alone. If the lower string still dominates in both windows, the player withholds credit for that disputed octave.
 
 To isolate the model timing, we used 23 previous virtual microphone runs of the same song. We shifted the start of the model clock by 0, 8, 16 and 24 ms on 22 runs and by every whole millisecond from 0 through 31 on the missed example. We supplied the same ambiguous mic reading of G3 to both versions for each attempt. On this deliberately difficult check, accepted complete octaves rose from 125 to 129 of 136 and false passes fell from six to two of 104 single keys. These outcomes share both the audio and the instrument. The separate 384 [octave drills](#repeated-bass-and-octave-drills) and 117 previously tested two-key octave cases showed no changes.
 
@@ -74,6 +139,14 @@ All eight changes came from timing variations of the same missed example. The ot
 In six further live runs with WebKit and a virtual microphone, four completed the [song retry](#reproducing-the-song-retry). One displayed only G3 at the first three-note check. Another correctly stopped on G4 alone but heard only G3 on the following full octave. The worker still showed as active. These intermittent misses remain open. The integration test now prints recent changes to the score cue, heard notes, feedback and listener status on failure.
 
 ### What happens when the worker falls behind?
+
+The worker can finish recovering between the strike and the acoustic verdict. Previously the reset lost the attack for that step. Practice now retains the interrupted target and the old clock boundary for one event. The same isolated-chord recheck can run if the strike preceded the reset, the target is unchanged and no other decision is pending. Switching inputs or resetting the listener clears this opportunity. There is no extra recording or second attempt at grading a rejected note.
+
+We forced this ordering on four previously captured virtual microphone attempts with a complete octave. Previously all four received retries. The revised listener requested four rechecks and recovered two chords. Although the model heard both keys in all four, two replies took 548 and 555 ms. Both missed the 500 ms deadline and the player kept the ungraded retry.
+
+We also forced the reset just before the acoustic response on the second strike in the 384 octave drills. The machine was running other browser tests during part of this stress test. Of 159 rechecks, 98 took over 500 ms. Six complete chords gained credit and no incorrect chord gained credit through a recheck. Across the entire test, 97/192 complete chords advanced. The ordinary acoustic listener passed 6/64 bass-only attempts and 0/64 upper-only attempts. No held key advanced, but 24/64 held-key attempts gave no response, which counts as a failure.
+
+#### Earlier test during a backlog
 
 Three of six WebKit song tests timed out on the final correct octave while other benchmarks were running. All six passed when run separately. In one of four additional traced runs, the worker was catching up when the player needed it to resolve G3 and G4. The acoustic check alone reported an overlap and heard G3. We cannot establish what caused the three earlier timeouts.
 

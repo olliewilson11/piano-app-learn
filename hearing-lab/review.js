@@ -78,12 +78,12 @@ function upperEvidence(key, keys, lower, { peaks, spec }) {
 // A fifth above the octave can disappear from the attack list while
 // two strong low partials and a third, higher partial remain audible.
 // Require the whole pattern, not just the bass string's third harmonic.
-function strongFifth(key, sound) {
+function strongFifth(key, sound, scale = 1) {
   if (!sound?.peaks?.length) return false;
   const top = Math.max(...sound.peaks.map(p => p.a));
   const [fundamental, second, third] = [1, 2, 3].map(h => sound.peaks.reduce((a, p) =>
     close(p.f, h * frequency(key)) ? Math.max(a, p.a / top) : a, 0));
-  return fundamental > .5 && fundamental > 1.2 * second && second > .2 && third > .055;
+  return fundamental > .5 * scale && fundamental > 1.2 * second && second > .2 * scale && third > .055 * scale;
 }
 
 // A bass strike can light up the apparent upper note and its octave.
@@ -180,14 +180,15 @@ function checkOctaves(keys, confirmed, frames, peaksAt, reading) {
       continue;
     }
     // An isolated upper attack can peak just below the model's hard
-    // threshold one frame after the bass. Never infer an octave from
-    // the bass frame alone or overturn a graded miss.
+    // threshold in either of the first two frames. Never infer an
+    // octave from the bass frame alone or overturn a graded miss.
     if (keys.length === 2 && reading.type === 'overlap' && !reading.verdict && !reading.extra &&
         reading.heard.length === 1 && reading.heard[0] === low && !missing.includes(high) &&
-        confirmed.has(low) && a.score >= .8 && b.score >= .30 && b.at > a.at && b.at <= a.at + 34 &&
+        confirmed.has(low) && a.score >= .8 && b.score >= .30 && b.at >= a.at && b.at <= a.at + 34 &&
         frames.every(f => f.notes.every(k => k === low) && !f.active?.includes(high)) &&
         frames.some(f => f.at === a.at && f.notes.includes(low) && f.confidence[high] >= .03) &&
-        frames.some(f => f.at === b.at && f.active?.includes(low)) &&
+        frames.some(f => f.at > a.at && f.at <= a.at + 34 && f.active?.includes(low) &&
+          f.confidence[high] >= .1) &&
         dominantOctave(low, a.at, peaksAt, true)) {
       confirmed.add(high);
       continue;
@@ -275,6 +276,21 @@ function lastingExtra(key, onset, keys, frames, group, peaksAt) {
     amplitude(sound, frequency(key) * h) > .08 * top).length >= 3;
 }
 
+// The bass can supply every even partial of the major tenth above
+// it. A mic discontinuity can add the missing fundamental for one
+// instant. For a brief, disputed estimate require a separate component
+// in both the attack and sustain. Never veto on an absent spectrum.
+function disputedTenth(key, keys, frames, peaksAt) {
+  if (!keys.includes(key - 16) || keys.some(n => harmonic(key, n))) return false;
+  const { score, at } = peak(frames, key);
+  if (!score || score >= .9 || frames.filter(f => f.active?.includes(key)).length >= 3) return false;
+  const others = keys.filter(n => n !== key);
+  const partials = [1, 3, 5, 7].filter(h => independentPartial(key, h, others));
+  const sound = [peaksAt(at), peaksAt(at + 96)];
+  if (!partials.length || sound.some(s => !s?.peaks?.length)) return false;
+  return sound.some(s => !partials.some(h => amplitude(s, h * frequency(key))));
+}
+
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   reading = chordWindow(keys, reading, frames);
   const spectra = new Map();
@@ -342,7 +358,12 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
         const supported = (strongAnchor && bass.length > 0) ||
           (near.filter(f => f.confidence[key] >= .005).length >= 2 &&
             bass.some(f => f.confidence[lower] >= .8 && anchored(f, .5)));
-        if (supported && strongFifth(key, peaksAt(at + 96))) {
+        // A strong initial fifth can lose several dB relative to
+        // the bass before the second window. Require the same three
+        // partials in both windows and a supporting onset estimate.
+        const tail = supported && peaksAt(at + 96);
+        if (supported && (strongFifth(key, tail) || (score >= .1 &&
+            strongFifth(key, peaksAt(at)) && strongFifth(key, tail, .7)))) {
           confirmed.add(key);
           continue;
         }
@@ -361,6 +382,17 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
         continue;
       }
       if (reading.missing?.includes(key)) continue;
+      // The upper key may first register one frame after the rest
+      // of the hand. Require an attack on the key and continuing model
+      // activity across four frames with no competing pitch.
+      if (keys.length >= 3 && key - lower === 12 && score >= .5 &&
+          near.some(f => f.at === onset && f.notes.includes(key)) &&
+          near.some(f => anchored(f, .6) && onset > f.at && onset - f.at <= 34) &&
+          group.every(f => f.notes.every(k => keys.includes(k))) &&
+          group.filter(f => f.at >= onset && f.at <= onset + 100 && f.active?.includes(key)).length >= 4) {
+        confirmed.add(key);
+        continue;
+      }
       const together = near.some(frame => anchored(frame, 0.6) && onset <= frame.at && frame.at - onset <= 34) &&
         near.some(frame => frame.at === onset && frame.notes.includes(key));
       const body = key - lower === 12 && score >= .25 && strongAnchor && peaksAt?.(at).peaks;
@@ -371,6 +403,13 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
     }
   }
   if (!unexpected.size && peaksAt) checkOctaves(keys, confirmed, group, peaksAt, reading);
+  if (!unexpected.size && peaksAt && keys.length >= 3 && confirmed.size === keys.length) {
+    const disputed = reading.heard.filter(n => confirmed.has(n) && disputedTenth(n, keys, group, peaksAt));
+    if (disputed.length) {
+      return { complete: false, heard: keys.filter(n => !disputed.includes(n)), unresolved: disputed,
+        unexpected: [], disputed: true };
+    }
+  }
   const unresolved = keys.filter(k => !confirmed.has(k));
   return { complete: !unexpected.size && !unresolved.length, heard: [...confirmed], unresolved, unexpected: [...unexpected] };
 }

@@ -27,15 +27,21 @@ try {
   page = await browser.newPage(devices['iPhone 13']);
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
-  if (mode === '--stall') await page.addInitScript(() => {
-    // Delay acknowledgements during the last chord only. The real
-    // worker still receives the audio and runs every inference.
+  await page.addInitScript(stall => {
+    // Keep only inference times per worker session. The test can then
+    // distinguish an active but late model from an on-time prediction.
+    window.frameTimes = {};
     window.rechecks = 0;
     window.Worker = class extends Worker {
       constructor(...args) {
         super(...args);
         this.addEventListener('message', event => {
-          if (event.data.type !== 'listening' || !window.lag) return;
+          const { type, id, timings } = event.data;
+          if (type !== 'listening') return;
+          (window.frameTimes[id] ??= []).push(...timings);
+          // In the stall exercise delay only the last chord's replies.
+          // The real worker still runs every inference.
+          if (!stall || !window.lag) return;
           if (event.data.seq === 0) {
             window.rechecks++;
             window.lag = false;
@@ -46,7 +52,7 @@ try {
         });
       }
     };
-  });
+  }, mode === '--stall');
   await page.context().route(/^https:\/\//, route => route.abort());
   await page.goto('http://127.0.0.1:' + server.address().port + '/?test');
   await page.evaluate(async assets => {
@@ -167,6 +173,12 @@ try {
 } catch (error) {
   const trace = await page?.evaluate(() => window.songTrace).catch(() => null);
   if (trace?.length) console.table(trace.slice(-12));
+  const times = await page?.evaluate(() => window.frameTimes).catch(() => null);
+  if (times) console.table(Object.entries(times).filter(([, ms]) => ms.length).map(([session, ms]) => ({
+    session, frames: ms.length,
+    meanMsPer32: Math.round(ms.reduce((sum, t) => sum + t, 0) * 10 / ms.length) / 10,
+    p95Ms: ms.sort((a, b) => a - b)[Math.ceil(ms.length * .95) - 1],
+  })));
   throw error;
 } finally {
   await browser.close();

@@ -212,7 +212,8 @@ export class StepListener {
           this._unclear(events, p);
           continue;
         }
-        if (expected.notes.length > 1 && first.heard.some(n => expected.notes.includes(n))) {
+        if (expected.notes.length > 1 && (first.heard.some(n => expected.notes.includes(n)) ||
+            this._leadingOctave(first, strike, p.pre, expected, options))) {
           p.step = expected;
           p.chord = {
             seen: new Set(), masked: new Set(), gaps: new Set(), faint: new Set(),
@@ -256,6 +257,20 @@ export class StepListener {
                               heard, missing: absent, wrong, unchecked: p.first.unchecked });
     }
     this.pending = keep;
+  }
+
+  // A gap can split the first hand's pitch into two peaks and leave
+  // only its octave recognisable. A clean earlier window lets us wait
+  // for the second hand. It adds nothing to the set of heard keys.
+  _leadingOctave(first, strike, pre, expected, options) {
+    if (this.targetAt || first.heard.length !== 1) return false;
+    const key = first.heard[0] - 12;
+    if (!expected.notes.includes(key)) return false;
+    const start = this._slice(strike + Math.round(.020 * this.rate), this.sliceLen);
+    if (!start) return false;
+    const early = checkStep({ now: spectrum(start, this.rate), pre, noise: this.noise }, expected.notes, options);
+    return early && !early.wrong.length && early.heard.length === 1 && early.heard[0] === key &&
+      !early.faint.includes(key) && !early.unchecked.includes(key);
   }
 
   // Collect evidence for one written chord over overlapping keystrokes.
