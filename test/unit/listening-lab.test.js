@@ -365,6 +365,50 @@ test('a faint upper fifth that peaks with the bass needs independent acoustic su
   assert.equal(read([1, 2, 3]).complete, true);
 });
 
+test('a cold G4 estimate split across frames can overcome a G3 overtone', () => {
+  const reading = { at: 273, heard: [48, 60, 64], unchecked: [67] };
+  const peaks = [{ f: 130.81, a: 1 }, { f: 392, a: .66 }, { f: 784, a: .36 }, { f: 1176, a: .09 }];
+  const read = (first, next, anchor = .70, bass = .88) => reviewChord(chord, reading, [
+    hit(416, [48, 55, 60, 64], { 48: bass, 55: .52, 60: .79, 64: anchor, 67: first }),
+    hit(448, [], { 67: next }),
+  ], t => ({ peaks: t < 500 ? [] : peaks }), hands);
+  assert.equal(read(.25, .335).complete, true);
+  assert.deepEqual(read(.25, 0).unresolved, [67]);
+  assert.deepEqual(read(.25, .335, .70, .55).unresolved, [67]);
+  // Increasing model confidence must not disable acoustic corroboration.
+  for (const score of [.03, .10, .35, .6, .89]) {
+    assert.equal(read(score, 0, .95).complete, true);
+  }
+  peaks.pop();
+  assert.deepEqual(read(.25, .335).unresolved, [67]);
+});
+
+test('a dip between clear bass partials can dispute a simultaneous model-only C4 over F2', () => {
+  const keys = [41, 53, 57, 60];
+  const reading = { at: 270, heard: [41, 53, 57], unchecked: [60] };
+  function body(left, centre, right) {
+    const mag = new Float32Array(6001);
+    mag[1744] = left;
+    mag[1831] = centre;
+    mag[1919] = right;
+    return { spec: { mag, binHz: 1 }, peaks: [{ f: 87.31, a: 1 }, { f: 261.63, a: .47 }] };
+  }
+  const dip = body(.09, .005, .1), clear = body(.09, .1, .1);
+  const read = (score, start, later = start) => reviewChord(keys, reading,
+    [hit(416, keys, { 60: score })], t => t < 500 ? start : later, [[41], [53, 57, 60]]);
+  assert.deepEqual(read(.68, dip).unresolved, [60]);
+  assert.deepEqual(read(.91, clear, dip).unresolved, [60]);
+  const supported = { ...dip, peaks: [dip.peaks[0], { f: 262, a: .66 }, { f: 523, a: .36 }, { f: 785, a: .09 }] };
+  assert.equal(read(.91, clear, supported).complete, true);
+  assert.equal(read(.91, dip, clear).complete, true);
+  assert.equal(read(.99, dip).complete, true);
+  assert.equal(read(.68, clear).complete, true);
+  assert.equal(read(.68, body(.09, 0, 0)).complete, true);
+  assert.equal(read(.68, body(0, 0, 0)).complete, true);
+  const apart = [hit(384, [41]), hit(480, [53, 57, 60], { 60: .68 })];
+  assert.equal(reviewChord(keys, reading, apart, () => dip, [[41], [53, 57, 60]]).complete, true);
+});
+
 test('an extra upper voice can arrive before its bass or ring from an earlier step', () => {
   const previous = { ...hit(288, []), active: [67] };
   const bass = hit(448, [48, 64]);

@@ -54,6 +54,19 @@ function strongFifth(key, sound) {
   return fundamental > .5 && fundamental > 1.2 * second && second > .2 && third > .055;
 }
 
+// A bass strike can light up the apparent upper note and its octave.
+// Look for a dip at the upper note's seventh partial between two clear
+// bass partials. A microphone that loses this whole band tells us nothing.
+function weakSeventh(key, lower, sound) {
+  if (!sound?.spec || !sound.peaks?.length) return false;
+  const high = 7 * frequency(key), bass = frequency(lower);
+  if (high + bass > 6000) return false;
+  const top = Math.max(...sound.peaks.map(p => p.a));
+  const left = levelAt(sound.spec, high - bass);
+  const right = levelAt(sound.spec, high + bass);
+  return Math.min(left, right) > .025 * top && levelAt(sound.spec, high) < .4 * Math.sqrt(left * right);
+}
+
 function peak(frames, key) {
   return frames.reduce((best, frame) => {
     const score = frame.confidence[key] || 0;
@@ -145,16 +158,30 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
     for (const key of hand) {
       const { score, at: onset } = peak(near, key);
       const lower = keys.find(base => harmonic(key, base));
-      if (key - lower === 19 && score < .05 && strongAnchor && near.some(f => f.notes.includes(lower)) &&
-          strongFifth(key, peaksAt?.(at + 96))) {
-        confirmed.add(key);
-        continue;
+      const fifth = key - lower === 19;
+      const checkFifth = fifth && score < .95 && peaksAt;
+      if (checkFifth) {
+        // An ambiguous estimate can straddle two frames. A strong bass
+        // and an independent right-hand attack in the same frame can
+        // anchor the check when neither hand is clear on its own.
+        const bass = near.filter(f => f.notes.includes(lower));
+        const supported = (strongAnchor && bass.length > 0) ||
+          (near.filter(f => f.confidence[key] >= .005).length >= 2 &&
+            bass.some(f => f.confidence[lower] >= .8 && anchored(f, .5)));
+        if (supported && strongFifth(key, peaksAt(at + 96))) {
+          confirmed.add(key);
+          continue;
+        }
       }
       if (confirmed.has(key)) {
-        if (key - lower === 19 && score < .01 && !upperEvidence(key, keys, lower, peaksAt?.(at) ?? {})) confirmed.delete(key);
+        if (fifth && score < .01 && !upperEvidence(key, keys, lower, peaksAt?.(at) ?? {})) confirmed.delete(key);
         if (lower && score < 0.01 && anchors.some(t => t !== null && Math.abs(t - at) > 80)) confirmed.delete(key);
         continue;
       }
+      // Only dispute a model-only fifth close to the bass onset. For a
+      // strong hit, transient key noise alone must never block the chord.
+      if (checkFifth && near.some(f => f.notes.includes(lower) && Math.abs(f.at - onset) < 34) &&
+          (weakSeventh(key, lower, peaksAt(at + 96)) || (score < .9 && weakSeventh(key, lower, peaksAt(at))))) continue;
       if (score >= 0.9) {
         confirmed.add(key);
         continue;

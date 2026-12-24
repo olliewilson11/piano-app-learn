@@ -3,7 +3,19 @@
 const CONSTRAINTS = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
 const RESUME_WAIT_MS = 3000;
 
-// WebKit can insert an exact repeat or one all-zero quantum into a
+// Check the step across a suspected gap against the local slope on
+// either side. A real break between two attacks must keep its silence.
+function continues(left, right) {
+  const end = left.length - 1;
+  const step = right[0] - left[end];
+  const before = left[end] - left[end - 1], after = right[1] - right[0];
+  const change = Math.max(Math.abs(before - (left[end - 1] - left[end - 2])),
+    Math.abs(right[2] - right[1] - after));
+  return (before !== 0 || after !== 0) &&
+    Math.max(Math.abs(step - before), Math.abs(after - step)) <= 2 * change;
+}
+
+// WebKit can insert an exact repeat or all-zero quanta into a
 // continuing waveform. The splice can sound like another attack.
 // An untimed subscriber may transfer its block to a worker, so keep the
 // comparison window separate. Never compress a timed performance.
@@ -11,7 +23,7 @@ export function untimedBlocks(deliver, isTimed) {
   const quantum = 128, size = 1024;
   const previous = new Float32Array(quantum);
   const silence = new Float32Array(quantum);
-  let audible = false, gap = false;
+  let audible = false, gap = 0;
   let output = new Float32Array(size), used = 0, repeats = 0;
   function append(samples) {
     output.set(samples, used);
@@ -26,25 +38,32 @@ export function untimedBlocks(deliver, isTimed) {
   return block => {
     if (isTimed()) {
       previous.fill(0);
-      audible = gap = false;
-      used = repeats = 0;
+      audible = false;
+      used = repeats = gap = 0;
       return deliver(block);
     }
     for (let i = 0; i < block.length; i += quantum) {
       const samples = block.subarray(i, i + quantum);
-      // Wait one quantum to distinguish inserted zeros from a real
-      // pause. Preserve the whole pause when silence continues.
       const sound = samples.some(v => v !== 0);
-      if (gap && !sound) append(silence);
-      gap = audible && !sound;
-      const duplicate = sound && audible && samples.every((v, j) => v === previous[j]) &&
+      // Hold at most two silent quanta. Keep a two-quantum pause unless
+      // the signal continues smoothly, and always keep longer pauses.
+      if (!sound && audible && gap < 2) {
+        gap++;
+        continue;
+      }
+      if (gap === 2 && (!sound || !continues(previous, samples))) {
+        append(silence);
+        append(silence);
+      }
+      const duplicate = !gap && sound && audible && samples.every((v, j) => v === previous[j]) &&
         samples.some(v => v !== samples[0]);
+      gap = 0;
       audible = sound;
       previous.set(samples);
       // A periodic digital source can repeat indefinitely. Bound the
       // repair to a short stutter and keep feeding both clocks.
       repeats = duplicate ? repeats + 1 : 0;
-      if (!gap && (repeats === 0 || repeats > 2)) append(samples);
+      if (repeats === 0 || repeats > 2) append(samples);
     }
   };
 }

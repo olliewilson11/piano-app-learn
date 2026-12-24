@@ -54,6 +54,22 @@ With both filters, offline replay of the six instrumented inputs returned one co
 
 All six subsequent serial runs of the WebKit song test passed, including the readout, practice log and microphone shutdown. We did not repeat the CPU stress run on this final version. Repeating one chord through a virtual input checks the software path. It provides no estimate of real phone accuracy.
 
+### Why can F3 disappear on a phone?
+
+In mobile-sized WebKit we sent the same simulated mono signal to the live microphone path. Two of the F attempts lost much of the F3 fundamental. Their first 20,000 samples from the attack, excluding the first 128, exactly matched a clean attempt averaged with a copy delayed by 128 samples. At 44.1 kHz the delay is about 2.9 ms. That mix cancels frequencies around 172 Hz, close to F3. In a separate check of WebKit's two input channels we observed the left and right channels taking turns lagging by one block. This demonstrates a possible browser failure. It cannot tell us what happened on any particular phone.
+
+The audio worklet now uses the leading channel when a full, varying 128-sample block is an exact copy of the other channel's previous block. Otherwise it keeps the normal downmix. A missed G4 had a different cause in the simulated input. We found two all-zero blocks about 50 ms into the attack. Untimed practice now checks whether the waveform continues smoothly across such a gap. It preserves discontinuous two-block pauses and all longer pauses. Timed practice keeps the original sample count.
+
+To reproduce the input checks, prepare the 432 Hz set in the [timing exercise](#does-the-chord-depend-on-when-it-starts), then run the following command.
+
+```sh
+node test/integration/mic-transport.mjs ../piano-432
+```
+
+The test independently injects a delayed left channel, a delayed right channel and a two-block gap into each of 96 inputs. The worklet and untimed filter preserved the original samples in all 288 cases. These are checks of the microphone pipeline. They contribute no additional independent recordings to the accuracy estimate.
+
+Before these two input changes, two overlapping WebKit runs verified 21 of 24 full chords at A4 = 432 Hz. Both versions of the chord scorer missed the same two F attempts and one C attempt on identical microphone inputs. Replaying that C input with the two-block repair recovered G4. A subsequent single WebKit session verified 24 of 24 full chords. The sessions differed in load and timing, so the change in live scores is descriptive. All used the lab samples in a virtual microphone, with no physical iPhone or room.
+
 ## Current development results
 
 **The 98% goal is still open.** The WebAssembly concert replay scored 280/304 (92.1%) on the same performances previously used for independent evaluation. These recordings now serve as regression tests. The reserved concert recordings remain unused. We still lack independently logged key presses on an acoustic piano recorded by a phone.
@@ -158,6 +174,48 @@ Regenerate the paired training manifest to include held-key labels, then run the
 ```sh
 python3 tools/prepare-acoustic.py paired-train ../piano-development
 node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-development --fifths --details
+```
+
+### Does the chord depend on when it starts?
+
+We reproduced a missed G4 over C3 by moving the same recorded-key mix 16 ms later. At A4 = 432 Hz the model reported C3, G3, C4 and E4. The player had been asked for C3, C4, E4 and G4. On F major, two timings made the player advance even though the top C4 was absent. The listener and samples used the same tuning throughout each run.
+
+For an isolated strike, the listener now checks the sound after the initial key noise even when the model splits its confidence across frames. It looks for a strong fundamental and two more harmonics, with a separate key confirming the hand's arrival. It can also question an apparent upper note if its seventh harmonic is unusually weak between two clear bass harmonics. A microphone that loses the whole frequency band provides no such evidence. These checks use the existing audio window and run in both the lab and song practice.
+
+We shifted the start by 0 to 30 ms in 2 ms steps, covering one 32 ms model frame. Each row compares 48 full strikes and 48 deliberate top-key omissions. Results use the pinned WebAssembly model and the first matched decision. The lab and player agreed on all of these decisions.
+
+| Input | Missed full chords at `335453c` | Missed now | Omission passes at `335453c` | Omission passes now |
+| --- | ---: | ---: | ---: | ---: |
+| First channel, 440 Hz | 1 | 0 | 2 | 0 |
+| First channel, 432 Hz | 1 | 0 | 2 | 0 |
+| Mono mix, 440 Hz | 1 | 0 | 9 | 0 |
+
+These are repeated timings of **three familiar chords** using the lab samples. This is a regression check for frame alignment. It cannot establish accuracy on independent performances or on a phone microphone. No recording from a player was used to reproduce the symptom.
+
+```sh
+python3 tools/prepare-acoustic.py alignment ../piano-alignment
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-alignment --details
+python3 tools/prepare-acoustic.py alignment-432 ../piano-432
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-432 --a4=432 --details
+python3 tools/prepare-acoustic.py alignment-mono ../piano-mono
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-mono --details
+```
+
+### What if the top note is quieter?
+
+We extended the same interval check to 13 bass pitches from C2 through C3. Each target includes the bass, its octave, a major third above the octave and the fifth. We used the app's mono piano samples at four start offsets (0, 8, 16 and 24 ms). Only the upper key changes level. A second run at each offset drops it by 9 dB and a third omits it. The first matched lab and practice results agreed, with no missing decisions.
+
+| Upper key | Expected | Advances at `335453c` | Advances now |
+| --- | --- | ---: | ---: |
+| Normal | Advance | 47/52 | 47/52 |
+| Quieter | Advance | 35/52 | 35/52 |
+| Absent | Withhold credit | 9/52 | 7/52 |
+
+The listener still missed 17 quieter keys and five full-volume chords, and passed seven omissions. Reusing the same samples across timings and pitches makes this a development exercise. It is excluded from the independent test.
+
+```sh
+python3 tools/prepare-acoustic.py balance ../piano-balance
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-balance --details
 ```
 
 ### Melody and next-chord exercise

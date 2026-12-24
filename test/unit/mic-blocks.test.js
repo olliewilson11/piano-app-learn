@@ -1,9 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { worklet } from '../helpers/microphone.js';
 import { untimedBlocks } from '../../js/listen/mic.js';
 
 const chunk = n => Float32Array.from({ length: 128 }, (_, i) => (128 * n + i) / 8192);
 const packet = (...ids) => Float32Array.from(ids.flatMap(i => [...chunk(i)]));
+
+test('a stereo copy delayed by one quantum cannot cancel the leading channel', () => {
+  for (const leftLeads of [true, false]) {
+    const { push, output } = worklet();
+    push(chunk(1), chunk(1));
+    for (let i = 2; i < 16; i++) {
+      if (leftLeads) push(chunk(i), chunk(i - 1));
+      else push(chunk(i - 1), chunk(i));
+    }
+    push(chunk(16), chunk(16));
+    assert.deepEqual(output, [packet(1, 2, 3, 4, 5, 6, 7, 8), packet(9, 10, 11, 12, 13, 14, 15, 16)]);
+  }
+});
+
+test('mono, independent stereo and a silent channel retain ordinary downmixing', () => {
+  const { push, output } = worklet();
+  const silence = new Float32Array(128);
+  push(chunk(1));
+  push(chunk(1), chunk(3));
+  push(chunk(2), chunk(4));
+  push(chunk(3), chunk(5));
+  push(silence, silence);
+  push(silence, chunk(6));
+  push(chunk(7));
+  push(chunk(6), chunk(10));
+  const expected = packet(1, 2, 3, 4, 5, 6, 7, 8);
+  expected.fill(0, 4 * 128, 5 * 128);
+  for (let i = 5 * 128; i < 6 * 128; i++) expected[i] /= 2;
+  assert.deepEqual(output, [expected]);
+});
+
+test('two zero quanta across packets are skipped only when the waveform continues', () => {
+  const output = [];
+  const push = untimedBlocks(b => output.push(b), () => false);
+  push(packet(1, 2, 3, 4, 5, 6, 7, 8).fill(0, 7 * 128));
+  push(packet(7, 8, 9, 10, 11, 12, 13, 14).fill(0, 0, 128));
+  push(packet(15, 16, 17, 18, 19, 20, 21, 22));
+  assert.deepEqual(output, [packet(1, 2, 3, 4, 5, 6, 7, 8), packet(9, 10, 11, 12, 13, 14, 15, 16)]);
+});
 
 test('a stutter across microphone blocks is removed before either listener receives it', () => {
   const output = [];

@@ -343,12 +343,9 @@ def phones(root, repeats=False):
                 yield clip(f'{keys[0]}-{delay}-{n}.pcm', x, group, keys, 'complete' if n == len(keys) else 'no top')
 
 
-def tuning(root, mono=False):
-    """Same notes, source samples and interpolation as hearing-lab/examples.js."""
+def piano_waves(names, sr, mono):
     import numpy as np
-    sr = 44100
     folder = Path(__file__).resolve().parents[1] / 'samples'
-    names = {45:'A2', 48:'C3', 54:'Fs3', 57:'A3', 60:'C4', 63:'Ds4', 66:'Fs4'}
     waves = {}
     # Web Audio examples use the first channel. Also test a mono downmix
     # to check how sensitive the outcome is to a different signal path.
@@ -357,7 +354,39 @@ def tuning(root, mono=False):
         raw = subprocess.check_output(['ffmpeg', '-loglevel', 'error', '-i', str(folder / (name + '.mp3')),
                                        *channels, '-ar', str(sr), '-f', 'f32le', '-'])
         waves[key] = np.frombuffer(raw, dtype='<f4')
-    offsets = range(-40, 41, 10)
+    return waves
+
+
+def balance(root):
+    """Test the upper key at normal level, 9 dB softer and absent, across a full octave."""
+    import numpy as np
+    sr = 44100
+    waves = piano_waves({36:'C2', 45:'A2', 48:'C3', 51:'Ds3', 54:'Fs3', 57:'A3',
+                         60:'C4', 63:'Ds4', 66:'Fs4'}, sr, mono=True)
+    for bass in range(36, 49):
+        keys = [bass, bass+12, bass+16, bass+19]
+        for delay in range(0, 32, 8):
+            start = round((250+delay) * sr / 1000)
+            for group, gain in [('normal', 1), ('soft', 10**(-9/20)), ('absent', 0)]:
+                samples = np.zeros(sr)
+                for key in keys:
+                    base = min(waves, key=lambda n: abs(n-key))
+                    times = np.arange(sr-start) * 2**((key-base)/12)
+                    wave = waves[base]
+                    samples[start:] += np.interp(times, np.arange(len(wave)), wave, right=0) / 4 * (
+                        gain if key == keys[-1] else 1)
+                data = np.repeat(np.clip(np.rint(samples * 32767), -32768, 32767).astype('<i2'), 2).tobytes()
+                yield dict(file=f'{bass}-{group}-{delay}ms.pcm', group=group, keys=keys, sr=sr,
+                           kind='complete' if gain else 'omit', onsetMs=250+delay), data
+
+
+def tuning(root, mono=False, alignment_hz=None):
+    """Same notes, source samples and interpolation as hearing-lab/examples.js."""
+    import numpy as np
+    sr = 44100
+    names = {45:'A2', 48:'C3', 54:'Fs3', 57:'A3', 60:'C4', 63:'Ds4', 66:'Fs4'}
+    waves = piano_waves(names, sr, mono)
+    offsets = [0] if alignment_hz else range(-40, 41, 10)
     for name, keys in CHORDS.items():
         for variant in ('whole', 'top', 'omitted'):
             for cents in offsets:
@@ -368,10 +397,22 @@ def tuning(root, mono=False):
                     base = min(names, key=lambda n: abs(n-key))
                     shift = cents if variant != 'top' or key == keys[-1] else 0
                     speed = 2 ** ((key-base)/12 + shift/1200)
+                    if alignment_hz:
+                        speed *= alignment_hz / 440
                     wave = waves[base]
                     times = np.arange(sr - sr//4) * speed
                     samples[sr//4:] += np.interp(times, np.arange(len(wave)), wave, right=0) / 4
                 data = np.repeat(np.rint(np.clip(samples, -1, 1) * 32767).astype('<i2'), 2).tobytes()
+                if alignment_hz:
+                    # Move the exact same strike across one 32 ms frame.
+                    # Only the silence before it and the scoring time move.
+                    for delay in range(0, 32, 2):
+                        prefix = bytes(round(delay * sr / 1000) * 4)
+                        yield dict(file=f'{name}-{variant}-{delay}ms.pcm',
+                                   group=f'{name} {alignment_hz}Hz', keys=keys, sr=sr,
+                                   kind='complete' if variant == 'whole' else 'omit',
+                                   onsetMs=250+delay), prefix + data
+                    continue
                 yield dict(file=f'{name}-{variant}-{cents}.pcm', group=f'{variant} {cents:+d}c',
                            keys=keys, sr=sr, kind=name, onsetMs=250), data
 
@@ -382,6 +423,10 @@ if __name__ == '__main__':
                'paired-validation': (lambda root: paired(root, 'validation'), 125),
                'paired-test': (lambda root: paired(root, 'test'), 152),
                'disklavier': (disklavier, 119),
+               'balance': (balance, 156),
+               'alignment': (lambda root: tuning(root, alignment_hz=440), 96),
+               'alignment-432': (lambda root: tuning(root, alignment_hz=432), 96),
+               'alignment-mono': (lambda root: tuning(root, mono=True, alignment_hz=440), 96),
                'phone-repeats': (lambda root: phones(root, repeats=True), 42),
                'maestro': (maestro, 71), 'phones': (phones, 42), 'tuning': (tuning, 78),
                'tuning-mono': (lambda root: tuning(root, mono=True), 78)}
