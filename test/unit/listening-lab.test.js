@@ -184,6 +184,33 @@ test('a phrase needs corroboration for an octave that has a single weak frame an
   assert.equal(inspect({ ...hit(448, []), active: [60] }).complete, true);
 });
 
+test('repeated traces of the bass overtone do not verify a second key without stronger evidence', () => {
+  const prior = { ...hit(288, []), active: [55] };
+  const attack = hit(416, [48], { 60: .03 });
+  const peaks = [{ f: 131, a: 1 }, { f: 262, a: .14 }, { f: 523, a: .24 }];
+  const inspect = tail => reviewChord([48, 60], overlap, [prior, attack, tail],
+    t => ({ peaks: t < 300 ? [] : peaks }));
+  const faint = hit(448, [], { 60: .02 });
+  assert.deepEqual(inspect(faint).unresolved, [60]);
+  assert.equal(inspect(hit(448, [], { 60: .06 })).complete, true);
+  assert.equal(inspect({ ...faint, active: [60] }).complete, true);
+  peaks.push({ f: 785, a: .11 });
+  assert.equal(inspect(faint).complete, true);
+  peaks.splice(1, 3, { f: 262, a: .6 });
+  assert.equal(inspect(faint).complete, true);
+  peaks.splice(1, 1, { f: 785, a: .42 });
+  assert.equal(inspect(faint).complete, true);
+});
+
+test('an octave trace with a third harmonic already ringing cannot borrow its attack', () => {
+  const prior = { ...hit(288, []), active: [55] };
+  const frames = [prior, hit(416, [48], { 60: .03 }), hit(448, [], { 60: .02 })];
+  const third = { f: 785, a: .15 };
+  const peaks = [{ f: 131, a: 1 }, { f: 262, a: .14 }, { f: 523, a: .24 }, { f: 1047, a: .09 }, third];
+  const review = reviewChord([48, 60], overlap, frames, t => ({ peaks: t < 300 ? [third] : peaks }));
+  assert.deepEqual(review.unresolved, [60]);
+});
+
 test('an extra octave needs separate attacks, continued sound and rising harmonics', () => {
   const prior = { ...hit(288, []), active: [55] };
   const peaks = [{ f: 262, a: .5 }, { f: 523, a: .2 }];
@@ -195,6 +222,32 @@ test('an extra octave needs separate attacks, continued sound and rising harmoni
   assert.equal(inspect(.01, []).complete, true);
   peaks.pop();
   assert.equal(inspect(.01).complete, true);
+});
+
+test('a short model-only pitch can clear when the entire target rings and its own sound disappears', () => {
+  const keys = [48, 64];
+  const prior = { ...hit(288, []), active: [55] };
+  const onset = { ...hit(416, [48, 57, 64], { 57: .67 }), active: [48, 57, 64] };
+  const ringing = at => ({ ...hit(at, []), active: keys });
+  const frames = [prior, onset, ringing(448), ringing(480), ringing(512)];
+  const body = [{ f: 131, a: 1 }, { f: 330, a: .8 }, { f: 660, a: .4 }];
+  const transient = [...body, { f: 220, a: .14 }];
+  const listen = (tail, reading = overlap) => reviewChord(keys, reading, frames,
+    t => ({ peaks: t < 300 ? [] : t < 500 ? transient : tail }));
+  // 660 Hz also belongs to E4. It cannot establish an extra A3.
+  assert.equal(listen(body).complete, true);
+  assert.deepEqual(listen([]).unexpected, [57]);
+  assert.deepEqual(listen(transient).unexpected, [57]);
+  assert.deepEqual(listen(body, { ...overlap, wrong: [57] }).unexpected, [57]);
+  assert.deepEqual(listen(body, { ...overlap, heard: [48, 57, 64] }).unexpected, [57]);
+  onset.confidence[57] = .95;
+  assert.deepEqual(listen(body).unexpected, [57]);
+  onset.confidence[57] = .67;
+  frames[2].active = frames[3].active = [48, 57, 64];
+  assert.deepEqual(listen(body).unexpected, [57]);
+  // The extra must still count in a staccato chord.
+  frames[2].active = frames[3].active = [];
+  assert.deepEqual(listen(body).unexpected, [57]);
 });
 
 test('combined checks wait for the worker clock, emit once and discard stale frames', () => {

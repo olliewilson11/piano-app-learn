@@ -45,6 +45,26 @@ export function inPhrase(keys, reading, frames, peaksAt) {
   function otherOrigin(key, onset) {
     return keys.some(k => k !== key - 19 && partials.includes(key - k) && attack(k)?.at <= onset.at);
   }
+  // A model-only pitch can flash up with the key noise and disappear.
+  // Keep short, genuine staccato notes unless every requested key has
+  // its own sustained attack and the disputed pitch leaves no trace.
+  function briefExtra(key) {
+    if (reading.wrong?.includes(key) || reading.heard?.includes(key)) return false;
+    const start = attack(key);
+    if (!start) return false;
+    const following = group.filter(f => f.at > start.at);
+    if (following.length < 2 || following.filter(f => f.active?.includes(key)).length >= 2) return false;
+    const sustained = keys.every(k => {
+      const onset = attack(k);
+      return onset && group.filter(f => f.at >= onset.at && f.active?.includes(k)).length >= 4;
+    });
+    if (!sustained) return false;
+    later ??= peaksAt(first.at + 115);
+    if (!later?.peaks?.length) return false;
+    const top = Math.max(...later.peaks.map(p => p.a));
+    return ![1, 2, 3, 4, 5].some(h => independentPartial(key, h, keys) &&
+      amplitude(later, h * frequency(key)) >= .06 * top);
+  }
   const heard = [], unresolved = [], unexpected = [];
   const candidates = new Set([...keys, ...(reading.wrong ?? []), ...strikes]);
   for (const n of candidates) {
@@ -70,6 +90,8 @@ export function inPhrase(keys, reading, frames, peaksAt) {
         const rising = harmonics.filter(p => p.rising).length;
         const corroborated = scores.filter(s => s >= .005).length > 1;
         const fundamental = harmonics[0];
+        const third = harmonics[2];
+        const strongThird = third.rising && third.level > .25;
         if (ringing && !upper && peak < .10) {
           // A soft repeated key can lead the louder fingers. Recover at
           // most one, with two onset frames and its own rising fundamental.
@@ -90,7 +112,7 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           found = corroborated && ((!sameFrame && peak >= .3) || risingFifth);
         } else {
           found = peak >= .22 ||
-            (upper && corroborated && harmonics[2].rising && harmonics[2].level > .25) ||
+            (upper && corroborated && strongThird) ||
             (fundamental.present && corroborated && (fundamental.rising || peak >= .06)) || (rising >= 2 && peak >= .03 && !lower);
         }
         // Even without an octave in the score, two different strings can
@@ -101,13 +123,21 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           const floor = ringing && lower && peak < .35 ? .04 : 0;
           found = harmonics.some((p, i) => p.rising && p.level > floor && independentPartial(n, i + 1, voices));
         }
+        // Octave resonance can leave a trail of small onset estimates
+        // without the model ever hearing a sustained note. Require two
+        // readings and enough total support. Preserve a clear rise in
+        // the fundamental or third partial, or a broader rise that
+        // includes a quieter third partial.
+        if (found && !ringing && (keys.includes(n - 12) || keys.includes(n + 12)) && !active(group, n)) {
+          const support = scores.reduce((sum, score) => sum + score, 0);
+          const strongFundamental = fundamental.rising && fundamental.level > .25;
+          const broadRise = rising >= 3 && third.rising && third.level >= .05;
+          found = corroborated && (support >= .08 || strongFundamental || strongThird || broadRise);
+        }
       }
-      // An octave can supply several rising partials of the other key.
-      // A lone weak frame with no sustain cannot establish both attacks.
-      if (found && !ringing && peak < .5 && (keys.includes(n - 12) || keys.includes(n + 12)) &&
-          !active(group, n) && scores.filter(s => s >= .005).length < 2) found = false;
       (found ? heard : unresolved).push(n);
     } else {
+      if (keys.length > 1 && !ringing && !lower && !upper && peak >= .5 && peak < .9 && briefExtra(n)) continue;
       // A real extra strike can be quieter than the note still ringing.
       // Reserve this model-only veto for separated pitches. An adjacent
       // key can bleed into a ringing neighbour and still needs the

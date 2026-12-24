@@ -145,6 +145,66 @@ def contrast(name, keys, held):
     return 'omit', sorted(keys + [options[h[2] % len(options)]])
 
 
+# David Roberts, Piano Triads Wavset, Kaggle version 13, CC0.
+# These are isolated digital piano chords. Never use them for the
+# independent performance gate or as a proxy for a phone microphone.
+TRIADS_URL = ('https://www.kaggle.com/api/v1/datasets/download/'
+              'davidbroberts/piano-triads-wavset?datasetVersionNumber=13')
+TRIADS_HASH = '8826a6aadbc57793ff0c7e53adbd2b881ab2b6b6b5264172511c1e629b8eb830'
+
+
+def digital_triads(root):
+    import numpy as np
+    from scipy.io import wavfile
+
+    path = root / 'piano-triads-v13.zip'
+    if not path.exists():
+        with urlopen(TRIADS_URL, timeout=180) as response:
+            raw = response.read(211840238)
+        if digest(raw) != TRIADS_HASH:
+            raise ValueError('Unexpected digital piano archive')
+        path.write_bytes(raw)
+        del raw
+    elif digest(path.read_bytes()) != TRIADS_HASH:
+        raise ValueError('Unexpected digital piano archive')
+
+    # The author's octave 5 starts on middle C (MIDI 60).
+    names = 'C Cs D Eb E F Fs G Gs A Bb B'.split()
+
+    def pitch(note):
+        name, octave = note.split('_')
+        return 12 * int(octave) + names.index(name)
+
+    seen = set()
+    with zipfile.ZipFile(path) as archive:
+        rows = csv.DictReader(archive.read('triads.csv').decode().splitlines())
+        for row in rows:
+            name = row['Chord']
+            note, quality, octave, inversion = name.split('_')
+            base = pitch(note + '_' + octave)
+            expected = [base + 12 * int(inversion), base + (4 if quality == 'maj' else 3),
+                        base + (6 if quality == 'dim' else 7)]
+            notes = [pitch(row['Note' + str(i)]) for i in (1, 2, 3)]
+            if notes != expected or min(notes) < 36 or max(notes) > 88:
+                continue
+            keys = sorted(notes)
+            source = name + '.wav'
+            error, control = contrast(source, keys, [])
+            sr, audio = wavfile.read(io.BytesIO(archive.read('piano_triads/' + source)))
+            if sr != 44100 or audio.shape != (3 * sr,) or not np.isfinite(audio).all():
+                raise ValueError('Unexpected recording format in ' + source)
+            start = np.flatnonzero(np.abs(audio) > .001)
+            pcm = np.rint(audio * 32768).clip(-32768, 32767).astype('<i2')
+            data = bytes(sr) + pcm.repeat(2).tobytes()  # prepend 250 ms of stereo PCM16 silence
+            key = digest(data)
+            if not len(start) or key in seen:
+                raise ValueError('Silent or duplicate digital triad in ' + source)
+            seen.add(key)
+            yield dict(file=name + '.pcm', group=quality + ' ' + inversion, kind='complete',
+                       keys=keys, sr=sr, error=error, control=control,
+                       onsetMs=250 + round(1000 * int(start[0]) / sr)), data
+
+
 # Riccardo Simionato, Piano Recordings Single Notes, Kaggle version 5,
 # CC BY-SA 4.0. Use the recorded trichords only, never the summed samples.
 DISK_URL = ('https://www.kaggle.com/api/v1/datasets/download/riccardosimionato/'
@@ -423,6 +483,7 @@ if __name__ == '__main__':
                'paired-validation': (lambda root: paired(root, 'validation'), 125),
                'paired-test': (lambda root: paired(root, 'test'), 152),
                'disklavier': (disklavier, 119),
+               'digital-triads': (digital_triads, 224),
                'balance': (balance, 156),
                'alignment': (lambda root: tuning(root, alignment_hz=440), 96),
                'alignment-432': (lambda root: tuning(root, alignment_hz=432), 96),
