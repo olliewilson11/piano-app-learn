@@ -417,6 +417,44 @@ def piano_waves(names, sr, mono):
     return waves
 
 
+def octave_drills(root):
+    """A single bass key followed by a two-hand octave, using the app samples."""
+    import numpy as np
+    sr = 44100
+    names = {48: 'C3', 51: 'Ds3', 54: 'Fs3', 57: 'A3', 60: 'C4', 63: 'Ds4',
+             66: 'Fs4', 69: 'A4', 72: 'C5', 75: 'Ds5'}
+    for channel in ('mono', 'left'):
+        waves = piano_waves(names, sr, mono=channel == 'mono')
+
+        def strike(key, length):
+            base = min(waves, key=lambda n: abs(n - key))
+            times = np.arange(length) * 2**((key - base) / 12)
+            x = np.interp(times, np.arange(len(waves[base])), waves[base], right=0)
+            fade = round(.1 * sr)
+            x[-fade:] *= np.linspace(1, 0, fade)
+            return x * .4
+
+        for low in range(48, 64):
+            for offset in (0, 16):
+                first = 250 + offset
+                second = first + 680
+                start, retry = (round(ms * sr / 1000) for ms in (first, second))
+                length = round(.48 * sr)
+                lower, upper = strike(low, length), strike(low + 12, length)
+                for kind in ('together', 'soft', 'spread', 'no-upper', 'no-lower', 'held'):
+                    samples = np.zeros(retry + round(.7 * sr))
+                    lead = strike(low, retry - start + length) if kind == 'held' else lower
+                    samples[start:start+len(lead)] += lead
+                    if kind not in ('no-lower', 'held'):
+                        samples[retry:retry+length] += lower
+                    if kind != 'no-upper':
+                        t = retry + (round(.09 * sr) if kind == 'spread' else 0)
+                        samples[t:t+length] += upper * (10**(-9/20) if kind == 'soft' else 1)
+                    pcm = np.rint(samples * 32767).clip(-32768, 32767).astype('<i2')
+                    yield dict(file=f'{channel}-{low}-{offset}-{kind}.pcm', sr=sr, group=channel,
+                               kind=kind, keys=[low, low + 12], onsetMs=first, nextMs=second), pcm.repeat(2).tobytes()
+
+
 def balance(root):
     """Test the upper key at normal level, 9 dB softer and absent, across a full octave."""
     import numpy as np
@@ -484,6 +522,7 @@ if __name__ == '__main__':
                'paired-test': (lambda root: paired(root, 'test'), 152),
                'disklavier': (disklavier, 119),
                'digital-triads': (digital_triads, 224),
+               'octave-drills': (octave_drills, 384),
                'balance': (balance, 156),
                'alignment': (lambda root: tuning(root, alignment_hz=440), 96),
                'alignment-432': (lambda root: tuning(root, alignment_hz=432), 96),

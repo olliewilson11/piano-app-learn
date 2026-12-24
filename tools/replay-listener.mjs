@@ -88,3 +88,21 @@ export function passageResult(practice, onset, next) {
     advanced: practice.some(e => e.position === 0 && e.verdict === 'right' &&
       e.strike * 1000 >= onset - 90 && e.strike * 1000 <= onset + 140) };
 }
+
+// A bass strike must actually advance the player before the octave can
+// be tested. A late false advance during release still counts against
+// rejection. No response never earns credit on either kind of trial.
+export function octaveDrillResult(practice, onset, next, required) {
+  const inWindow = (e, at) => e.strike * 1000 >= at - 90 && e.strike * 1000 <= at + 140;
+  const first = position => practice.find(e => e.position === position && !e.decay &&
+    (e.heard?.length || e.verdict === 'right' || e.verdict === 'wrong'));
+  const bass = first(0);
+  if (bass?.verdict !== 'right' || bass.unchecked?.length || !inWindow(bass, onset)) return 'blocked';
+  const chord = first(1);
+  const advanced = practice.find(e => e.position === 1 && e.verdict === 'right');
+  if (advanced && advanced.strike * 1000 < next - 90) return 'early';
+  if (!required && advanced) return 'falsePass';
+  if (!chord || !inWindow(chord, next)) return 'noDecision';
+  if (!required) return 'refused';
+  return chord.verdict === 'right' && !chord.unchecked?.length ? 'verified' : 'missed';
+}

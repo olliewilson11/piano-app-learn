@@ -62,12 +62,26 @@ Four of five runs then passed, with one timeout on the complete octave. The list
 
 With this check, five of six runs passed. One still advanced on G3 alone. In a separate trace, the model put the two genuine attacks one frame apart and reported continued activity on G4 for 11 frames, but practice did not advance. The isolated octave check now allows one frame of separation. On the first implementation, four of six song runs passed and two timed out on the correct octave. In the concert replay it also incorrectly accepted C2 and C3 when the pianist added C4. A strong, sustained third attack now prevents this recovery. That restored the refusal on this recording.
 
-**The multi-step test remains intermittent.** On the revised version three of six serial runs completed. All six stopped for the extra key. One timed out waiting for the staggered retry. Of the remaining five, one advanced on G3 alone. Of the four that held on G3, one timed out on the complete octave. The harness stops at the first failed assertion. Audio delivery and scheduling vary between runs. These are repeated tests of one exercise, and comparisons between runs cannot establish whether a change caused a difference.
+**At `7238230` the multi-step test was intermittent.** Three of six serial runs completed. All six stopped for the extra key. One timed out waiting for the staggered retry. Of the remaining five, one advanced on G3 alone. Of the four that held on G3, one timed out on the complete octave. The harness stops at the first failed assertion. Audio delivery and scheduling vary between runs. These are repeated tests of one exercise, and comparisons between runs cannot establish whether a change caused a difference.
 
-With Playwright WebKit installed, supply the verified model assets and the directory prepared above.
+### Replaying the microphone input
+
+In a further eight runs at `7238230` we saved the virtual input locally. All eight replays reproduced the original sequence of practice decisions, including one missed full octave. The first two attacks were together, but the model gave a slightly higher score to another bass attack 224 ms later. The listener now checks whether the upper key sustained from the first pair of attacks. This gave the intended sequence in all eight replays.
+
+Using only the left channel let G3 alone through in six of eight replays. Using only the right channel missed three complete octaves. Comparing the overtones of two bass strikes reduced the left-channel false advances from six to one. All three right-channel misses remained. These deliberately altered inputs explain why picking one channel is risky.
+
+A second test added G4 alone and two consecutive complete octaves. Eleven of twelve trials passed with just the timing change. In the other trial a quiet A♯3 slipped through in the initial chord. Its model score was only 0.67, but it sustained with three distinct harmonics. We now check that evidence on isolated chords and guard against a second, weak model trigger while the same rejected notes are fading. On that input the score now stays in place through the decay.
+
+We compared 280 targeted checks on 200 previously used clips with the earlier release, reusing the same model frames. The selection included the 117 two-key octave cases and candidates for the quieter extra-note check. The lab and song verdicts were unchanged, including their existing mistakes. There were 231 checks on concert recordings, 42 on the upright and seven on sample mixes.
+
+After the changes, **all nine serial WebKit runs passed**. We ran each first attempt three times. Each run stopped on the extra note and took the corrected G3 and D4. The six single-key attempts stayed in place. All three complete first attempts and all nine final octaves advanced. We checked the note display, score marker, extra-note count and microphone shutdown. Scheduling can still vary, and nine passes do not establish reliability.
+
+With Playwright WebKit installed, supply the verified model assets and the directory prepared above. The last argument selects the first attempt at the octave. Every run ends with a complete octave.
 
 ```sh
-node test/integration/song-retry.mjs /path/to/model-files ../piano-upright
+node test/integration/song-retry.mjs /path/to/model-files ../piano-upright lower
+node test/integration/song-retry.mjs /path/to/model-files ../piano-upright upper
+node test/integration/song-retry.mjs /path/to/model-files ../piano-upright complete
 ```
 
 This checks the app in mobile-sized WebKit with a local model cache. It does not measure iPhone hardware or add any new independent trials.
@@ -406,6 +420,30 @@ These are small, selected groups that include MAESTRO training and test partitio
 The first attack follows a gap of at least 300 ms. The group contains all attacks in the next 120 ms and matches either the four target keys or just the lower three. The next group must start at least 550 ms after the first attack. Gaps are rounded to the nearest millisecond. Audio stops at most 790 ms after the first attack, or 10 ms before the next group, whichever is earlier. We append 200 ms of silence for the decision to finish.
 
 The first combined decision with a detected strike from 90 ms before to 140 ms after the marked onset counts. No matching decision counts as unverified. Model pitch coverage is the union of attacks 70–500 ms after the marked onset. This reference window helps diagnose omissions and cannot be used as a real-time score. The lab itself uses the detected strike.
+
+## Repeated bass and octave drills
+
+The player first expects a single bass key. After it advances, the player expects the same bass and its octave together. The lower string already produces sound at the upper pitch. We use odd harmonics to match the earlier bass level and check how the even harmonics change. Recovering a quiet upper note requires evidence at both the attack and the sustain, along with model support. A similar bass attack can also cast doubt on an apparent second key.
+
+We used the app’s piano samples at 16 bass pitches from C3 to D♯4. Each trial has two frame offsets and two channel choices, a mono mix and the left channel. The second strike comes 680 ms after the first. The player receives only the current target and audio. A decision must fall within 90 ms before to 140 ms after the intended strike. A late false advance still counts against the listener.
+
+| What happens on the second strike | Correct at `7238230` | Correct after changes | Missed full octave | False advance | Blocked on first key | No decision on second |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Both together | 49 | 51 | 11 | 0 | 2 | 0 |
+| Upper 9 dB softer | 31 | 38 | 24 | 0 | 2 | 0 |
+| Upper 90 ms later | 59 | 59 | 3 | 0 | 2 | 0 |
+| Bass alone | 62 | 62 | 0 | 0 | 2 | 0 |
+| Upper alone | 62 | 62 | 0 | 0 | 2 | 0 |
+| Upper struck while bass held | 39 | 39 | 0 | 0 | 2 | 23 |
+
+Each row contains 64 trials. For the first three rows a correct result requires both steps to advance with all keys verified. For the others it requires an explicit refusal or retry at the second step. In 20 of the 23 inconclusive held-bass trials the player can now display the new upper note and suggest playing both again. These remain ungraded and earn no test credit. All 12 blocked starts involved C♯3 with a suspected extra octave.
+
+Complete sequences improved from 139 to 148 of 192. The other 192 sequences produced 163 refusals, six blocked starts and 23 inconclusive responses. The sample recordings repeat across trials and we used these results during development. This exercise cannot be used for the independent 98% gate.
+
+```sh
+python3 tools/prepare-acoustic.py octave-drills ../octave-drills
+node tools/benchmark-acoustic.mjs /path/to/model-files ../octave-drills --details
+```
 
 ## Original phone recordings
 

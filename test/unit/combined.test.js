@@ -397,3 +397,40 @@ test('a new pitch or a louder retry still gets feedback while the chord rings', 
   assert.equal(results.length, 4);
   assert.deepEqual(results[3].wrong, [89]);
 });
+
+test('a weak model-only repeat cannot turn a fading rejected chord into a pass', async t => {
+  const { src, play, results } = await fakeListener(t);
+  const full = [...chord.notes, 65].sort((a, b) => a - b);
+  const wrong = { type: 'verdict', strike: .25, verdict: 'wrong', heard: full, wrong: [65], missing: [], unchecked: [] };
+  play(wrong, 1, [hit(416, full)]);
+  const held = at => ({ ...hit(at, []), active: full });
+  const retry = at => [held(at), {
+    ...hit(at + 160, chord.notes), active: full,
+    confidence: Object.fromEntries(chord.notes.map(n => [n, .64])),
+  }, held(at + 192)];
+  const unclear = { type: 'unclear', strike: 1.1 };
+  assert.equal(assist(unclear, chord, retry(1100), () => ({}), reviewChord).verdict, 'right');
+  src.ring.fill(.1);
+  src.ring.fill(.03, 1100 * 48);
+  play(unclear, 2, retry(1100));
+  assert.equal(results.length, 1);
+  src.ring.fill(.2, 1550 * 48);
+  play({ ...unclear, strike: 1.55 }, 3, retry(1550));
+  assert.equal(results.length, 2);
+  assert.equal(results[1].verdict, 'right');
+});
+
+test('a new upper note over a held bass can be displayed without grading the octave', () => {
+  const keys = [55, 67];
+  const target = { notes: keys, hands: [[55], [67]] };
+  const unclear = { type: 'unclear', strike: .25 };
+  const check = (before, sustain, confidence = .98) => assist(unclear, target, [
+    { ...hit(320, []), active: before },
+    { ...hit(410, [67]), confidence: { 67: confidence }, active: keys },
+    ...sustain.map(at => ({ ...hit(at, []), active: keys })),
+  ], () => ({}), reviewChord);
+  assert.deepEqual(check([55], [442, 474]), { ...unclear, partial: [67] });
+  assert.deepEqual(check(keys, [442, 474]), unclear);
+  assert.deepEqual(check([55], [442]), unclear);
+  assert.deepEqual(check([55], [442, 474], .6), unclear);
+});

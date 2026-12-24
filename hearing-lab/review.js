@@ -85,18 +85,32 @@ function checkOctaves(keys, confirmed, frames, peaksAt, missing = []) {
   const sustainedMiddle = n => keys.includes(n - 12) && keys.includes(n + 12) &&
     frames.some(f => f.notes.includes(n) && f.confidence[n] >= .8 && continues(n, f.at));
 
+  // Judge the first pair of strikes. A later bass re-trigger can have
+  // the highest score without changing when the two hands first landed.
+  function sustainedPair(low, high) {
+    const start = frames.find(f => f.notes.some(n => keys.includes(n) && f.confidence[n] >= .5));
+    if (!start) return false;
+    const first = frames.filter(f => f.at >= start.at && f.at <= start.at + 34);
+    if (!first.some(f => f.notes.includes(low) && f.confidence[low] >= .8)) return false;
+    const upper = first.find(f => f.notes.includes(high) && f.confidence[high] >= .5 && continues(high, f.at));
+    if (!upper) return false;
+    // A third, clearly struck key can also sustain those partials.
+    return !frames.some(f => Math.abs(f.at - upper.at) <= 34 &&
+      f.notes.some(n => !keys.includes(n) && f.confidence[n] >= .9 && continues(n, f.at)));
+  }
+
   for (const low of keys) {
     const high = low + 12;
     if (!keys.includes(high)) continue;
     const a = peak(frames, low), b = peak(frames, high);
     if (keys.length === 2 && a.score >= .5 && frames.some(f => f.active?.includes(low)) &&
         !frames.some(f => f.active?.includes(high) || f.notes.includes(high))) confirmed.delete(high);
-    if (a.score && b.score && Math.abs(a.at - b.at) > 67) continue;
+    const apart = a.score && b.score && Math.abs(a.at - b.at) > 67;
 
     // A bass estimate needs an odd partial that isn't already explained
     // by the other strings. Leave room for phone mics that lose the
     // fundamental but retain a strong third or a third and fifth.
-    if (confirmed.has(low) && a.score < .9 && b.score >= .8 && !sustainedMiddle(low)) {
+    if (!apart && confirmed.has(low) && a.score < .9 && b.score >= .8 && !sustainedMiddle(low)) {
       const sound = peaksAt(b.at + 96);
       if (sound?.peaks?.length) {
         const top = Math.max(...sound.peaks.map(p => p.a));
@@ -113,16 +127,11 @@ function checkOctaves(keys, confirmed, frames, peaksAt, missing = []) {
     // With one key per hand there is no other treble pitch to anchor
     // an octave. The two attacks may straddle a model frame boundary.
     // Continued activity counts even if the onset scores drop to zero.
-    // A third, clearly struck key can also sustain those partials.
-    // Never use it to resolve a disputed pair.
-    if (keys.length === 2 && confirmed.has(low) && !missing.includes(high) &&
-        frames.some(f => f.notes.includes(high) && f.confidence[high] >= .5 && continues(high, f.at) &&
-          frames.some(g => Math.abs(g.at - f.at) <= 34 && g.notes.includes(low) && g.confidence[low] >= .8) &&
-          !frames.some(g => Math.abs(g.at - f.at) <= 34 &&
-            g.notes.some(n => !keys.includes(n) && g.confidence[n] >= .9 && continues(n, g.at))))) {
+    if (keys.length === 2 && confirmed.has(low) && !missing.includes(high) && sustainedPair(low, high)) {
       confirmed.add(high);
       continue;
     }
+    if (apart) continue;
     // A single estimate simultaneous with a strong bass needs a second
     // piece of evidence beyond the bass string's second harmonic.
     if (confirmed.has(high) && a.score >= .8 && b.score < .9 && (!b.score || b.at === a.at) &&
@@ -165,6 +174,22 @@ function chordWindow(keys, reading, frames) {
   return fresh ? { ...reading, at: early.at - 70 } : reading;
 }
 
+// A quieter extra can be audible after the initial attack. Check only
+// an isolated strike with every required key present, and require a
+// sustained pitch with three independent partials beyond the key noise.
+function lastingExtra(key, onset, keys, frames, group, peaksAt) {
+  if (!peaksAt || keys.length < 2 || !(onset.confidence[key] >= .5)) return false;
+  const at = onset.at;
+  if (frames.some(f => f.at >= at - 384 && f.at < at - 96 && (f.notes.length || f.active?.length))) return false;
+  if (!keys.every(n => group.some(f => Math.abs(f.at - at) <= 66 && f.notes.includes(n)))) return false;
+  if (group.filter(f => f.at >= at && f.at <= at + 160 && f.active?.includes(key)).length < 4) return false;
+  const sound = peaksAt(at + 100);
+  if (!sound?.peaks?.length) return false;
+  const top = Math.max(...sound.peaks.map(p => p.a));
+  return [1, 2, 3, 4, 5].filter(h => independentPartial(key, h, keys) &&
+    amplitude(sound, frequency(key) * h) > .08 * top).length >= 3;
+}
+
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   reading = chordWindow(keys, reading, frames);
   const spectra = new Map();
@@ -182,9 +207,10 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   const unexpected = new Set(reading.wrong || []);
   for (const frame of group) {
     for (const k of frame.notes) {
-      if (!keys.includes(k) && frame.confidence[k] >= 0.9 &&
+      if (!keys.includes(k) &&
           !keys.some(key => harmonic(k, key) || harmonic(key, k)) &&
-          sustainedExtra(k, keys, frame.at, peaksAt)) unexpected.add(k);
+          (frame.confidence[k] >= .9 ? sustainedExtra(k, keys, frame.at, peaksAt) :
+            lastingExtra(k, frame, keys, frames, group, peaksAt))) unexpected.add(k);
     }
   }
 

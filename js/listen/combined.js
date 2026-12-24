@@ -56,6 +56,19 @@ export function assist(event, target, frames, peaksAt, review, expectedSince = 0
       return { type: 'overlap', strike: event.strike, heard: [...result.heard, ...result.unexpected],
         extra: result.unexpected.length > 0 };
     }
+    // A fresh upper attack over a ringing bass can leave the acoustic
+    // strike ungraded. Show only the new pitch. A partial readout must
+    // never advance the score or turn uncertainty into a marked error.
+    if (event.type === 'unclear' && notes.length === 2 && result.phrase && !result.unexpected.length) {
+      const low = Math.min(...notes), high = Math.max(...notes);
+      const onset = allowed.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
+        f.notes.includes(high) && f.confidence[high] >= .9);
+      if (onset && high - low === 12 && result.heard.includes(high) && result.unresolved.includes(low)) {
+        const ringing = key => allowed.some(f => f.at >= onset.at - 130 && f.at < onset.at - 34 && f.active?.includes(key));
+        const sustain = allowed.filter(f => f.at > onset.at && f.at <= onset.at + 130 && f.active?.includes(high));
+        if (ringing(low) && !ringing(high) && sustain.length >= 2) return { ...event, partial: [high] };
+      }
+    }
     return chordAdvice(event, notes, reading.at, allowed, result);
   }
   if (event.verdict === 'right' && !event.unchecked.length) return event;
@@ -211,14 +224,22 @@ export function combinedInput(status, deliver) {
   // strings are still sounding. The mic may now hear only a high partial
   // of the extra key. Keep the original correction unless the player
   // releases the keys, strikes a new pitch or adds energy to the sound.
-  function fadingExtra(result, target, group) {
-    if (result.verdict === 'right' || target.notes.length < 2 || lastAdvice?.target !== target) return false;
+  function fadingExtra(event, result, target, group) {
+    if (target.notes.length < 2 || lastAdvice?.target !== target) return false;
     const { heard } = lastAdvice;
     const at = result.strike * 1000;
     if (at <= lastAdvice.at || at > lastAdvice.at + 1500 || !target.notes.every(n => heard.includes(n))) return false;
     const extras = heard.filter(n => !target.notes.includes(n) && !target.sounding?.includes(n));
     if (!extras.length) return false;
-    const hits = group.filter(f => f.at >= at + 70 && f.at <= at + 330).flatMap(f => f.notes);
+    const near = group.filter(f => f.at >= at + 70 && f.at <= at + 330);
+    // A weak model re-trigger on a decaying chord can also look like a
+    // successful correction. Keep a clear attack or any corroborating
+    // acoustic pitch. Withhold credit only while the full rejected
+    // chord keeps ringing and its energy has not risen.
+    if (result.verdict === 'right' && (!result.combined || event.heard?.length ||
+        near.some(f => f.notes.some(n => f.confidence[n] >= .8)) ||
+        !near.length || !near.every(f => heard.every(n => f.active?.includes(n))))) return false;
+    const hits = near.flatMap(f => f.notes);
     if (hits.some(n => !heard.includes(n)) ||
         !group.some(f => f.at >= at - 100 && f.at < at + 70 && heard.every(n => f.active?.includes(n)))) return false;
     if (result.verdict === 'wrong') {
@@ -247,7 +268,7 @@ export function combinedInput(status, deliver) {
       if (result.combined || result.type === 'overlap') {
         const echo = result.type === 'overlap' && lastAdvice?.target === target &&
           at > lastAdvice.at && at < lastAdvice.at + 1000 && result.heard.every(n => lastAdvice.heard.includes(n));
-        if (!echo && !repeatsExtra(result, target, frames) && !fadingExtra(result, target, frames)) deliver(result);
+        if (!echo && !repeatsExtra(result, target, frames) && !fadingExtra(event, result, target, frames)) deliver(result);
       }
     }
   }
@@ -290,7 +311,7 @@ export function combinedInput(status, deliver) {
         continue;
       }
       pending.shift();
-      if (!timeline && (repeatsExtra(result, target, group) || fadingExtra(result, target, group))) continue;
+      if (!timeline && (repeatsExtra(result, target, group) || fadingExtra(event, result, target, group))) continue;
       // A dying chord can trigger another acoustic look. Preserve the
       // correction on screen if that ungraded look contains only old
       // pitches and the model confirms there was no further attack.

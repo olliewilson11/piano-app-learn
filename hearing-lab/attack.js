@@ -7,6 +7,38 @@ export const amplitude = (window, hz) => (window.peaks || []).reduce((high, p) =
   Math.abs(1200 * Math.log2(p.f / hz)) < 30 ? Math.max(high, p.a) : high, 0);
 const active = (frames, key) => frames.some(f => f.active?.includes(key) || f.notes.includes(key));
 
+// A recent solo strike on the same bass can be a reference for a
+// disputed octave. The upper key contributes only to even multiples of
+// the bass. Match the level using odd partials, then check the changes
+// in the even ones twice, through the attack and into the sustain.
+function octaveChange(low, prior, bass, peaksAt) {
+  const hz = frequency(low);
+  function profile(sound) {
+    if (!sound?.peaks?.length) return;
+    const top = Math.max(...sound.peaks.map(p => p.a));
+    const levels = h => h.map(i => amplitude(sound, hz * i) / top);
+    const odd = levels([1, 3, 5, 7]);
+    if (odd[0] < .15 || !odd.slice(1).some(v => v >= .08)) return;
+    return { odd, even: levels([2, 4, 6, 8]) };
+  }
+  function compare(offset) {
+    const a = profile(peaksAt(prior.at + offset)), b = profile(peaksAt(bass.at + offset));
+    if (!a || !b) return;
+    const gain = Math.hypot(...b.odd) / Math.hypot(...a.odd);
+    const change = name => b[name].map((v, i) => v - gain * a[name][i]);
+    const error = Math.hypot(...change('odd'));
+    if (error > .08) return;
+    const even = change('even');
+    if (even.filter(v => Math.abs(v) > Math.max(.04, 2 * error)).length >= 2 &&
+        Math.max(...even) > .04 && Math.hypot(...even) > .10) return 'added';
+    if (a.even[0] > .15 && a.even.slice(1).some(v => v > .08) &&
+        Math.hypot(...even) < .10 && Math.max(...even) < Math.max(.025, 2 * error)) return 'same';
+  }
+  const start = compare(0);
+  if (start === 'added' && compare(85) === 'added') return 'added';
+  if (start === 'same' && compare(85) !== 'added') return 'same';
+}
+
 export function inPhrase(keys, reading, frames, peaksAt) {
   const first = frames.find(f => f.at >= reading.at + 70 && f.at <= reading.at + 235 &&
     f.notes.some(n => f.confidence[n] >= .4));
@@ -138,16 +170,27 @@ export function inPhrase(keys, reading, frames, peaksAt) {
       // In a bare octave every harmonic of the upper note can come
       // from the bass. A burst of onset scores with only the bass
       // sounding cannot establish that a second key was played.
-      if (found && keys.length === 2 && upper && keys.includes(n - 12)) {
+      if (keys.length === 2 && upper && keys.includes(n - 12)) {
         const bass = attack(n - 12);
         if (bass && group.some(f => f.active?.includes(n - 12))) {
-          found = active(group, n);
+          found = found && active(group, n);
           // The model can also report the overtone as an attack for
           // one frame. When the acoustic listener heard only the bass,
           // check for continued sound as for an isolated octave.
           if (found && peak < .9 && attack(n)?.at === bass.at && reading.heard.length === 1 &&
               reading.heard[0] === n - 12) {
             found = group.filter(f => f.at > bass.at && f.at <= bass.at + 96 && f.active?.includes(n)).length >= 2;
+          }
+          const high = attack(n);
+          if (peak < .9 && peak >= .01 && !ringing &&
+              (!high || (high.at >= bass.at && high.at <= bass.at + 34))) {
+            const prior = frames.findLast(f => f.at <= bass.at - 300 && f.at >= bass.at - 1000 &&
+              f.notes.length === 1 && f.notes[0] === n - 12 && f.confidence[n - 12] >= .8);
+            if (prior && !active(frames.filter(f => Math.abs(f.at - prior.at) <= 96), n)) {
+              const change = octaveChange(n - 12, prior, bass, peaksAt);
+              if (change === 'same') found = false;
+              if (change === 'added' && bass.confidence[n - 12] >= .8) found = true;
+            }
           }
         }
       }

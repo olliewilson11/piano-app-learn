@@ -8,8 +8,8 @@ import { devices, webkit } from 'playwright-core';
 import { assets, verify } from '../../hearing-lab/assets.js';
 import { serve } from '../helpers/browser.js';
 
-const [modelDir, chords] = process.argv.slice(2);
-if (!chords) throw Error('Usage: node test/integration/song-retry.mjs MODEL_DIR DISKLAVIER_DIR');
+const [modelDir, chords, octave = 'lower'] = process.argv.slice(2);
+if (!chords || !['lower', 'upper', 'complete'].includes(octave)) throw Error('Usage: node test/integration/song-retry.mjs MODEL_DIR DISKLAVIER_DIR [lower|upper|complete]');
 const clip = await readFile(join(chords, 'excerpts', 'disk-021.pcm'));
 assert.equal(createHash('sha256').update(clip).digest('hex'),
   'c38d6892814abbb55ad2c0ae35e982101235bfcf28e1b28de9c567ee873d9682');
@@ -67,10 +67,10 @@ try {
       play(lower, at, 1);
       play(upper, at + .16, -1);
     };
-    window.checkOctave = both => {
+    window.checkOctave = keys => {
       const at = audio.currentTime + .12;
-      play(lower, at, 1);
-      if (both) play(octave, at, 1);
+      if (keys !== 'upper') play(lower, at, 1);
+      if (keys !== 'lower') play(octave, at, 1);
     };
   });
   await tap('Allow microphone');
@@ -100,12 +100,19 @@ try {
   const marker = () => page.locator('.score-marker').evaluate(el => el.style.left);
   const beforeOctave = await marker();
   assert.ok(beforeOctave);
-  await page.evaluate(() => window.checkOctave(false));
+  await page.evaluate(keys => window.checkOctave(keys), octave);
   await page.waitForTimeout(1600);
-  assert.equal(await marker(), beforeOctave, 'a single G3 advanced the G3 G4 step');
-  await page.evaluate(() => window.checkOctave(true));
+  const afterOctave = await marker();
+  if (octave === 'complete') {
+    assert.notEqual(afterOctave, beforeOctave, 'the first complete octave did not advance');
+    assert.match(await cue(), /G3 G4/);
+    assert.equal(await heard(), 'Heard G3 G4');
+  } else {
+    assert.equal(afterOctave, beforeOctave, 'a single note advanced the G3 G4 step');
+  }
+  await page.evaluate(() => window.checkOctave('complete'));
   await page.waitForFunction(left => document.querySelector('.score-marker').style.left !== left,
-    beforeOctave, { timeout: 3000 });
+    afterOctave, { timeout: 3000 });
   assert.equal(await heard(), 'Heard G3 G4');
   assert.equal(await page.locator(active).count(), 1);
   await tap('Back');
@@ -113,7 +120,7 @@ try {
   const extras = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0].extra);
   assert.deepEqual(extras, feedback.includes('Leave out') ? { 58: 1 } : {});
   assert.deepEqual(errors, []);
-  console.log('Rejected the extra key and incomplete octave, accepted both retries and closed the microphone.', feedback);
+  console.log('Verified the extra key, retry,', octave, 'then complete octave, and microphone shutdown.', feedback);
 } finally {
   await browser.close();
   server.closeAllConnections();

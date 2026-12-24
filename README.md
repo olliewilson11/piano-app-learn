@@ -52,7 +52,7 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 
 ### What did the microphone hear?
 
-The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) combines the practice listener with an on-device piano model. Try full chords and deliberate omissions without affecting lesson scores. The lab shares cached files with the song listener and starts its test when you tap Download & test. Audio stays on your device. See [test instructions and results](hearing-lab/README.md).
+The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) combines the practice listener with an on-device piano model. Try full chords and deliberate omissions without affecting lesson scores. The lab shares cached files with the song listener and starts its test when you tap Download & test. Audio stays on your device. See [test instructions and results](hearing-lab/README.md), including [song retries](hearing-lab/acoustic.md#replaying-the-microphone-input) and [octave drills](hearing-lab/acoustic.md#repeated-bass-and-octave-drills).
 
 **Coach → Combined listener** defaults to on for microphone practice on GitHub Pages. Your choice applies to Free play, song lessons, performances and guided Piano year activities. The first mic session loads about 86 MB from GitHub and jsDelivr. Files are checked and cached where storage allows. Turn it off in a song's Coach before using the microphone to skip the download. The usual listener works while loading or if the model falls behind. Mic access stays separate. MIDI and screen keys work without the model. [See testing guidance](hearing-lab/README.md#testing-songs) before using it for scored practice.
 

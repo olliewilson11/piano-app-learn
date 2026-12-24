@@ -44,7 +44,9 @@ When microphone practice begins or you start the lab test, GitHub supplies the 7
 
 [See the acoustic piano replay results and reproduction steps](acoustic.md). Song practice at `301f6dd` scored 233/238 on fresh recordings of isolated minor triads from one acoustic upright. The independent concert test at `d6c92cd` scored 276/304 across 152 performances. The latest changes have been tested on development and regression clips. The separate phone examples have limited or unverified ground truth.
 
-On [previously unheard digital piano triads](acoustic.md#previously-unheard-digital-piano-triads) the updated listener made 434/448 correct decisions. It missed seven complete chords and accepted seven with a missing key. This separate test measures isolated chords on one digital instrument.
+On [previously unheard digital piano triads](acoustic.md#previously-unheard-digital-piano-triads) the version at `c1645f0` made 434/448 correct decisions. It missed seven complete chords and accepted seven with a missing key. This separate test measures isolated chords on one digital instrument.
+
+In [two-step octave drills](acoustic.md#repeated-bass-and-octave-drills), the player verified 148 of 192 complete sequences. Of the 192 incomplete ones, it refused 163 and made no usable decision on 29. During practice, a clear upper note over a ringing bass can now appear beside the score while you retry. That readout carries no grade.
 
 ## What the numbers mean
 

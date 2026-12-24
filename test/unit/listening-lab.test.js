@@ -244,6 +244,17 @@ test('a sustained octave can straddle one model frame without borrowing the next
   assert.deepEqual(check(64).unresolved, [67]);
 });
 
+test('a stronger late bass detection cannot displace the initial sustained octave or lend it a later key', () => {
+  const keys = [55, 67];
+  const opening = hit(403, keys, { 55: .999, 67: .72 });
+  const tail = at => ({ ...hit(at, []), active: keys });
+  const later = hit(627, [55], { 55: .9997, 67: .033 });
+  const check = frames => reviewChord(keys, { at: 250, type: 'overlap', heard: [55] }, frames,
+    () => ({ peaks: [] }), [[55], [67]]);
+  assert.equal(check([opening, tail(435), tail(467), later]).complete, true);
+  assert.deepEqual(check([hit(403, [55]), hit(627, keys, { 67: .72 }), tail(659), tail(691)]).unresolved, [67]);
+});
+
 test('a strong third attack prevents a disputed octave from earning credit on sustain alone', () => {
   const keys = [36, 48];
   const tail = at => ({ ...hit(at, []), active: [36, 48, 60] });
@@ -623,4 +634,43 @@ test('an early bass estimate with only higher harmonics does not veto a correct 
   }));
   assert.equal(read(false).complete, true);
   assert.deepEqual(read(true).unexpected, [36]);
+});
+
+test('a quieter extra needs a sustained attack and independent harmonics on an isolated chord', () => {
+  const expected = [55, 62];
+  const full = [55, 58, 62];
+  const onset = { ...hit(410, full, { 58: .67 }), active: full };
+  const sustain = [442, 474, 506].map(at => ({ ...hit(at, []), active: full }));
+  const peaks = [196, 233, 466, 699].map((f, i) => ({ f, a: [1, .17, .76, .54][i] }));
+  const check = (frames, sound = peaks) => reviewChord(expected, { at: 250, heard: expected }, frames,
+    at => ({ peaks: at === 510 ? sound : [] })).unexpected;
+  assert.deepEqual(check([onset, ...sustain]), [58]);
+  assert.deepEqual(check([onset, ...sustain.slice(1)]), []);
+  assert.deepEqual(check([onset, ...sustain], peaks.slice(0, 3)), []);
+  const staggered = { ...hit(410, [55, 58], { 58: .67 }), active: full };
+  assert.deepEqual(check([staggered, ...sustain, hit(538, [62])]), []);
+});
+
+test('a repeated bass can reveal a quiet octave without crediting its overtones', () => {
+  const low = 55, high = 67, keys = [low, high];
+  const reading = { at: 950, heard: [low] };
+  const prior = hit(430, [low]);
+  const tail = { ...hit(780, []), active: [low] };
+  const peaks = (second, fourth) => ({ peaks: [1, second, .4, fourth].map((a, i) => ({ f: 196 * (i + 1), a })) });
+  const bass = peaks(.4, .2), octave = peaks(.65, .32);
+  const listen = (score, attack, sustain, first = prior) => {
+    const notes = score >= .5 ? keys : [low];
+    const onset = { ...hit(1110, notes, { [high]: score }), active: notes };
+    const frames = [first, tail, onset, ...[1142, 1174].map(at => ({ ...hit(at, []), active: notes }))];
+    return reviewChord(keys, reading, frames, at => at < 1000 ? bass : at < 1150 ? attack : sustain).complete;
+  };
+  assert.equal(listen(.13, octave, octave), true);
+  assert.equal(listen(.13, octave, bass), false);
+  assert.equal(listen(.13, peaks(.9, .2), peaks(.9, .2)), false);
+  assert.equal(listen(.13, octave, octave, hit(430, keys)), false);
+  assert.equal(listen(.13, octave, octave, hit(430, [low], { [low]: .45 })), false);
+  assert.equal(listen(0, octave, octave), false);
+  assert.equal(listen(.73, bass, bass), false);
+  assert.equal(listen(.73, bass, octave), true);
+  assert.equal(listen(.96, bass, bass), true);
 });

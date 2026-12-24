@@ -906,7 +906,11 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     }
     if (v.type === 'unclear') {
       lastMiss = null;
-      readout.show([]);
+      readout.show(v.partial ?? []);
+      if (v.partial && !run && !independent && coach.options.feedback) {
+        say('');
+        feedback.textContent = 'I couldn’t confirm the lower note. Lift both keys and play them together.';
+      }
       return;
     }
     const shown = v.advice ? { ...v, ...v.advice } : v;

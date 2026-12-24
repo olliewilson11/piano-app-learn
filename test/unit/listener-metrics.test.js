@@ -1,7 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byOutcome, feedbackResult, fifthTrials, independentPairs, lower95, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from '../../tools/listener-metrics.mjs';
-import { matchedDecision, passageResult } from '../../tools/replay-listener.mjs';
+import { matchedDecision, octaveDrillResult, passageResult } from '../../tools/replay-listener.mjs';
+
+test('octave drills count blocked starts, premature advances and late false passes', () => {
+  const bass = { position: 0, strike: .25, heard: [55], verdict: 'right' };
+  const both = { ...bass, position: 1, strike: .93, heard: [55, 67] };
+  const one = { position: 1, strike: .93, heard: [55], type: 'overlap' };
+  const result = (required, ...events) => octaveDrillResult(events, 250, 930, required);
+  assert.equal(result(true, bass, both), 'verified');
+  assert.equal(result(true, bass, one, both), 'missed');
+  assert.equal(result(true, bass, { ...both, unchecked: [67] }), 'missed');
+  assert.equal(result(false, bass, one), 'refused');
+  assert.equal(result(false, bass, one, { ...both, strike: 1.5 }), 'falsePass');
+  assert.equal(result(false, bass, { ...both, strike: .55 }), 'early');
+  assert.equal(result(false, bass, { ...one, decay: true }), 'noDecision');
+  assert.equal(result(false, bass, { ...one, heard: [] }), 'noDecision');
+  assert.equal(result(false, bass, { position: 1, strike: .93, type: 'unclear', partial: [67] }), 'noDecision');
+  assert.equal(result(false, { ...bass, verdict: 'wrong' }, one), 'blocked');
+});
 
 test('a missing decision fails both types of trial and a false pass counts against rejection', () => {
   const both = (trials, yes, missing) => ({ trials, verified: yes, noReading: missing,

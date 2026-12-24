@@ -8,7 +8,7 @@ import { assets, verify } from '../hearing-lab/assets.js';
 import { createListener, resampler, FRAME_MS } from '../hearing-lab/model.js';
 import { modelRate } from '../js/listen/combined.js';
 import { byOutcome, feedbackResult, fifthTrials, independentPairs, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from './listener-metrics.mjs';
-import { matchedDecision, passageResult, replayListener } from './replay-listener.mjs';
+import { matchedDecision, octaveDrillResult, passageResult, replayListener } from './replay-listener.mjs';
 
 const [modelDir, directory, ...args] = process.argv.slice(2);
 // Match the one saved Coach setting for the whole run. Never infer it
@@ -59,6 +59,12 @@ async function infer(pcm, rate) {
 }
 
 const rows = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
+const drills = rows.some(row => row.nextMs !== undefined);
+if (drills && (diagnostic || melodyTest || options.includes('--cold') || options.includes('--require-98') ||
+    rows.some(row => !(row.nextMs > row.onsetMs) || row.keys.length !== 2 || row.keys[1] - row.keys[0] !== 12 ||
+      !['together', 'soft', 'spread', 'no-upper', 'no-lower', 'held'].includes(row.kind)))) {
+  throw Error('Run octave-drills separately, without the paired gate or other exercises');
+}
 const totals = {};
 const corrections = {};
 function trackFeedback(label, played, target, response) {
@@ -89,7 +95,7 @@ if (repeats && (!paired || options.includes('--cold') || rows.some(row =>
   row.split !== 'train' || !Array.isArray(row.repeated) || !Array.isArray(row.held)))) {
   throw Error('Use full paired-train clips with repeated and held key labels for --repeats');
 }
-for (const { sr, group, kind: label, file, sha256, keys: score, control, error, onsetMs, melody, held, repeated } of rows) {
+for (const { sr, group, kind: label, file, sha256, keys: score, control, error, onsetMs, nextMs, melody, held, repeated } of rows) {
   if (repeats && !repeated.length && !held.length) continue;
   if (melodyTest && !melody) continue;
   const bytes = await readFile(join(directory, 'excerpts', file));
@@ -103,6 +109,18 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     pcm[i / 4] = (data.readInt16LE(i) + data.readInt16LE(i + 2)) / 65536;
   }
   const { batches, attacks } = await infer(pcm, modelRate(sr, tuneCents));
+  if (drills) {
+    const { practice } = await replayListener(pcm, sr, [score[0]], batches, score, tuneCents);
+    const required = ['together', 'soft', 'spread'].includes(label);
+    const outcome = octaveDrillResult(practice, onsetMs, nextMs, required);
+    const summary = totals[group + ' ' + label] ??= {
+      trials: 0, verified: 0, missed: 0, refused: 0, falsePass: 0, blocked: 0, early: 0, noDecision: 0,
+    };
+    summary.trials++;
+    summary[outcome]++;
+    if (options.includes('--details')) console.log(JSON.stringify({ file, group, kind: label, outcome, practice }));
+    continue;
+  }
   if (melodyTest) {
     const { pitch, adjacent } = melody;
     // Use the file digest alone to choose a neighbouring key or octave.
