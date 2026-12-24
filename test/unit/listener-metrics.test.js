@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byOutcome, independentPairs, lower95, pairedMetrics, practiceOutcome } from '../../tools/listener-metrics.mjs';
+import { byOutcome, feedbackResult, independentPairs, lower95, pairedMetrics, practiceOutcome } from '../../tools/listener-metrics.mjs';
 import { matchedDecision, passageResult } from '../../tools/replay-listener.mjs';
 
 test('a missing decision fails both types of trial and a false pass counts against rejection', () => {
@@ -74,4 +74,13 @@ test('multi-room results include every recording and reject duplicates in the re
     assert.equal(result.falsePasses, 1);
     assert.equal(result.accuracy, .5);
   }
+});
+
+test('feedback counts partial, absent and misleading corrections separately from right guidance', () => {
+  const check = (wrong, missing, heard) => feedbackResult([50, 57], [50, 56], { wrong, missing, heard });
+  assert.deepEqual(check([57], [56], [57, 50]), { kind: 'exact', heardExact: true });
+  assert.equal(check([57], [], [50, 57]).kind, 'partial');
+  assert.equal(check([], [], [50]).kind, 'unnamed');
+  assert.deepEqual(check([69], [56], [50, 69]), { kind: 'misleading', heardExact: false });
+  assert.equal(check([], [50], [57]).kind, 'misleading');
 });

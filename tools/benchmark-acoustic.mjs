@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { assets, verify } from '../hearing-lab/assets.js';
 import { createListener, resampler, FRAME_MS } from '../hearing-lab/model.js';
 import { modelRate } from '../js/listen/combined.js';
-import { byOutcome, independentPairs, pairedMetrics, practiceOutcome } from './listener-metrics.mjs';
+import { byOutcome, feedbackResult, independentPairs, pairedMetrics, practiceOutcome } from './listener-metrics.mjs';
 import { matchedDecision, passageResult, replayListener } from './replay-listener.mjs';
 
 const [modelDir, directory, ...args] = process.argv.slice(2);
@@ -53,6 +53,15 @@ async function infer(pcm, rate) {
 
 const rows = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
 const totals = {};
+const corrections = {};
+function trackFeedback(label, played, target, response) {
+  const summary = corrections[label] ??= { trials: 0, exact: 0, partial: 0, misleading: 0, unnamed: 0, heardExact: 0 };
+  const { kind, heardExact } = feedbackResult(played, target, response);
+  summary.trials++;
+  summary[kind]++;
+  if (heardExact) summary.heardExact++;
+}
+
 const melodyStats = {
   notes: 0, correct: 0, noDecision: 0, wrongTargets: 0, falseAdvances: 0,
   noControlDecision: 0, earlyControl: 0, pairs: 0, both: 0,
@@ -119,6 +128,10 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     if (result?.complete) summary.verified++;
     if (!result) summary.noReading++;
     summary[practiceOutcome(song)]++;
+    if (control && kind === error && keys.length > 1 && song?.verdict === 'wrong') {
+      trackFeedback('Original correction', score, keys, song);
+      trackFeedback('Displayed correction', score, keys, song.advice ?? song);
+    }
     if (song?.verdict === 'right' && song.unchecked?.length) summary.uncheckedPass++;
     if (result?.unresolved.includes(keys.at(-1))) summary.topUnclear++;
     if (modelNotes.includes(keys.at(-1))) summary.modelTop++;
@@ -130,6 +143,7 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
 if (melodyTest) console.table([melodyStats]);
 else console.table(totals);
 if (paired && !melodyTest) {
+  if (Object.keys(corrections).length) console.table(corrections);
   const report = pairedMetrics(byOutcome(totals));
   const percent = x => (100 * x).toFixed(2) + '%';
   console.table(report.map(r => ({ ...r, accuracy: percent(r.accuracy),

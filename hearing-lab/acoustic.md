@@ -1,8 +1,46 @@
 # How well does the combined listener hear a real piano?
 
+## Independent test on an acoustic upright
+
+The Pages listener at `301f6dd` made **233 correct decisions out of 238 (97.9%)** on previously unused recordings. We fixed the controls and the listener before running inference. The lab and song player gave the same totals.
+
+| What the pianist actually played | Trials | Correct decisions | Wrong advances | No decision |
+| --- | ---: | ---: | ---: | ---: |
+| All three required keys | 119 | 119 | 0 | 0 |
+| One key missing from a four-note target | 62 | 57 | 5 | 0 |
+| One extra key against a two-note target | 31 | 31 | 0 | 0 |
+| One key substituted | 26 | 26 | 0 | 0 |
+
+The player correctly withheld credit in 114 of 119 negative trials (95.8%). Of these, 95 gave a wrong verdict and 19 requested an ungraded retry. All 119 correct chords advanced without any unchecked keys.
+
+One Yamaha Disklavier MX100A played 17 minor triads at seven velocities. A microphone a few centimetres from the strings recorded the sound. These are isolated MIDI-controlled attacks. They cannot measure performance across players, phone microphones, rooms, major chords, held notes or rapid passages. Even treating each clip as independent, the one-sided 95% lower bounds are only 97.5% for verification and 91.4% for rejection. Shared instruments and repeated voicings further limit what we can infer. The test is excluded from the reliability gate.
+
+The source is Riccardo Simionato’s [Piano Recordings Single Notes, version 5](https://www.kaggle.com/datasets/riccardosimionato/pianorecordingssinglenotes/versions/5), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The preparation script takes the recorded `y` array from both partitions, as identified by the [author’s loader](https://github.com/RiccardoVib/STN_Neural/blob/47b9237799836b83b77448451bdb35f57b4ab8e6/Code/Chords/DatasetsClass.py). It excludes the mix of individual notes, `y_sum`. It verifies the source digest and reads the stored numeric arrays and note names without executing pickle instructions. All 119 pitch triples agree with the accompanying fundamental-frequency labels. The studio acquisition rate was 48 kHz. The distributed arrays match 24 kHz, checked against the labelled fundamentals and their first two overtones before testing.
+
+We preserve recorded levels, duplicate the mono signal to stereo PCM16, add 250 ms of silence before each clip and use 440 Hz throughout. Each file has a unique digest. Each has a matching target and a single altered target generated from its index using the concert protocol. The first decision in the same scoring window counts. There is no use of the known attack time or the control type in the detector. The audio and processed files stay outside the website.
+
+To reproduce with Python 3.11 or later, NumPy and the pinned model files, run the following. The download is about 343 MB.
+
+```sh
+python3 tools/prepare-acoustic.py disklavier ../piano-upright
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-upright --details
+```
+
+### Reproducing the song retry
+
+A separate integration test uses the same upright dataset after evaluation. The first step of the two-hand arrangement of Auld Lang Syne expects G3 and D4. The virtual microphone supplies a recorded G minor triad containing an additional A♯3. The score must stay in place as that chord fades. The readout must include all three pitches. A graded extra must appear once in the practice report. An ungraded retry must leave the report clear. The test then uses two of the app’s piano samples to supply the expected keys 160 ms apart. The score must advance to the next step and Back must stop the microphone.
+
+With Playwright WebKit installed, supply the verified model assets and the directory prepared above.
+
+```sh
+node test/integration/song-retry.mjs /path/to/model-files ../piano-upright
+```
+
+This checks the app in mobile-sized WebKit with a local model cache. It does not measure iPhone hardware or add any new independent trials.
+
 ## Current development results
 
-**The 98% goal is still open.** The latest WebAssembly replay scored 279/304 (91.8%) on the same performances previously used for independent evaluation. These recordings now serve as regression tests. We kept the unused recordings out of this development cycle. We still lack independently logged key presses on an acoustic piano recorded by a phone.
+**The 98% goal is still open.** The WebAssembly concert replay scored 279/304 (91.8%) on the same performances previously used for independent evaluation. These recordings now serve as regression tests. The reserved concert recordings remain unused. We still lack independently logged key presses on an acoustic piano recorded by a phone.
 
 | Song practice | Last independent test version (`d6c92cd`) | Prior release (`a2f10cb`) | Current |
 | --- | ---: | ---: | ---: |
@@ -31,6 +69,21 @@ The benchmark reports a wrong verdict separately from an ungraded retry. Both wi
 None of these advances included unchecked pitches. The CLI also reports any such advances as `uncheckedPass`, a subset of `advanced`.
 
 A held lower key now needs independent acoustic evidence when a higher key could explain its apparent new attack. A short acoustic extra can clear if the model heard the exact chord, found no evidence of that pitch and the sound after the attack does not support it. The checks can still miss a quiet inner voice or a soft repeated note. In melody practice, two strong simultaneous attacks can trigger an ungraded retry even if they are an octave apart. A separate development replay recognised 488/527 correct melody notes as before. It passed 18/175 two-key attacks against single-note targets, down from 22. Four had no decision. These are stationary-target diagnostics and can overlap the development material below.
+
+### Are the corrections useful?
+
+The player cross-checks the note names against model attacks for wrong chord verdicts. The original acoustic event is still available to follow a restart. For a chord that was rejected, a second detection of its fading notes should neither clear the hint nor give credit for a subset. A new attack can be accepted immediately.
+
+We compare what the acoustic listener would have named with the revised hint on the same graded mistakes. This table includes only negative controls with at least two target notes and a wrong verdict. It excludes correct playing, false passes, ungraded retries and single-note targets. A misleading hint names at least one key incorrectly. A partial hint is correct but incomplete. The last column separately checks every pitch in the heard-note display.
+
+| Set | Feedback | Trials | Exact correction | Partial | Misleading | No named error | Exact pitches heard |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Regression | Original | 104 | 57 | 5 | 42 | 0 | 39 |
+| Regression | Revised | 104 | 88 | 5 | 11 | 0 | 88 |
+| Validation | Original | 84 | 47 | 6 | 31 | 0 | 32 |
+| Validation | Revised | 84 | 72 | 4 | 8 | 0 | 72 |
+
+The timing change lets a quiet finger arrive up to three model frames before the main attack. On a targeted replay of 14 development clips selected for timing differences, correct chord approvals rose from four to nine. The same one extra-key control still passed incorrectly. The two larger concert replays above show no overall gain in approval accuracy from this change.
 
 ### Melody and next-chord exercise
 

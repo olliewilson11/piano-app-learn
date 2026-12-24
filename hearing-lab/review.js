@@ -71,7 +71,26 @@ function handAttack(hand, group) {
   return hits.reduce((a, b) => strength(a.at) >= strength(b.at) ? a : b).at;
 }
 
+// A soft key can precede the acoustic trigger on a louder finger.
+// Bring it into view only if it starts a fresh group of model attacks
+// within three frames of an expected key. Keep the actual strike time
+// unchanged for scoring and never borrow from an earlier practice step.
+function chordWindow(keys, reading, frames) {
+  if (keys.length < 2) return reading;
+  const { at, expectedSince = 0 } = reading;
+  const attack = f => f.notes.some(n => f.confidence[n] >= .4);
+  const main = frames.find(f => f.at >= at + 70 && f.at <= at + 235 && attack(f));
+  if (!main || !main.notes.some(k => keys.includes(k))) return reading;
+  const early = frames.find(f => f.at >= at - 30 && f.at < at + 70 && main.at - f.at <= 98 && attack(f));
+  if (!early || early.at - 160 < expectedSince) return reading;
+  const prior = frames.filter(f => f.at < early.at && f.at >= early.at - 160);
+  if (prior.some(f => f.notes.length)) return reading;
+  const fresh = early.notes.some(n => early.confidence[n] >= .45 && !prior.some(f => f.active?.includes(n)));
+  return fresh ? { ...reading, at: early.at - 70 } : reading;
+}
+
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
+  reading = chordWindow(keys, reading, frames);
   const spectra = new Map();
   const read = peaksAt;
   if (read) peaksAt = t => {
@@ -183,21 +202,23 @@ export class ChordListener extends StepListener {
   update(frames, through) {
     this.frames.push(...frames);
     const results = [];
-    for (const at of this.history.missed(this, this.frames, through, this.since)) {
+    const peaksAt = t => {
+      const start = Math.round((t - 120) * this.rate / 1000);
+      const end = Math.round((t + 20) * this.rate / 1000);
+      const samples = this._slice(start, end - start);
+      return samples ? pitchPeaks(samples, this.modelRate) : {};
+    };
+    for (const at of this.history.missed(this, this.frames, through, this.since, peaksAt, this.rejected)) {
       this.reviews.push({ at, heard: [], recovered: true });
     }
     this.reviews.sort((a, b) => a.at - b.at);
     while (this.reviews.length && this.reviews[0].at + 500 <= through) {
       const reading = this.reviews.shift();
       reading.at = this.history.align(this, this.frames, reading.at);
-      const peaksAt = t => {
-        const start = Math.round((t - 120) * this.rate / 1000);
-        const end = Math.round((t + 20) * this.rate / 1000);
-        const samples = this._slice(start, end - start);
-        return samples ? pitchPeaks(samples, this.modelRate) : {};
-      };
       const { notes, hands } = this.expected;
+      reading.expectedSince = this.since;
       const result = reviewChord(notes, reading, this.frames, peaksAt, hands);
+      this.rejected = result.complete ? null : [...result.heard, ...result.unexpected];
       results.push({ at: reading.at, ...result });
     }
     this.frames = this.frames.filter(frame => frame.at >= through - 1000);

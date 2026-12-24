@@ -40,21 +40,28 @@ async function song(page, url, guided = true, both = false) {
       await audio.resume();
       return input.stream;
     };
-    window.playSample = async (note, offset = 0) => {
-      await audio.resume();
+    function schedule(note, t) {
       const base = Math.round(note / 3) * 3;
       const source = audio.createBufferSource();
       source.buffer = samples[base];
       source.playbackRate.value = 2 ** ((note - base) / 12);
       const gain = audio.createGain();
-      const t = audio.currentTime + offset;
       gain.gain.setValueAtTime(1, t + 0.37);
       gain.gain.linearRampToValueAtTime(0, t + 0.48);
       source.connect(gain).connect(input);
       const ended = new Promise((resolve) => { source.onended = () => resolve(); });
       source.start(t);
       source.stop(t + 0.49);
-      await ended;
+      return ended;
+    }
+    window.playSample = async (first, second) => {
+      await audio.resume();
+      // Schedule both hands against one future audio timestamp. Two
+      // independent resume() calls can drift when the main thread stalls.
+      const start = audio.currentTime + .1;
+      const one = schedule(first, start);
+      if (second == null) return one;
+      await Promise.all([one, schedule(second, start + .24)]);
     };
   });
   const remembered = await page.getByRole('button', { name: 'Start without mic' }).isVisible();
@@ -152,7 +159,7 @@ test('both hands can lead in the same bar without skipping the repeated E or log
     const play = await song(page, url, false, true);
     const cue = page.locator('.cue');
     async function spread(first, second) {
-      await page.evaluate(([a, b]) => Promise.all([window.playSample(a), window.playSample(b, 0.24)]), [first, second]);
+      await page.evaluate(([a, b]) => window.playSample(a, b), [first, second]);
       await page.waitForTimeout(280);
     }
     await expectResponse(cue, /Next C3 E4/);

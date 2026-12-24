@@ -64,3 +64,16 @@ export function independentPairs(rows) {
   return new Set(rows.map(r => r.path)).size === rows.length &&
     new Set(rows.map(r => r.sha256)).size === rows.length;
 }
+
+// Count named errors separately from advancement. A retry without a
+// named correction is neither an exact correction nor a false accusation.
+export function feedbackResult(played, target, response) {
+  const { wrong, missing, heard } = response;
+  const extra = played.filter(k => !target.includes(k));
+  const absent = target.filter(k => !played.includes(k));
+  const same = (a, b) => a.length === b.length && a.every(k => b.includes(k));
+  const incorrect = wrong.some(k => !extra.includes(k)) || missing.some(k => !absent.includes(k));
+  const exact = same(wrong, extra) && same(missing, absent);
+  const kind = !wrong.length && !missing.length ? 'unnamed' : incorrect ? 'misleading' : exact ? 'exact' : 'partial';
+  return { kind, heardExact: same(heard, played) };
+}

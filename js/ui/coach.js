@@ -16,7 +16,8 @@ export function correction({ wrong, missing }) {
     );
   }
   if (missing.length) return 'Try ' + noteNames(missing) + ' again.';
-  return 'Leave out ' + noteNames(wrong) + '.';
+  if (wrong.length) return 'Leave out ' + noteNames(wrong) + '.';
+  return 'I couldn’t separate every key. Try the chord again.';
 }
 
 // Keep deliberate choices for this tab even when storage is unavailable.

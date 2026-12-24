@@ -136,7 +136,7 @@ export class AttackHistory {
     return adjusted;
   }
 
-  missed(source, frames, through, since = 0, peaksAt) {
+  missed(source, frames, through, since = 0, peaksAt, rejected) {
     const earliest = this.through;
     this.through = through - 416;
     this.checked = this.checked.filter(t => t >= through - 1400);
@@ -151,17 +151,22 @@ export class AttackHistory {
       // A lone partial re-triggering during decay is not another chord.
       // It must not erase the previous result or fire on the next step.
       const pitches = new Set(hits.filter(f => f.at >= hit.at && f.at <= hit.at + 160).flatMap(f => f.notes));
-      if (pitches.size < 2) {
-        // Recheck a single uncovered attack only during single-note
-        // practice. A model re-trigger on a fading key has no new body.
-        if (!peaksAt || source.expected?.notes.length !== 1) continue;
-        const [n] = pitches;
-        if (hit.confidence[n] < .8) continue;
+      const single = pitches.size === 1;
+      if (single && (!peaksAt || source.expected?.notes.length !== 1 || hit.confidence[hit.notes[0]] < .8)) continue;
+      // A resonance can briefly drop out and get transcribed a second
+      // time. Guard a repeat of a rejected chord, not unrelated attacks
+      // under pedal. A new key or a release ends that ambiguity.
+      const repeat = rejected && [...pitches].every(n => rejected.includes(n));
+      const priorFrames = repeat && frames.filter(f => f.at >= hit.at - 240 && f.at < hit.at - 34);
+      if (single || (repeat && peaksAt && [...pitches].every(n => active(priorFrames, n)))) {
         const prior = peaksAt(hit.at - 210);
         const body = peaksAt(hit.at);
-        const f = frequency(n);
-        const fresh = h => amplitude(body, f * h) > 1.6 * amplitude(prior, f * h);
-        if (!fresh(1) && [2, 3, 4, 5].filter(fresh).length < 2) continue;
+        const rising = n => {
+          const f = frequency(n);
+          const fresh = h => amplitude(body, f * h) > 1.6 * amplitude(prior, f * h);
+          return fresh(1) || [2, 3, 4, 5].filter(fresh).length >= 2;
+        };
+        if (![...pitches].some(rising)) continue;
       }
       this.mark(at);
       recovered.push(at);

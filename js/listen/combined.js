@@ -1,7 +1,7 @@
 // Song and lesson practice use the lab model to resolve uncertain microphone
 // readings. The streaming listener owns the clock, strike and score target.
 // A model prediction alone can never invent an attack or a new mistake.
-export function assist(event, target, frames, peaksAt, review) {
+export function assist(event, target, frames, peaksAt, review, expectedSince = 0) {
   if (!target?.notes.length || !frames.length) return event;
   const { notes, sounding = [] } = target;
   const hands = target.hands ?? (target.targets && [0, 1]
@@ -10,7 +10,7 @@ export function assist(event, target, frames, peaksAt, review) {
   const allowed = sounding.length ? frames.map(frame => ({
     ...frame, notes: frame.notes.filter(n => !sounding.includes(n) || notes.includes(n)),
   })) : frames;
-  const reading = { ...event, at: event.strike * 1000, heard: event.heard ?? [] };
+  const reading = { ...event, expectedSince, at: event.strike * 1000, heard: event.heard ?? [] };
   const result = review(notes, reading, allowed, peaksAt, hands);
   if (notes.length === 1) {
     const [key] = notes;
@@ -56,11 +56,35 @@ export function assist(event, target, frames, peaksAt, review) {
       return { type: 'overlap', strike: event.strike, heard: [...result.heard, ...result.unexpected],
         extra: result.unexpected.length > 0 };
     }
-    return event;
+    return chordAdvice(event, notes, reading.at, allowed, result);
   }
   if (event.verdict === 'right' && !event.unchecked.length) return event;
   return { ...event, type: 'verdict', verdict: 'right', heard: [...notes],
     wrong: [], missing: [], unchecked: [], combined: true };
+}
+
+// Keep the acoustic event intact for following a restart. When it has
+// already been graded wrong, name only pitches supported by this attack,
+// instead of every peak the acoustic listener caught (often overtones).
+function chordAdvice(event, keys, at, frames, review) {
+  if (event.verdict !== 'wrong' || keys.length < 2 || !event.missing) return event;
+  const first = frames.find(f => f.at >= at + 70 && f.at <= at + 235 && f.notes.length);
+  if (!first) return event;
+  const group = frames.filter(f => f.at >= first.at && f.at <= first.at + 165);
+  if (!group.some(f => f.notes.some(n => keys.includes(n) && f.confidence[n] >= .7))) return event;
+  const hits = new Set(group.flatMap(f => f.notes));
+  const wrong = [...hits].filter(n => {
+    if (keys.includes(n)) return false;
+    if (event.wrong.includes(n) || review.unexpected.includes(n)) return true;
+    // Avoid naming a new extra on the strength of one frame, or if the
+    // sound could be a held note from just before this chord.
+    return group.some(f => f.notes.includes(n) && f.confidence[n] >= .9) &&
+      group.filter(f => f.active?.includes(n)).length >= 2 &&
+      !frames.some(f => f.at >= first.at - 130 && f.at < first.at - 34 && f.active?.includes(n));
+  });
+  const heard = keys.filter(n => hits.has(n) || review.heard.includes(n));
+  const missing = keys.filter(n => !heard.includes(n) && (event.missing.includes(n) || review.unresolved.includes(n)));
+  return { ...event, advice: { heard: [...heard, ...wrong].sort((a, b) => a - b), wrong, missing } };
 }
 
 // The model assumes A4 = 440 Hz. Convert the input pitch and then
@@ -80,6 +104,7 @@ export function micTime(data, scale, base = 0) {
 
 export function combinedInput(status, deliver) {
   let worker, engine, source, timer, deadline, base, sent, ack, through, history, scale;
+  let lastAdvice;
   let paused = false, draining = false, slowdowns = [];
   let id = 0, frames = [], pending = [], enabled = false, ready = false;
 
@@ -87,6 +112,7 @@ export function combinedInput(status, deliver) {
     clearTimeout(deadline);
     pending = [];
     frames = [];
+    lastAdvice = null;
   }
 
   function reset(offset = 0) {
@@ -156,15 +182,35 @@ export function combinedInput(status, deliver) {
     return pcm ? engine.pitchPeaks(pcm, source.rate * scale) : {};
   }
 
+  // After an extra key has been identified, the same chord can trigger a
+  // second onset during release. Phrase review normally ignores a held
+  // pitch. Don't award model-only credit if it attacked again alongside
+  // the target. A clean retry works immediately, even with pedal down.
+  function repeatsExtra(result, target, group) {
+    if (!result.combined || lastAdvice?.target !== target || target.notes.length < 2) return false;
+    const extras = lastAdvice.heard.filter(n => !target.notes.includes(n) && !target.sounding?.includes(n));
+    if (!extras.length) return false;
+    const at = result.strike * 1000;
+    const attack = group.find(f => f.at >= at + 70 && f.at <= at + 235 &&
+      f.notes.some(n => target.notes.includes(n)));
+    return attack && group.some(f => Math.abs(f.at - attack.at) <= 66 &&
+      f.notes.some(n => extras.includes(n) && f.confidence[n] >= .9));
+  }
+
   function recover() {
     if (source.targetAt || !source.expected) return;
     const target = source.expected;
     const since = Math.max(base, source.expectedSince);
-    for (const at of history.missed(source, frames, through, since, peaksAt)) {
+    const rejected = lastAdvice?.target === target ? lastAdvice.heard : null;
+    for (const at of history.missed(source, frames, through, since, peaksAt, rejected)) {
       if (target !== source.expected) break;
       const event = { type: 'unclear', strike: at / 1000, heard: [], recovered: true };
-      const result = assist(event, target, frames, peaksAt, engine.reviewChord);
-      if (result.combined || result.type === 'overlap') deliver(result);
+      const result = assist(event, target, frames, peaksAt, engine.reviewChord, since);
+      if (result.combined || result.type === 'overlap') {
+        const echo = result.type === 'overlap' && lastAdvice?.target === target &&
+          at > lastAdvice.at && at < lastAdvice.at + 1000 && result.heard.every(n => lastAdvice.heard.includes(n));
+        if (!echo && !repeatsExtra(result, target, frames)) deliver(result);
+      }
     }
   }
 
@@ -192,17 +238,35 @@ export function combinedInput(status, deliver) {
         if (adjusted !== at) item.aligned = adjusted;
       }
       const strike = item.aligned ? { ...event, strike: item.aligned / 1000 } : event;
-      const result = assist(strike, target, group, peaksAt, engine.reviewChord);
+      const result = assist(strike, target, group, peaksAt, engine.reviewChord,
+        timeline ? base : Math.max(base, source.expectedSince));
       // A tentative early chord may still be waiting for the other hand.
       // Finish only disputed, untimed chords on the lab's 500 ms clock.
-      if (!timeline && target.notes.length > 1 && through >= item.end &&
+      if (!timeline && target.notes.length > 1 &&
           item.end < at + 500 && result.verdict !== 'right') {
         item.end = at + 500;
-        item.until = performance.now() + Math.max(0, item.end - through) + 125;
+        // Anchor the deadline to the microphone clock, even when the
+        // first batch missed its deadline. A stalled worker must not
+        // narrow the gap allowed between hands or extend it indefinitely.
+        item.until = item.finalDeadline;
         continue;
       }
       pending.shift();
-      deliver(result);
+      if (!timeline && repeatsExtra(result, target, group)) continue;
+      // A dying chord can trigger another acoustic look. Preserve the
+      // correction on screen if that ungraded look contains only old
+      // pitches and the model confirms there was no further attack.
+      // Do not discard a verdict, suppress a retry or change the clock.
+      const decay = !timeline && lastAdvice?.target === target &&
+        (result.type === 'overlap' || result.type === 'unclear') &&
+        at > lastAdvice.at && at < lastAdvice.at + 1000 && through >= at + 235 &&
+        (result.heard ?? []).every(n => lastAdvice.heard.includes(n)) &&
+        !group.some(f => f.at >= at + 70 && (f.notes.length || Object.values(f.confidence).some(p => p >= .35)));
+      if (!decay) {
+        const heard = result.advice?.heard ?? (result.type === 'overlap' && result.extra ? result.heard : null);
+        lastAdvice = heard ? { target, at, heard } : null;
+      }
+      deliver(decay ? { ...result, decay: true } : result);
     }
   }
 
@@ -281,8 +345,10 @@ export function combinedInput(status, deliver) {
       history.mark(event.strike * 1000);
       const at = event.strike * 1000;
       const earliest = target.notes.length === 1 ? at : at + 288;
-      const end = Math.min(at + 500, Math.max(earliest, source.count * 1000 / source.rate + 32));
-      pending.push({ event, timeline, target, end, until: performance.now() + 125 });
+      const recorded = source.count * 1000 / source.rate;
+      const end = Math.min(at + 500, Math.max(earliest, recorded + 32));
+      const until = performance.now() + 125;
+      pending.push({ event, timeline, target, end, until, finalDeadline: until + Math.max(0, at + 500 - recorded) });
       flush();
     },
     close() { source = null; enabled = false; release(); },

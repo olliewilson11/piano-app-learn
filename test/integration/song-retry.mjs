@@ -1,0 +1,103 @@
+// Optional hardware-free integration exercise. The app runs unchanged.
+// Supply private fixtures locally, never a real microphone or remote files.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { devices, webkit } from 'playwright-core';
+import { assets, verify } from '../../hearing-lab/assets.js';
+import { serve } from '../helpers/browser.js';
+
+const [modelDir, chords] = process.argv.slice(2);
+if (!chords) throw Error('Usage: node test/integration/song-retry.mjs MODEL_DIR DISKLAVIER_DIR');
+const clip = await readFile(join(chords, 'excerpts', 'disk-021.pcm'));
+assert.equal(createHash('sha256').update(clip).digest('hex'),
+  'c38d6892814abbb55ad2c0ae35e982101235bfcf28e1b28de9c567ee873d9682');
+const fixtures = new Map([['/upright', clip]]);
+for (const asset of assets) {
+  fixtures.set('/local/' + asset.name, await verify(asset, await readFile(join(modelDir, asset.name))));
+}
+
+const browser = await webkit.launch({ executablePath: process.env.WEBKIT_EXECUTABLE_PATH });
+const server = await serve('', fixtures);
+try {
+  const page = await browser.newPage(devices['iPhone 13']);
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  await page.context().route(/^https:\/\//, route => route.abort());
+  await page.goto('http://127.0.0.1:' + server.address().port + '/?test');
+  await page.evaluate(async assets => {
+    const cache = await caches.open('piano-listener-v1');
+    for (const asset of assets) await cache.put(asset.url, await fetch('/local/' + asset.name));
+  }, assets);
+  const tap = name => page.getByRole('button', { name, exact: true }).tap();
+  await tap('Songs');
+  await page.getByRole('searchbox').fill('Auld Lang Syne');
+  await page.getByLabel('Arrangement for Auld Lang Syne').selectOption({ index: 1 });
+  await tap('Free play Auld Lang Syne');
+  await page.locator('.cue').waitFor();
+  await page.evaluate(async () => {
+    const audio = new AudioContext();
+    const input = audio.createMediaStreamDestination();
+    window.track = input.stream.getAudioTracks()[0];
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: async () => { await audio.resume(); return input.stream; } },
+    });
+    const pcm = new Int16Array(await (await fetch('/upright')).arrayBuffer());
+    const chord = audio.createBuffer(1, pcm.length / 2, 24000);
+    chord.copyToChannel(Float32Array.from({ length: chord.length }, (_, i) => pcm[i * 2] / 32768), 0);
+    const sample = async name => audio.decodeAudioData(await (await fetch('samples/' + name + '.mp3')).arrayBuffer());
+    const [lower, upper] = await Promise.all([sample('Fs3'), sample('Ds4')]);
+    const play = (buffer, at, shift = 0) => {
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = 2 ** (shift / 12);
+      const gain = audio.createGain();
+      source.connect(gain).connect(input);
+      if (shift) {
+        gain.gain.setValueAtTime(1, at + .37);
+        gain.gain.linearRampToValueAtTime(0, at + .48);
+      }
+      source.start(at);
+      if (shift) source.stop(at + .49);
+    };
+    window.extra = () => play(chord, audio.currentTime);
+    window.retry = () => {
+      const at = audio.currentTime + .12;
+      play(lower, at, 1);
+      play(upper, at + .16, -1);
+    };
+  });
+  await tap('Allow microphone');
+  const quiet = page.getByText('Stay quiet for a moment');
+  await quiet.waitFor();
+  await quiet.waitFor({ state: 'hidden' });
+  const active = ".coach-button[data-listener='active']";
+  await page.waitForSelector(active, { timeout: 45000 });
+  const cue = () => page.locator('.cue').textContent();
+  const heard = () => page.locator('.heard').textContent();
+  const start = await cue();
+  assert.match(start, /G3 D4/);
+  await page.evaluate(() => window.extra());
+  // Leave the full recording and the last possible look on the mic clock.
+  await page.waitForTimeout(2050);
+  assert.equal(await cue(), start);
+  assert.equal(await heard(), 'Heard G3 A♯3 D4');
+  assert.equal(await page.locator(active).count(), 1);
+  const feedback = await page.locator('.feedback').textContent();
+  await page.evaluate(() => window.retry());
+  await page.waitForFunction(start => document.querySelector('.cue').textContent !== start, start, { timeout: 3000 });
+  assert.match(await cue(), /G3 G4/);
+  assert.equal(await heard(), 'Heard G3 D4');
+  assert.equal(await page.locator(active).count(), 1);
+  await tap('Back');
+  await page.waitForFunction(() => window.track.readyState === 'ended');
+  const extras = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0].extra);
+  assert.deepEqual(extras, feedback.includes('Leave out') ? { 58: 1 } : {});
+  assert.deepEqual(errors, []);
+  console.log('Withheld credit for the extra key, accepted the staggered retry and closed the microphone.', feedback);
+} finally {
+  await browser.close();
+  server.closeAllConnections();
+  server.close();
+}

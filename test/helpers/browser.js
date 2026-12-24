@@ -14,11 +14,16 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
 };
 
-function serve(prefix) {
+export function serve(prefix = '', fixtures = new Map()) {
   const server = http.createServer((req, res) => {
     let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (!rel.startsWith(prefix + '/')) { res.writeHead(404); res.end('not found'); return; }
     rel = rel.slice(prefix.length);
+    if (fixtures.has(rel)) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
+      res.end(fixtures.get(rel));
+      return;
+    }
     if (rel.endsWith('/')) rel += 'index.html';
     const file = path.join(ROOT, rel);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {

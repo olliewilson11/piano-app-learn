@@ -233,3 +233,105 @@ test('lab and practice keep tuned model timings on the microphone clock across a
   assert.equal(data.frames[0].at, 3600000);
   assert.equal(song.seq, data.seq);
 });
+
+test('a quiet leading key can join a chord only after the new target starts', () => {
+  const frames = [hit(288, [64]), hit(352, [48, 60, 67])];
+  const play = (since, group = frames) => assist(event, chord, group, null, reviewChord, since);
+  const result = play(100);
+  assert.equal(result.verdict, 'right');
+  assert.equal(result.strike, event.strike);
+  assert.equal(play(200), event); // estimated at 128 ms, still on the preceding step
+  assert.equal(play(0, [hit(192, [72]), ...frames]), event);
+  assert.equal(play(0, [{ ...hit(192, []), active: [64] }, ...frames]), event);
+  assert.equal(play(0, [hit(224, [64]), frames[1]]), event);
+  assert.equal(play(0, [hit(288, [64, 66]), frames[1]]), event);
+  assert.equal(play(0, [frames[0]]), event);
+});
+
+test('chord feedback names the attacked key, without feeding overtones or corrected notes into score following', () => {
+  const target = { notes: [48, 55], hands: [[48], [55]] };
+  const raw = { type: 'verdict', strike: .25, verdict: 'wrong', heard: [48, 55, 63, 70],
+    missing: [], wrong: [63, 70], unchecked: [] };
+  const played = [48, 51, 55];
+  const body = () => ({ peaks: [{ f: 155.56, a: 1 }] });
+  const checked = assist(raw, target, [hit(416, played)], body, reviewChord);
+  assert.equal(checked.verdict, 'wrong');
+  assert.deepEqual(checked.heard, raw.heard);
+  assert.deepEqual(checked.wrong, raw.wrong);
+  assert.deepEqual(checked.advice, { heard: played, wrong: [51], missing: [] });
+  const late = assist(raw, target, [hit(416, [48, 55]), hit(640, [51])], body, reviewChord);
+  assert.ok(!late.advice?.heard.includes(51));
+  const other = assist(raw, target, [hit(416, [65])], body, reviewChord);
+  assert.equal(other, raw);
+});
+
+async function fakeListener(t) {
+  let worker;
+  const original = globalThis.Worker;
+  globalThis.Worker = class {
+    constructor() { worker = this; }
+    postMessage(m) { if (m.type === 'start') this.id = m.id; }
+    terminate() {}
+    send(data) { this.onmessage({ data: { id: this.id, ...data } }); }
+  };
+  t.after(() => { globalThis.Worker = original; });
+  const results = [];
+  const model = combinedInput(() => {}, event => results.push(event));
+  const src = new StepListener({ sampleRate: 48000 });
+  src.expect(chord);
+  model.attach(src);
+  await model.enable(true);
+  worker.send({ type: 'ready' });
+  t.after(() => model.close());
+  return { worker, src, model, results };
+}
+
+test('a slow first model batch leaves time for the other hand without waiting indefinitely', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const { worker, src, model, results } = await fakeListener(t);
+  src.count = 460 * 48;
+  model.check(event);
+  clock = 145;
+  worker.send({ type: 'listening', seq: 1, frames: [hit(416, [48])], through: 480 });
+  assert.equal(results.length, 0);
+  clock = 340;
+  worker.send({ type: 'listening', seq: 2, frames: [hit(608, [60, 64, 67])], through: 768 });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].combined, true);
+
+  const timeout = { ...event, strike: 1.25 };
+  src.count = 1460 * 48;
+  model.check(timeout);
+  clock += 420;
+  worker.send({ type: 'listening', seq: 3, frames: [], through: 1440 });
+  assert.equal(results.length, 2);
+  assert.equal(results[1], timeout);
+});
+
+test('a fading subset keeps the chord correction, but a new attack is never suppressed', async t => {
+  const { worker, src, model, results } = await fakeListener(t);
+  const play = (event, seq, frames) => {
+    const through = event.strike * 1000 + 512;
+    src.count = through * 48;
+    model.check(event);
+    worker.send({ type: 'listening', seq, frames, through });
+    return results.at(-1);
+  };
+  const wrong = { ...event, type: 'verdict', verdict: 'wrong', wrong: [65], missing: [], unchecked: [] };
+  const initial = play(wrong, 1, [hit(416, [...chord.notes, 65])]);
+  assert.deepEqual(initial.advice.wrong, [65]);
+  assert.equal(play({ ...event, strike: .85, heard: [48] }, 2, []).decay, true);
+  assert.equal(play({ type: 'unclear', strike: .94 }, 3, []).decay, true);
+  const held = { ...hit(1320, []), active: [...chord.notes, 65] };
+  const fading = { ...hit(1420, [...chord.notes, 65]), confidence: { ...hit(1420, chord.notes).confidence, 65: .95 } };
+  const release = { type: 'unclear', strike: 1.26 };
+  // The phrase model discounts a held extra even when it re-triggers.
+  assert.equal(assist(release, chord, [held, fading], () => ({}), reviewChord).combined, true);
+  const count = results.length;
+  play(release, 4, [held, fading]);
+  assert.equal(results.length, count);
+  const retry = play({ ...event, strike: 1.64 }, 5, [hit(1800, chord.notes)]);
+  assert.equal(retry.verdict, 'right');
+  assert.equal(retry.decay, undefined);
+});

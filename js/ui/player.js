@@ -887,6 +887,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
 
   function acoustic(v) {
     if (closed || document.hidden || !mic || playing || calibrating || coach.panel.open || summary.open || lessonDialog.open) return;
+    if (v.decay) return;
     if (v.type === 'overlap') {
       lastMiss = null;
       readout.show(v.heard);
@@ -903,31 +904,32 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       readout.show([]);
       return;
     }
+    const shown = v.advice ? { ...v, ...v.advice } : v;
     if (!run) {
       if (timed() || !session.current) return;
       const follow = canFollow();
       const match = follow && session.followMiss(lastMiss, v, !!lesson);
-      readout.show(v.heard, !independent && !match && v.verdict === 'wrong');
+      readout.show(match ? v.heard : shown.heard, !independent && !match && v.verdict === 'wrong');
       if (match) {
         // The old verdict concerned the held marker. Grade only the
         // exact new pitches matched by followMiss, never the omitted step.
         const matched = { verdict: 'right', wrong: [], missing: [], unchecked: [] };
-        if (match === 'pair' || match === 'replay') analytics.reassignExtras(lastMiss.wrong);
+        if (match === 'pair' || match === 'replay') analytics.reassignExtras(lastMiss.advice?.wrong ?? lastMiss.wrong);
         if (match === 'pair') onVerdict(matched);
         onVerdict(matched);
         if (!session.resting && !session.checking && coach.options.feedback)
           feedback.textContent = match === 'replay' ? 'Following your restart.' : 'Kept going after a miss.';
       } else {
-        onVerdict(v);
+        onVerdict(shown);
         lastMiss = follow && v.verdict === 'wrong' && !session.loop ? v : null;
       }
-      flash(v.heard);
+      flash(match ? v.heard : shown.heard);
       return;
     }
     const ms = (v.strike - run.offset) * 1000;
     if (ms < -250) return;
     check?.play();
-    readout.show(v.heard);
+    readout.show(shown.heard);
     const event = nearest(run.events, ms);
     if (!event) {
       run.extras += v.wrong.length;
@@ -938,7 +940,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     for (const n of event.notes) if (!v.unchecked.includes(n)) event.hidden.delete(n);
     const heard = [...event.notes.filter((n) => !v.missing.includes(n) && !v.unchecked.includes(n)), ...v.wrong];
     strike(event, heard, ms);
-    flash(v.heard);
+    flash(shown.heard);
   }
 
   function tapKey(note) {
@@ -1084,7 +1086,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     else if (independent) say('Try again.');
     else if (mic && feedback.textContent) say('');
     else if (mic && canFollow()) say('Retry or keep playing.');
-    else if (!verdict.wrong.length) say(`Not heard: ${noteNames(verdict.missing)}`);
+    else if (!verdict.wrong.length && verdict.missing.length) say(`Not heard: ${noteNames(verdict.missing)}`);
     else if (mic || midi || !coach.options.heard) say('Try again.');
     else say(`Heard: ${noteNames(verdict.wrong)}`);
     refresh();

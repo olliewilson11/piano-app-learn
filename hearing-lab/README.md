@@ -8,6 +8,8 @@ Open **Songs → Free play** and use the microphone. Allow about 86 MB for the f
 
 The song player tracks acoustic strikes on the microphone clock. It reviews chords with the model, including suspected wrong notes. In untimed practice a disputed chord can use up to 500 ms of sound from the strike plus a 125 ms worker allowance. In melody practice a strong model attack can recover a missed note if the sound also has a local transient and fresh energy at the pitch or its harmonics. For chords this recovery still needs a cluster of pitches. If the two listeners disagree strongly about the octave, the player asks you to check the key without counting a mistake. Disagreement can prompt a retry without charging a new mistake. A single strong extra key can prevent advancement. The saved Coach tuning now applies to both listeners in practice. The number next to **Combined** counts extra steps verified during this song. Held keys and the unselected hand are allowed. The usual listener takes over during loading, on failure or if more than 550 ms of audio queues up. After a slowdown the model automatically restarts at the current beat, ignoring stale predictions. A third slowdown in 15 seconds or a stalled queue for 3 seconds leaves the usual listener in charge until the next song or manual retry. A model-assisted pass counts towards progress, so use this experimental setting for testing. Loading the model makes requests to GitHub and jsDelivr. Microphone audio stays on the device.
 
+When the hands land slightly apart, practice looks back up to three model frames for a quiet leading key on the same step. If an extra key triggers again as the chord fades, the model can withhold credit until a clean retry. A displayed correction can differ from the raw acoustic reading because the player cross-checks the pitches with the model before naming them. Automatic following still uses the original reading.
+
 ## Testing on a phone
 
 1. Open the lab in Safari over Wi-Fi. Tap **Download & test**. It silently checks three known chords. Expand **Compare sample chords** to see the combined judgement and both sets of detected notes.
@@ -32,7 +34,7 @@ When microphone practice begins or you start the lab test, GitHub supplies the 7
 
 ## Real pianos and phone recordings
 
-[See the acoustic piano replay results and reproduction steps](acoustic.md). The last independent test of song practice at `d6c92cd` scored 276/304 across 152 concert performances. The latest changes have been tested on development and regression clips. The separate phone examples have limited or unverified ground truth.
+[See the acoustic piano replay results and reproduction steps](acoustic.md). Song practice at `301f6dd` scored 233/238 on fresh recordings of isolated minor triads from one acoustic upright. The independent concert test at `d6c92cd` scored 276/304 across 152 performances. The latest changes have been tested on development and regression clips. The separate phone examples have limited or unverified ground truth.
 
 ## What the numbers mean
 

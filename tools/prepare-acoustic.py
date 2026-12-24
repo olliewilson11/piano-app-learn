@@ -141,6 +141,69 @@ def contrast(name, keys, held):
     return 'omit', sorted(keys + [options[h[2] % len(options)]])
 
 
+# Riccardo Simionato, Piano Recordings Single Notes, Kaggle version 5,
+# CC BY-SA 4.0. Use the recorded trichords only, never the summed samples.
+DISK_URL = ('https://www.kaggle.com/api/v1/datasets/download/riccardosimionato/'
+            'pianorecordingssinglenotes/Chords%2FDiskChordUpright_split.pickle?datasetVersionNumber=5')
+DISK_HASH = 'd68a11e33c426a685f24fdc8d873fa6a10f94063e7e6c5dda3bd4b1352a83bc9'
+
+
+def disklavier(root):
+    import numpy as np
+    from pickletools import genops
+    path = root / 'DiskChordUpright_split.pickle'
+    if not path.exists():
+        with urlopen(DISK_URL, timeout=180) as response:
+            raw = response.read(342726368)
+        if digest(raw) != DISK_HASH:
+            raise ValueError('Unexpected Disklavier archive')
+        path.write_bytes(raw)
+        del raw
+    with path.open('rb') as stream:
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != DISK_HASH:
+            raise ValueError('Check the cached Disklavier archive')
+
+    # No pickle.load or object construction. Inspect only the key names
+    # and references in the two label lists of the digest-pinned file.
+    labels, pitches = [], {}
+    names = 'C C# D D# E F F# G G# A A# B'.split()
+    memo = 0
+    with path.open('rb') as stream:
+        for op, value, pos in genops(stream):
+            if op.name == 'MEMOIZE':
+                memo += 1
+            if not (62784254 <= pos < 62785430 or 319685516 <= pos < 319685620):
+                continue
+            if op.name == 'SHORT_BINUNICODE':
+                pitches[memo] = 12 * (int(value[-1]) + 1) + names.index(value[:-1])
+                labels.append(pitches[memo])
+            elif op.name == 'BINGET' and value in pitches:
+                labels.append(pitches[value])
+    if len(labels) != 119 * 3:
+        raise ValueError('Expected 119 pitch triples')
+
+    # In v5 the stored 36,000-sample clips are at 24 kHz. The studio
+    # acquisition rate is 48 kHz. The first array in each split is y
+    # (actual microphone), the second is y_sum (not used).
+    sr = 24000
+    for start, count, audio_at, pitch_at in [(0, 109, 162, 62786402), (109, 10, 313925458, 319685760)]:
+        audio = np.memmap(path, '<f8', 'r', audio_at, shape=(count, 36000))
+        ref = np.memmap(path, '<f8', 'r', pitch_at, shape=(count, 3))
+        for i, wave in enumerate(audio):
+            index = start + i
+            keys = sorted(labels[3*index:3*index+3])
+            if sorted(np.rint(69 + 12 * np.log2(ref[i] / 440)).astype(int)) != keys:
+                raise ValueError('Inconsistent note labels')
+            name = f'disk-{index:03d}'
+            kind, control = contrast(name, keys, [])
+            # Leave the level of every key intact. Add 250 ms of silence
+            # so the stream is listening before the attack at clip start.
+            pcm = np.rint(np.clip(wave, -1, 1) * 32767).astype('<i2')
+            data = bytes(sr) + np.repeat(pcm, 2).tobytes()
+            yield dict(file=name+'.pcm', group='upright', kind='complete', keys=keys, sr=sr,
+                       error=kind, control=control, onsetMs=250), data
+
+
 def melody_before(notes, chord, t):
     """The last separated melody note before the chord, if there is one."""
     for i in range(chord - 1, -1, -1):
@@ -298,6 +361,7 @@ if __name__ == '__main__':
     sources = {'paired-train': (lambda root: paired(root, 'train'), 640),
                'paired-validation': (lambda root: paired(root, 'validation'), 125),
                'paired-test': (lambda root: paired(root, 'test'), 152),
+               'disklavier': (disklavier, 119),
                'maestro': (maestro, 71), 'phones': (phones, 42), 'tuning': (tuning, 78),
                'tuning-mono': (lambda root: tuning(root, mono=True), 78)}
     parser.add_argument('source', choices=sources)

@@ -263,3 +263,20 @@ test('a transient extra can clear only with an exact model attack and a clean no
   peaks.push({ f: 739.98, a: .1 }, { f: 1109.97, a: .15 });
   assert.deepEqual(listen(full).unexpected, [66]);
 });
+
+test('recovering a rejected chord that is still ringing requires new acoustic energy', async () => {
+  const { AttackHistory } = await import('../../hearing-lab/attack.js');
+  const source = { flux: [{ t: .24, v: 1 }, { t: .25, v: 5 }, { t: .26, v: 1 }], sensitivity: 1, fluxFloor: 2 };
+  const pitches = [48, 55];
+  const frames = [{ ...hit(288, []), active: pitches }, hit(416, pitches)];
+  function recover(level, previous = pitches) {
+    const spectrum = at => ({ peaks: [{ f: 130.81, a: at < 300 ? 1 : level }, { f: 196, a: .45 }] });
+    return new AttackHistory().missed(source, frames, 864, 0, spectrum, previous);
+  }
+  assert.deepEqual(recover(.6), []);
+  assert.deepEqual(recover(2), [250]);
+  assert.deepEqual(recover(.6, [48, 60]), [250]);
+  assert.deepEqual(recover(.6, null), [250]);
+  frames[0].active = [48];
+  assert.deepEqual(recover(.6), [250]);
+});
