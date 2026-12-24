@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createListener, resampler, FRAME, FRAME_MS } from '../../hearing-lab/model.js';
 import { ChordListener, pitchPeaks, reviewChord } from '../../hearing-lab/review.js';
 import { verify } from '../../hearing-lab/assets.js';
+import { assist } from '../../js/listen/combined.js';
 
 test('mic resampling stays on the 32 ms clock across uneven input blocks', () => {
   for (const rate of [44100, 48000]) {
@@ -759,6 +760,23 @@ test('a cold G4 estimate split across frames can overcome a G3 overtone', () => 
   assert.deepEqual(read(.25, .335).unresolved, [67]);
 });
 
+test('a single faint fifth estimate needs persistent evidence above the bass harmonics', () => {
+  const reading = { at: 270, heard: [48, 60, 64], unchecked: [67] };
+  const mag = new Float32Array(6001);
+  mag[2744] = .06;
+  const peaks = [1, 2, 3, 4, 7].map((h, i) => ({ f: 392 * h, a: [.72, .44, .09, .08, .06][i] }));
+  const clear = { spec: { mag, binHz: 1 }, peaks: [
+    { f: 131, a: 1 }, { f: 262, a: .82 }, { f: 330, a: .42 }, { f: 523, a: .86 }, ...peaks,
+  ] };
+  const read = (tail, anchor = .72, event = reading) => reviewChord(chord, event,
+    [hit(416, [48, 55, 60, 64], { 48: .94, 55: .88, 60: .79, 64: anchor, 67: .015 })],
+    t => t < 500 ? clear : tail, hands);
+  assert.equal(read(clear).complete, true);
+  assert.deepEqual(read({ ...clear, peaks: clear.peaks.slice(0, -1) }).unresolved, [67]);
+  assert.deepEqual(read(clear, .55).unresolved, [67]);
+  assert.deepEqual(read(clear, .72, { ...reading, missing: [67] }).unresolved, [67]);
+});
+
 test('a fading G4 needs three matching partials at attack and sustain', () => {
   const reading = { at: 250, heard: [48, 60, 64], unchecked: [67] };
   const sound = (fundamental, second, third) => ({ peaks: [{ f: 130.8, a: 1 },
@@ -838,6 +856,45 @@ test('a dip between clear bass partials can dispute a simultaneous model-only C4
   assert.equal(read(.68, body(0, 0, 0)).complete, true);
   const apart = [hit(384, [41]), hit(480, [53, 57, 60], { 60: .68 })];
   assert.equal(reviewChord(keys, reading, apart, () => dip, [[41], [53, 57, 60]]).complete, true);
+});
+
+test('two bass strings can mimic a confident fifth even on a recovered song attack', () => {
+  const notes = [41, 53, 57, 60], hands = [[41], [53, 57, 60]];
+  const strike = hit(416, notes);
+  const reading = { type: 'verdict', strike: .27, verdict: 'right', heard: [41, 57], unchecked: [53, 60] };
+  const mag = new Float32Array(6001);
+  mag[1744] = mag[1919] = .08;
+  const peaks = [{ f: 87.31, a: 1 }, { f: 174.6, a: .75 }, { f: 261.63, a: .47 }];
+  const dip = { spec: { mag, binHz: 1 }, peaks };
+  const read = (event, frames, tail = dip) =>
+    assist(event, { notes, hands }, frames, t => t < 500 ? dip : tail, reviewChord);
+  for (const event of [reading, { type: 'overlap', strike: .27, heard: [41, 57, 60] },
+    { ...reading, recovered: true, heard: notes, unchecked: [] }]) {
+    const result = read(event, [strike]);
+    assert.equal(result.type, 'overlap');
+    assert.equal(result.verdict, undefined);
+    assert.deepEqual(result.heard.toSorted(), [41, 53, 57]);
+  }
+  // One dropout, a distinct upper strike or a clear three-part upper
+  // spectrum should not turn a complete chord into a retry.
+  assert.equal(read(reading, [strike], { peaks }).verdict, 'right');
+  assert.equal(read(reading, [hit(416, [41, 53, 57]), hit(480, [60])]).verdict, 'right');
+  const supported = { ...dip, peaks: [...peaks, { f: 262, a: .8 }, { f: 523, a: .35 }, { f: 785, a: .12 }] };
+  assert.equal(read(reading, [strike], supported).verdict, 'right');
+});
+
+test('a simultaneous octave with a quieter third needs sustained activity and two clear spectra', () => {
+  const onset = { ...hit(416, [48, 60, 64], { 48: .88, 60: .89, 64: .58 }), active: [48, 60, 64] };
+  const frames = [onset, ...[448, 480, 512].map(t => ({ ...hit(t, t === 448 ? [67] : []), active: chord }))];
+  const spectrum = { peaks: [1, .66, .45, .69, .42].map((a, i) => ({ f: (i + 1) * 130.81, a })) };
+  const read = (group, tail = spectrum, reading = overlap) =>
+    reviewChord(chord, reading, group, t => t < 500 ? spectrum : tail, hands);
+  assert.equal(read(frames).complete, true);
+  assert.deepEqual(read(frames.slice(0, 3)).unresolved, [60]);
+  const incomplete = [...frames.slice(0, 3), { ...frames[3], active: [48, 60, 64] }];
+  assert.deepEqual(read(incomplete).unresolved, [60]);
+  assert.deepEqual(read(frames, { peaks: spectrum.peaks.slice(0, 3) }).unresolved, [60]);
+  assert.deepEqual(read(frames, spectrum, { ...overlap, missing: [60] }).unresolved, [60]);
 });
 
 test('an extra upper voice can arrive before its bass or ring from an earlier step', () => {

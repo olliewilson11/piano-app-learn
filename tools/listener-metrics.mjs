@@ -30,16 +30,22 @@ export function practiceOutcome(song) {
 export function pairedMetrics(totals) {
   const { complete, ...controls } = totals;
   const negatives = Object.values(controls);
-  const sum = key => negatives.reduce((n, row) => n + row[key], 0);
+  const sum = key => negatives.reduce((n, row) => n + (row[key] ?? 0), 0);
   const n = complete.trials;
   if (!n || n !== sum('trials')) throw Error('Expected one control per performance');
   return ['lab', 'practice'].map(mode => {
     const accepted = mode === 'lab' ? 'verified' : 'advanced';
     const missed = mode === 'lab' ? 'noReading' : 'noSongDecision';
-    const verified = complete[accepted];
-    const rejected = n - sum(accepted) - sum(missed);
+    // A complete chord needs a fully checked first pass. For a control,
+    // even a later pass is a failure. Count a missing first response with
+    // a later pass in both diagnostics but only once against rejection.
+    const verified = complete[accepted] - (mode === 'practice' ? complete.uncheckedPass ?? 0 : 0);
+    const latePasses = sum(mode === 'lab' ? 'lateLabPass' : 'lateSongPass');
+    const unmatched = sum(mode === 'lab' ? 'unmatchedLabPass' : 'unmatchedSongPass');
+    const falsePasses = sum(accepted) + latePasses;
+    const rejected = n - falsePasses - (sum(missed) - unmatched);
     const lowerVerified = lower95(verified, n), lowerRejected = lower95(rejected, n);
-    return { mode, recordings: n, verified, rejected, falsePasses: sum(accepted),
+    return { mode, recordings: n, verified, rejected, falsePasses, latePasses,
       noDecision: complete[missed] + sum(missed),
       accuracy: (verified + rejected) / (2 * n), lowerVerified, lowerRejected,
       passed: lowerVerified > .98 && lowerRejected > .98 };
@@ -52,8 +58,11 @@ export function byOutcome(totals) {
   const sums = Object.create(null);
   for (const [key, row] of Object.entries(totals)) {
     const kind = key.split(' ').at(-1);
-    const total = sums[kind] ??= { trials: 0, verified: 0, advanced: 0, noReading: 0, noSongDecision: 0 };
-    for (const field of Object.keys(total)) total[field] += row[field];
+    const total = sums[kind] ??= {
+      trials: 0, verified: 0, advanced: 0, uncheckedPass: 0, noReading: 0, noSongDecision: 0,
+      lateLabPass: 0, lateSongPass: 0, unmatchedLabPass: 0, unmatchedSongPass: 0,
+    };
+    for (const field of Object.keys(total)) total[field] += row[field] ?? 0;
   }
   return sums;
 }

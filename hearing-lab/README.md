@@ -55,6 +55,18 @@ python3 tools/check-spectrum-model.py /path/to/model-files/online.onnx
 node test/integration/listener-speed.mjs /path/to/model-files ../octave-interruptions
 ```
 
+### Does the answer depend on when the chord starts?
+
+Run this check from the repository root with Node 24, FFmpeg and the three verified model files. It uses the app’s local piano samples. It does not open a microphone, play audio or connect to a server.
+
+```sh
+node tools/benchmark-alignment.mjs /path/to/model-files --details
+```
+
+The check shifts the C, F and G examples in 4 ms steps across the model’s 32 ms frame. It repeats each chord with each of its four keys omitted in turn. Every trial starts with a reset and a little over a second of quiet. These are 120 timings of 15 sample mixtures. They cannot estimate accuracy on new players.
+
+For a complete chord, look for a verified lab pass and a first pass in practice with no unchecked notes. For each omission, check **anyAdvance**. A false advance can happen during the decay even after a correct refusal. **lateOnly** counts advances without a pass at the intended strike. **noDecision** means there was no matching player response. It does not count as a verified refusal. The detailed output lists the omitted MIDI key, offset in milliseconds and first responses from the lab and practice.
+
 ## Real pianos and phone recordings
 
 [Current song results](acoustic.md#current-development-results) are 282/304 and 233/250 on two reused concert sets. The [held-key check](acoustic.md#was-the-key-struck-again) prevented one false advance on each set. The 98% reliability target remains open. A [private phone replay](acoustic.md#private-phone-replay) can use a physical key log to score fresh recordings offline.

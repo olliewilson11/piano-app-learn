@@ -2,7 +2,7 @@
 
 ## Current development results
 
-**We have yet to demonstrate 98% reliability on unheard performances.** These are previously used recordings. The table shows the last full replays at `67eb514`. Targeted checks of isolated chords and octaves on the concert and upright recordings found no changes to the first verdicts.
+**We have yet to demonstrate 98% reliability on unheard performances.** We replayed all three development sets after the [timing changes](#when-the-bass-sounds-like-a-missing-top-note). The results match the first decisions at `67eb514`. Reusing the saved model predictions from before the FFT change isolates the chord checks. It cannot test the speed or accuracy of live inference.
 
 | Song practice | Correct decisions | Missed correct chords | Passed omissions | Passed extras | Passed held keys | Passed substitutions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -10,11 +10,34 @@
 | Concert regression | 282/304 | 16/152 | 1/43 | 5/55 | 0/19 | 0/35 |
 | Isolated upright triads | 238/238 | 0/119 | 0/62 | 0/31 | — | 0/26 |
 
-The validation misses include nine wrong verdicts and five ungraded retries. The regression misses include ten wrong verdicts and six retries. All trials produced a response. The lab passed one additional extra key on validation. These comparisons replayed the pinned WebAssembly predictions with the same microphone block sizes and first-response scoring.
+The validation misses include nine wrong verdicts and five ungraded retries. The regression misses include ten wrong verdicts and six retries. All trials produced a response. The lab passed one additional extra key on validation. The stricter [paired scoring rules](#private-phone-replay) found no unchecked positive passes or additional false passes during decay in these sets. The counts use the physical key labels, including one held key marked as an omission in the older concert regression manifest.
 
 In the original [C, F and G study](#original-three-chord-study), a fresh run of the model on the same recordings verified 11/11 C, 15/15 F and 11/11 G chords. Both the lab and song practice withheld credit in 18/18 cases with the top key absent and 16/16 with it held. The song player also accepted all 12 complete phone-sample mixes and rejected all 12 without the top note.
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
+
+### When the bass sounds like a missing top note
+
+In a desktop WebKit run of the hosted lab, the player got credit for F2, F3, A3 and C4 with C4 deliberately absent. The model reported C4. The usual listener heard F2 and A3. The third harmonics of the two F strings are close to C4 and C5, so even a confident estimate of C4 can be misleading.
+
+Both the lab and practice now check the attack and the sound 96 ms later. When both lower strings are strong, the listener looks for a dip at the upper key’s seventh partial between two audible bass partials. A separate upper attack, a clear upper harmonic pattern or a microphone that loses the whole band prevents this veto. A disputed key prompts an ungraded retry. The check also runs when the player recovers an attack after the first decision.
+
+The converse matters too. With a quiet middle note, the player can verify an octave if the whole chord arrives together, stays active for three more model frames and the octave has two clear partials in both windows. A faint estimate of a fifth can pass with a strong bass, a separate right-hand anchor and sustained evidence high in the spectrum.
+
+We reused 36 virtual microphone clips from the lab and shifted each by 0 to 28 ms in 4 ms steps after a second of quiet. We ran the pinned model on every timing and replayed the predictions through both versions. The lab and song player agreed on the first decisions. The last column also counts later advances on a fading chord.
+
+| Chord | Complete chords missed | Omitted top notes passed on first decision | Omitted top notes passed at any point |
+| --- | ---: | ---: | ---: |
+| C major at `bc2cea6` | 1/24 | 0/24 | 0/24 |
+| F major at `bc2cea6` | 0/96 | 11/96 | 13/96 |
+| G major at `bc2cea6` | 0/24 | 2/24 | 2/24 |
+| All three after the change | 0/144 | 0/144 | 0/144 |
+
+These timings reproduce the problem with the app’s existing samples. They helped develop the fix. They provide no estimate for an acoustic piano recorded on an iPhone.
+
+The [repeatable alignment check](README.md#does-the-answer-depend-on-when-the-chord-starts) uses FFmpeg to decode the same piano samples, without a browser microphone. It tests all four omissions. At `bc2cea6` the player missed two complete chords, one C and one G, and accepted two F chords without C4. With the changes it verified 24/24 complete chords, stopped on all 96 omissions and made no late advances. The lab agreed. All trials produced a decision. These mixtures were also used during development.
+
+The changes preserved the earlier first responses and whole-clip advances on 468 interrupted chords and 135 other development clips. The three live WebKit [song checks](#live-song-behaviour) still failed. All three stopped at the extra A♯3. In the first, G3 alone advanced the next G3–G4 step. In the second, G4 alone stopped correctly and a complete octave then failed to advance. In the third, the model was still catching up when the test checked its status. These runs used desktop WebKit with simulated microphone input. The 16 separate Chromium browser checks passed.
 
 ### Can one strike move the score forward twice?
 
@@ -775,6 +798,8 @@ node tools/benchmark-acoustic.mjs /path/to/model-files ../octave-drills --detail
 ## Private phone replay
 
 Use this offline check for acoustic piano sessions with independent records of physical key presses. The tools require Python 3, Node and the pinned model files. Nothing is sent to the app. Keep recordings, key logs, prepared excerpts and reports private and outside the repository.
+
+The current paired gate requires a **fully verified first pass** for a correct performance. A later pass cannot rescue a miss. For a control the gate requires a matched response and no pass from 90 ms before the labelled strike through the end of the excerpt. Each excerpt stops before the next physical press. A retry followed by false credit counts as a false pass. An absent first response followed by false credit counts as one failed trial. Both events remain visible in the diagnostics. The separate `anyAdvance` field includes earlier music too.
 
 1. Use one consented performance per session. Record the piano from the phone in its usual position. Collect the actual key-down and key-up times independently, for example from piano key sensors. A written score, an intended fingering or a transcription inferred from the recording cannot establish which keys moved. Capture pedal separately if needed. The held-key label follows the key release.
 2. Align the key log to the WAV clock using independent sync marks at the start and end. Check drift before testing. Save a 44.1 or 48 kHz mono or stereo PCM16 file and matching UTF-8 CSV under the same stable, anonymous session ID, for example `take01.wav` and `take01.csv`. Use the header `down_ms,up_ms,key`, followed by one row per press with integer milliseconds from WAV start and MIDI key number. Use a separate directory for each cohort.

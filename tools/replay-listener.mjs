@@ -65,10 +65,17 @@ export async function replayListener(pcm, rate, keys, batches, following = null,
 
 export function matchedDecision({ readings, results, practice }, at) {
   const match = t => t >= at - 90 && t <= at + 140;
+  const result = results.find(e => match(e.at));
+  const song = practice.find(e => e.heard && match(e.strike * 1000));
   return {
-    result: results.find(e => match(e.at)),
+    result,
     usual: readings.find(e => match(e.strike * 1000)),
-    song: practice.find(e => e.heard && match(e.strike * 1000)),
+    song,
+    // Paired excerpts end before the next key press. Ignore the earlier
+    // phrase, but a re-trigger on the chord's decay can still give credit.
+    lateLabPass: !result?.complete && results.some(e => e.complete && e.at >= at - 90),
+    lateSongPass: song?.verdict !== 'right' &&
+      practice.some(e => e.verdict === 'right' && e.strike * 1000 >= at - 90),
     // Keep this diagnostic separate from first-response accuracy. A
     // second trigger can still move the player past an incomplete chord.
     anyAdvance: practice.some(e => e.verdict === 'right'),

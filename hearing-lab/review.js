@@ -87,6 +87,12 @@ function weakSeventh(key, lower, sound) {
   return Math.min(left, right) > .025 * top && levelAt(sound.spec, high) < .4 * Math.sqrt(left * right);
 }
 
+function octaveBody(key, sound) {
+  if (!sound?.peaks?.length) return false;
+  const floor = .25 * Math.max(...sound.peaks.map(p => p.a));
+  return [1, 2].every(h => amplitude(sound, frequency(key) * h) > floor);
+}
+
 function weakOctave(levels, strong, tail) {
   if (!levels || levels.second < .25) return false;
   const { second, fourth, eighth, aroundFourth, aroundEighth } = levels;
@@ -325,6 +331,31 @@ function heldOctaves(keys, reading, frames, peaksAt) {
     continuousPartial(n, first.at, peaksAt));
 }
 
+// When a bass and its octave strike together, their third harmonics
+// can mimic both the fifth above them and its octave. Check for the
+// missing higher partial twice, including on recovered attacks.
+function maskedFifths(keys, reading, frames, peaksAt) {
+  const upper = keys.filter(n => keys.includes(n - 19) && keys.includes(n - 7));
+  if (!upper.length) return [];
+  const first = firstAttack(reading, frames);
+  if (!first) return [];
+  const group = frames.filter(f => f.at >= first.at - 34 && f.at <= first.at + 165);
+  return upper.filter(key => {
+    const low = key - 19;
+    const bass = group.find(f => f.notes.includes(low) && f.confidence[low] >= .5);
+    if (!bass || !group.some(f => f.notes.includes(low + 12) &&
+        f.confidence[low + 12] >= .5 && Math.abs(f.at - bass.at) <= 34)) return false;
+    if (group.some(f => f.notes.includes(key) && Math.abs(f.at - bass.at) > 34)) return false;
+    const start = peaksAt(bass.at), tail = peaksAt(bass.at + 96);
+    if (strongFifth(key, tail) || (strongFifth(key, start) && strongFifth(key, tail, .7))) return false;
+    return [start, tail].every(sound => {
+      if (!weakSeventh(key, low, sound)) return false;
+      const top = Math.max(...sound.peaks.map(p => p.a));
+      return Math.min(amplitude(sound, frequency(low)), amplitude(sound, frequency(low + 12))) >= .25 * top;
+    });
+  });
+}
+
 export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   // The acoustic listener can end a chord early when a new attempt
   // starts outside the hand-spread window. Reserve the new attack's
@@ -340,10 +371,11 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
   const result = inPhrase(keys, reading, frames, peaksAt) ??
     isolatedChord(keys, reading, frames, peaksAt, hands);
   if (!result.complete || !peaksAt || keys.length < 3) return result;
-  const held = heldOctaves(keys, reading, frames, peaksAt);
-  if (!held.length) return result;
-  return { ...result, complete: false, heard: result.heard.filter(n => !held.includes(n)),
-    unresolved: held, disputed: true };
+  const disputed = new Set(heldOctaves(keys, reading, frames, peaksAt));
+  for (const key of maskedFifths(keys, reading, frames, peaksAt)) disputed.add(key);
+  if (!disputed.size) return result;
+  return { ...result, complete: false, heard: result.heard.filter(n => !disputed.has(n)),
+    unresolved: [...disputed], disputed: true };
 }
 
 function isolatedChord(keys, reading, frames, peaksAt, hands) {
@@ -408,8 +440,13 @@ function isolatedChord(keys, reading, frames, peaksAt, hands) {
         // two estimates of the fifth and independent higher partials.
         const paired = !supported && score >= .1 && bass.some(f => f.confidence[lower] >= .5 && anchored(f, .5)) &&
           near.filter(f => f.confidence[key] >= .05).length >= 2;
-        if (paired && strongFifth(key, peaksAt(at)) && strongFifth(key, peaksAt(at + 96)) &&
-            upperEvidence(key, keys, lower, peaksAt(at))) {
+        // A strong bass can mask all but one estimate. In that case
+        // require independent upper partials to persist into the tail.
+        const masked = !supported && !paired && score >= .01 && !reading.missing?.includes(key) &&
+          bass.some(f => f.confidence[lower] >= .8 && anchored(f, .6));
+        if ((paired || masked) && strongFifth(key, peaksAt(at)) && strongFifth(key, peaksAt(at + 96)) &&
+            upperEvidence(key, keys, lower, peaksAt(at)) &&
+            (paired || upperEvidence(key, keys, lower, peaksAt(at + 96)))) {
           confirmed.add(key);
           continue;
         }
@@ -437,22 +474,27 @@ function isolatedChord(keys, reading, frames, peaksAt, hands) {
         continue;
       }
       if (reading.missing?.includes(key)) continue;
-      // The upper key may first register one frame after the rest
-      // of the hand. Require an attack on the key and continuing model
-      // activity across four frames with no competing pitch.
+      // A sustained octave can begin a frame after the rest of the
+      // hand. For simultaneous strikes with a softer anchor, require
+      // both octave onsets and prominent even partials in two windows.
       if (keys.length >= 3 && key - lower === 12 && score >= .5 &&
           near.some(f => f.at === onset && f.notes.includes(key)) &&
-          near.some(f => anchored(f, .6) && onset > f.at && onset - f.at <= 34) &&
           group.every(f => f.notes.every(k => keys.includes(k))) &&
           group.filter(f => f.at >= onset && f.at <= onset + 100 && f.active?.includes(key)).length >= 4) {
-        confirmed.add(key);
-        continue;
+        const late = near.some(f => anchored(f, .6) && onset > f.at && onset - f.at <= 34);
+        const simultaneous = !late && score >= .8 && peaksAt && confirmed.has(lower) &&
+          near.some(f => f.at === onset && f.notes.includes(lower) && f.confidence[lower] >= .5 && anchored(f, .5)) &&
+          keys.every(n => near.some(f => Math.abs(f.at - onset) <= 34 && f.notes.includes(n))) &&
+          group.filter(f => f.at > onset && f.at <= onset + 100 && keys.every(n => f.active?.includes(n))).length >= 3 &&
+          octaveBody(key, peaksAt(onset)) && octaveBody(key, peaksAt(onset + 96));
+        if (late || simultaneous) {
+          confirmed.add(key);
+          continue;
+        }
       }
       const together = near.some(frame => anchored(frame, 0.6) && onset <= frame.at && frame.at - onset <= 34) &&
         near.some(frame => frame.at === onset && frame.notes.includes(key));
-      const body = key - lower === 12 && score >= .25 && strongAnchor && peaksAt?.(at).peaks;
-      const octave = body && [1, 2].every(h => body.some(p =>
-        close(p.f, frequency(key) * h) && p.a > .25 * Math.max(...body.map(q => q.a))));
+      const octave = key - lower === 12 && score >= .25 && strongAnchor && octaveBody(key, peaksAt?.(at));
       if (octave || together || (strongAnchor && lower && score >= 0.01 &&
           upperEvidence(key, keys, lower, peaksAt?.(at) ?? {}))) confirmed.add(key);
     }

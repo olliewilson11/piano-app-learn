@@ -164,13 +164,14 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     // Score only the first matched verdict. Never substitute an earlier
     // resonance or cherry-pick the best reading from multiple attempts.
     const at = onsetMs - (cold ? 1000 : 0);
-    const { result, usual, song, anyAdvance } = matchedDecision(replay, at);
+    const { result, usual, song, anyAdvance, lateLabPass, lateSongPass } = matchedDecision(replay, at);
     const modelNotes = [...new Set(attacks.filter(e => {
       const time = e.at * modelRate(sr, tuneCents) / sr;
       return time >= at + 70 && time <= at + 500;
     }).flatMap(e => e.notes))];
     const summary = totals[group + ' ' + kind] ??= {
       trials: 0, verified: 0, noReading: 0, advanced: 0, uncheckedPass: 0, wrong: 0, retry: 0, noSongDecision: 0,
+      lateLabPass: 0, lateSongPass: 0, unmatchedLabPass: 0, unmatchedSongPass: 0,
       topUnclear: 0, modelTop: 0, modelAll: 0, usualAll: 0, anyAdvance: 0,
     };
     summary.trials++;
@@ -178,6 +179,14 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     if (!result) summary.noReading++;
     summary[practiceOutcome(song)]++;
     if (anyAdvance) summary.anyAdvance++;
+    if (lateLabPass) {
+      summary.lateLabPass++;
+      if (!result) summary.unmatchedLabPass++;
+    }
+    if (lateSongPass) {
+      summary.lateSongPass++;
+      if (!song) summary.unmatchedSongPass++;
+    }
     if (!diagnostic && control && kind === error && keys.length > 1 && song?.verdict === 'wrong') {
       trackFeedback('Original correction', score, keys, song);
       trackFeedback('Displayed correction', score, keys, song.advice ?? song);
@@ -187,7 +196,9 @@ for (const { sr, group, kind: label, file, sha256, keys: score, control, error, 
     if (modelNotes.includes(keys.at(-1))) summary.modelTop++;
     if (keys.every(k => modelNotes.includes(k))) summary.modelAll++;
     if (usual?.verdict === 'right' && !usual.unchecked.length) summary.usualAll++;
-    if (options.includes('--details')) console.log(JSON.stringify({ file, group, kind, keys, result, usual, song, modelNotes, anyAdvance }));
+    if (options.includes('--details')) console.log(JSON.stringify({
+      file, group, kind, keys, result, usual, song, modelNotes, anyAdvance, lateLabPass, lateSongPass,
+    }));
   }
 }
 if (melodyTest) console.table([melodyStats]);

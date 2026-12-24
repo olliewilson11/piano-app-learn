@@ -42,7 +42,7 @@ test('the reliability gate keeps a small perfect run from passing', () => {
 });
 
 test('a later retry cannot replace the first matched verdict', () => {
-  const { result, song, anyAdvance } = matchedDecision({
+  const { result, song, anyAdvance, lateLabPass, lateSongPass } = matchedDecision({
     results: [{at: 100, complete: true}, {at: 510, complete: false}, {at: 580, complete: true}],
     practice: [{strike: .51, heard: [], type: 'overlap'}, {strike: .58, heard: [60], verdict: 'right'}],
     readings: [],
@@ -50,11 +50,42 @@ test('a later retry cannot replace the first matched verdict', () => {
   assert.equal(result.complete, false);
   assert.equal(song.type, 'overlap');
   assert.equal(anyAdvance, true);
+  assert.equal(lateLabPass, true);
+  assert.equal(lateSongPass, true);
   assert.equal(matchedDecision({ results: [], practice: [song], readings: [] }, 500).anyAdvance, false);
   assert.equal(practiceOutcome(song), 'retry');
   assert.equal(practiceOutcome({ verdict: 'wrong', unchecked: [48] }), 'wrong');
   assert.equal(practiceOutcome({ verdict: 'right' }), 'advanced');
   assert.equal(practiceOutcome(undefined), 'noSongDecision');
+});
+
+test('a pass during earlier music is separate from a late pass on the target', () => {
+  const read = strike => matchedDecision({
+    readings: [], results: [{ at: strike * 1000, complete: true }],
+    practice: [{ strike, heard: [60], verdict: 'right' }],
+  }, 1000);
+  const early = read(.6), late = read(1.3), matched = read(1.05);
+  assert.equal(early.anyAdvance, true);
+  assert.equal(early.lateLabPass, false);
+  assert.equal(early.lateSongPass, false);
+  assert.equal(late.song, undefined);
+  assert.equal(late.lateLabPass, true);
+  assert.equal(late.lateSongPass, true);
+  assert.equal(matched.lateLabPass, false);
+  assert.equal(matched.lateSongPass, false);
+});
+
+test('the gate excludes unchecked chords and counts late false credit once per trial', () => {
+  const [lab, song] = pairedMetrics(byOutcome({
+    'phone complete': { trials: 152, verified: 152, advanced: 152, uncheckedPass: 1 },
+    'phone omit': { trials: 100, lateSongPass: 1 },
+    'phone held': { trials: 52, lateLabPass: 1, lateSongPass: 1, noSongDecision: 1, unmatchedSongPass: 1 },
+  }));
+  assert.deepEqual([lab.verified, lab.rejected, lab.falsePasses], [152, 151, 1]);
+  assert.deepEqual([song.verified, song.rejected, song.falsePasses], [151, 150, 2]);
+  assert.equal(song.noDecision, 1);
+  assert.equal(lab.passed, false);
+  assert.equal(song.passed, false);
 });
 
 test('a melody and its following chord must both advance at their own attacks', () => {
