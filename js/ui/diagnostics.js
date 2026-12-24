@@ -1,5 +1,6 @@
 // The microphone check: what the phone hears, and a ten-second recording to send to the builder.
 import { openMic } from '../listen/mic.js';
+import { profileInput } from '../listen/profile.js';
 import { spectrum } from '../listen/spectrum.js';
 import { checkStep } from '../listen/check.js';
 import { coachSettings } from './coach.js';
@@ -22,6 +23,7 @@ function heard(samples, sampleRate, tuneCents) {
 /** Fill `host` with the microphone check. Returns { close() }, which lets go of the microphone. */
 export function mountDiagnostics(host) {
   const tuneCents = 1200 * Math.log2((coachSettings().tuning || 440) / 440);
+  const input = profileInput(coachSettings());
   const status = el('p', { className: 'diag-status' });
   status.setAttribute('role', 'status');
   const hint = el('p', { className: 'diag-hint', hidden: true });
@@ -73,7 +75,7 @@ export function mountDiagnostics(host) {
     squares = 0; counted = 0;
     const slice = new Float32Array(recent.length);
     for (let i = 0; i < slice.length; i++) slice[i] = recent[(recentAt + i) % recent.length];
-    facts.notes.textContent = noteNames(heard(slice, mic.sampleRate, tuneCents));
+    facts.notes.textContent = noteNames(heard(input.prepare(slice), mic.sampleRate, tuneCents));
   }
 
   function finishClip() {

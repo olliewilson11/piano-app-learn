@@ -13,9 +13,10 @@ function step(notes) {
 
 // An optional following chord exercises the untimed player's target
 // changes. Advance on a pass, never on the known time of the next attack.
-export async function replayListener(pcm, rate, keys, batches, following = null, tuneCents = 0) {
+export async function replayListener(pcm, rate, keys, batches, following = null, tuneCents = 0, sensitivity = 1) {
   const current = following ? new StepListener({ sampleRate: rate, tuneCents })
     : new ChordListener(rate, keys, step(keys).hands, tuneCents);
+  current.sensitivity = sensitivity;
   if (following) current.expect(step(keys));
   let position = 0;
   const readings = [], results = [], practice = [];

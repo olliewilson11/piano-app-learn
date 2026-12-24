@@ -1,6 +1,8 @@
 import { el } from './dom.js';
 
 const paths = {
+  settings: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  close: 'M6 6l12 12M18 6 6 18',
   speaker: 'M3 9h4l6-5v16l-6-5H3ZM16 8q4 4 0 8m3-11q7 7 0 14',
   courses: 'M2 6.5 12 2l10 4.5L12 11 2 6.5ZM5 8v8q7 5 14 0V8M22 7v8',
   theory: 'M9 17V5l12-3v12M9 9l12-3M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0ZM21 14a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Z',

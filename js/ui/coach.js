@@ -1,6 +1,7 @@
 import { soundButton } from './sound.js';
 import { el } from './dom.js';
 import { noteName, noteNames } from './note-names.js';
+import { validProfile } from '../listen/profile.js';
 
 export function correction({ wrong, missing }) {
   if (wrong.length === 1 && missing.length === 1) {
@@ -31,12 +32,18 @@ export function coachSettings() {
 }
 
 export function saveSetting(key, value) {
-  // Save one deliberate change. Other defaults depend on the lesson and screen.
+  return saveSettings({ [key]: value });
+}
+
+// A new profile and its tuning must be committed together.
+export function saveSettings(patch) {
   try {
-    localStorage.setItem('coach', JSON.stringify({ ...coachSettings(), [key]: value }));
+    localStorage.setItem('coach', JSON.stringify({ ...coachSettings(), ...patch }));
     unsaved = {};
+    return true;
   } catch {
-    unsaved[key] = value;
+    Object.assign(unsaved, patch);
+    return false;
   }
 }
 
@@ -217,6 +224,9 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     },
   });
   panel.append(detect);
+  if (validProfile(options.pianoProfile) && options.pianoProfile.enabled) {
+    panel.append(el('small', { textContent: 'Piano profile active. Recalibrate in Settings on Home.' }));
+  }
   const scale = el(
     'select',
     { attrs: { 'aria-label': 'Score size' } },

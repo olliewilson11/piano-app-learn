@@ -1,6 +1,7 @@
 import { ChordListener } from './review.js';
 import { micTime, modelBlocks } from '../js/listen/combined.js';
 import { measureA4 } from '../js/listen/tuning.js';
+import { profileInput } from '../js/listen/profile.js';
 import { coachSettings, saveSetting } from '../js/ui/coach.js';
 import { openMic } from '../js/listen/mic.js';
 import { noteName, noteNames } from '../js/ui/note-names.js';
@@ -16,14 +17,17 @@ const progress = $('progress');
 const total = assets.reduce((sum, file) => sum + file.bytes, 0);
 let worker, timer, mic, session = 0, selected = 0, blocks, started, measurements;
 let recent, first, lastNotes, lastClassic, lastStrike, settled, classic, reference, drainUntil;
-let results = '', trial = 'full', liveTuning = 440, captureRate;
+let results = '', trial = 'full', liveTuning = 440, captureRate, liveInput;
 let recoveryTimer = null, slowdowns = [], measurement = null, measuredHz = null;
 const liveReports = new Map();
 
 function readTuning() {
-  const hz = coachSettings().tuning;
+  const settings = coachSettings();
+  liveInput = profileInput(settings);
+  const hz = settings.tuning;
   liveTuning = Number.isInteger(hz) && hz >= 430 && hz <= 446 ? hz : 440;
-  $('#tuning').textContent = 'Piano tuning · A4 at ' + liveTuning + ' Hz';
+  $('#tuning').textContent = 'Piano tuning · A4 at ' + liveTuning + ' Hz' +
+    (liveInput.active ? ' · Piano profile on' : '');
 }
 function clearMeasurement() {
   measurement?.cancel();
@@ -88,6 +92,7 @@ function saveReading() {
     'Combined · ' + $('#combined').textContent,
     'Model · ' + (lastNotes || '—'), 'Usual · ' + (lastClassic || '—')];
   lines.push('A4 reference · ' + liveTuning + ' Hz · Sample rate · ' + captureRate + ' Hz');
+  if (liveInput.active) lines.push('Piano profile · ' + liveInput.gainDb + ' dB · Strike sensitivity ' + liveInput.sensitivity.toFixed(2));
   if (!$('#live-speed').hidden) lines.push($('#live-speed').textContent);
   liveReports.set(selected + '-' + trial, lines.join('\n'));
 }
@@ -313,6 +318,7 @@ function startTrial() {
   started = false;
   measurements = [];
   classic = chordListener(mic.sampleRate, chords[selected].notes, liveTuning);
+  classic.sensitivity = liveInput.sensitivity;
   classic.calibrate(1);
   worker.postMessage({ type: 'start', id: session, sampleRate: classic.modelRate });
   micStatus('Stay quiet for one second while we measure the room.');
@@ -341,6 +347,7 @@ $('#mic').onclick = async () => {
       if (mic !== source || measurement || recoveryTimer !== null) return;
       // Bound work in flight. Never quietly build up seconds of stale notes.
       if (blocks.full) return catchUp();
+      block = liveInput.prepare(block);
       // As in regular practice, feed the existing listener directly.
       // The slower neural model gets the same block on its own thread.
       for (const event of classic.push(block)) {

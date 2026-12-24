@@ -3055,3 +3055,100 @@ details[open]:is(.year-map, .year-report) > summary:before,
 .pace-choices button:nth-child(2) { flex:1.18; }
 .pace-choices button[aria-pressed=true] { background:#4e3dc3; color:white; }
 .pace-report strong { display:block; margin:12px 0; }
+
+/* A first-visit invitation, with the same setup available from Settings. */
+.setup-invite {
+  display: flex; align-items: center; gap: 16px; margin-bottom: 20px;
+  padding: 14px 12px 14px 20px; border: 1px solid #dad8f9; border-radius: 20px;
+  background: linear-gradient(105deg, #eeedff, #f6f8ff); font-size: 16px;
+}
+.setup-invite > div { flex: 1; }
+.setup-invite > div > span { display: block; color: var(--ink-soft); font-size: 14px; margin-top: 2px; }
+.setup-symbol, .setup-position > .icon { display: grid; place-items: center; color: var(--teal); }
+.setup-symbol { width: 46px; height: 46px; border-radius: 50%; background: white; }
+.setup-symbol .icon { width: 23px; height: 23px; }
+.setup-main, .setup-secondary, .setup-link, .setup-close {
+  border: 0; border-radius: 13px; min-height: 44px; font-size: 15px; font-weight: 650;
+  color: var(--teal-deep); background: transparent; cursor: pointer; padding: 9px 14px;
+}
+.setup-main { background: var(--teal); color: white; }
+.setup-main:hover { background: var(--teal-deep); }
+.setup-secondary { background: #eeedff; }
+.setup-close { width: 44px; padding: 0; display: grid; place-items: center; color: var(--ink-soft); }
+.setup-close .icon { height: 20px; width: 20px; }
+.setup-close:hover, .setup-link:hover { background: #f1f2fb; }
+.piano-setup {
+  width: min(448px, 94vw); padding: clamp(17px, 4.7vw, 26px);
+  max-height: 92vh; max-height: 92dvh; margin: auto; color: var(--ink); border: 0;
+  border-radius: 26px; box-shadow: 0 20px 85px #120b473b; overscroll-behavior: contain;
+}
+.piano-setup::backdrop { background: #12153191; backdrop-filter: blur(5px); }
+html:has(.piano-setup[open]) { overflow: hidden; }
+.setup-top { display: flex; align-items: center; justify-content: space-between; margin: -6px -7px 4px 0; }
+.setup-kicker { color: var(--teal-deep); font-size: 12px; text-transform: uppercase; font-weight: 750; letter-spacing: .13em; }
+.piano-setup h2 { font-size: clamp(23px, 6vw, 29px); line-height: 1.15; letter-spacing: -.045em; margin: 0 0 16px; outline: none; }
+.setup-content { display: grid; gap: 12px; font-size: 16px; }
+.setup-content p { font-size: 15px; color: var(--ink-soft); margin: 0; }
+.setup-content > button { width: 100%; }
+.setup-content > .setup-main { min-height: 50px; font-size: 16px; }
+.setup-content > .setup-link { margin-block: -5px; }
+.setup-steps { list-style: none; counter-reset: setup; display: grid; padding: 0; margin: 5px 0; gap: 15px; }
+.setup-steps li { display: flex; gap: 12px; align-items: center; font-size: 15px; }
+.setup-steps li:before {
+  counter-increment: setup; content: counter(setup); flex: 0 0 34px; height: 34px; display: grid;
+  place-items: center; border-radius: 50%; color: var(--teal-deep); background: #eeedff; font-weight: 700;
+}
+.setup-content .setup-privacy { font-size: 13px; padding: 12px; background: var(--stand); border-radius: 12px; }
+.setup-content progress { width: 100%; height: 7px; accent-color: var(--teal); }
+.setup-target { color: var(--teal-deep); font-size: 23px; letter-spacing: .03em; }
+.setup-target:empty { display: none; }
+.setup-position { display: grid; place-items: center; min-height: 110px; }
+.setup-position > .icon { width: 68px; height: 68px; background: #eeedff; padding: 17px; border-radius: 50%; }
+.setup-diagram { display: flex; width: 100%; gap: 2px; padding: 3px; background: #ccd2e4; border-radius: 12px; }
+.setup-diagram > span {
+  position: relative; display: grid; align-items: end; justify-content: center; padding-bottom: 10px; flex: 1;
+  background: white; height: clamp(95px, 16vh, 134px); color: var(--ink-soft); border-radius: 3px 3px 7px 7px;
+  font-size: clamp(10px, 3vw, 13px); box-shadow: inset 0 -4px #00000012;
+}
+.setup-diagram > .marked { background: var(--teal); color: white; font-weight: 750; }
+.setup-diagram .sharp:after {
+  content: ''; position: absolute; right: -33%; top: -1px; width: 60%; height: 57%; z-index: 1;
+  background: #191a36; border-radius: 0 0 4px 4px; box-shadow: inset 0 -5px #0004, 0 2px 4px #0002;
+}
+.setup-level { height: 6px; background: #eef0fb; overflow: hidden; border-radius: 6px; }
+.setup-level > span { display: block; height: 100%; transform-origin: left; transform: scaleX(0); background: #148a79; }
+.setup-content .setup-response, .setup-content .setup-success {
+  background: #f2f1ff; color: var(--teal-deep); padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 600;
+}
+.setup-content .setup-success, .setup-response[data-ok] { background: #def8ee; color: #145747; }
+.setup-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.setup-facts div { padding: 11px 12px; background: var(--stand); border-radius: 14px; }
+.setup-facts dt { font-size: 13px; color: var(--ink-soft); }
+.setup-facts dd { font-size: 19px; margin: 3px 0 0; font-weight: 700; }
+.setup-content label { display: flex; gap: 10px; align-items: center; justify-content: space-between; font-size: 15px; min-height: 40px; }
+.setup-content select { max-width: 54%; font-size: 16px; }
+.setup-content input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--teal); }
+@media (max-width: 660px) {
+  .setup-invite { display: grid; grid-template-columns: 1fr auto; gap: 10px 4px; padding: 14px; }
+  .setup-invite .setup-symbol { display: none; }
+  .setup-invite .setup-main { grid-column: 1 / -1; }
+  .setup-invite .setup-close { grid-row: 1; grid-column: 2; margin: -7px -8px auto 0; }
+}
+@media (max-width: 450px), (min-width: 821px) and (max-width: 950px) {
+  .mast .audio-tools { gap: 5px; }
+  .mast .audio-tools button { min-width: 40px; min-height: 40px; font-size: 0; gap: 0; padding: 0 9px; }
+}
+@media (max-width: 370px) {
+  .mast .brand { font-size: 16px; gap: 6px; }
+  .mast .logo { width: 27px; height: 27px; }
+  .mast .audio-tools { gap: 3px; }
+  .mast .audio-tools button { min-width: 37px; padding: 0 7px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .piano-setup { padding: 12px 20px; width: min(680px, 95vw); border-radius: 19px; }
+  .piano-setup h2 { font-size: 21px; margin-bottom: 10px; }
+  .piano-setup[data-listening] .setup-content { grid-template-columns: 1fr 1fr; gap: 7px 18px; }
+  .piano-setup[data-listening] .setup-position { grid-area: 1 / 2 / 4 / 3; }
+  .piano-setup[data-listening] .setup-level { grid-column: 2; }
+  .piano-setup[data-listening] .setup-response { grid-area: 4 / 1 / 5 / 2; }
+}

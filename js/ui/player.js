@@ -5,6 +5,7 @@ import { stagesFor } from './syllabus-data.js';
 import { finishLesson } from './courses.js';
 import { practiceStats, timingStats } from '../practice/analytics.js';
 import { measureA4 } from '../listen/tuning.js';
+import { profileInput } from '../listen/profile.js';
 import { chordName, fingers } from './hints.js';
 // The player screen: the music, the microphone and the practice session, wired together.
 import { historyLog, record, weakBars } from '../store/history.js';
@@ -96,7 +97,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       if (!coach.options.feedback) feedback.textContent = '';
       if (listener) {
         listener.tuneCents = tuningOffset();
-        listener.sensitivity = coach.options.sensitivity;
+        listener.sensitivity = profileInput(coach.options).sensitivity;
       }
       view.magnify = coach.options.scale;
       view.colourHands(coach.options.colours);
@@ -1151,11 +1152,13 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     refresh();
     const firstTime = !listener || listener.rate !== mic.sampleRate;
     if (firstTime) listener = new StepListener({ sampleRate: mic.sampleRate, tuneCents: tuningOffset() });
-    listener.sensitivity = coach.options.sensitivity;
+    const input = profileInput(coach.options);
+    listener.sensitivity = input.sensitivity;
     combined.attach(listener);
     combined.enable(coach.options.combined);
     mic.onBlock((block) => {
       if (opened !== mic) return;
+      block = input.prepare(block);
       const events = listener.push(block);
       combined.block(block);
       for (const event of events) if (event.type !== 'strike') combined.check(event);

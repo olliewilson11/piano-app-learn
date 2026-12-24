@@ -2,6 +2,27 @@
 
 [Try the experiment on GitHub Pages](https://olliewilson11.github.io/piano-app-learn/hearing-lab/). This page is an ungraded comparison. On the GitHub Pages test site, microphone practice uses the combined listener by default.
 
+## Set up a piano
+
+On the first visit to Home, choose **Set up my piano**. The same setup is available from **Settings → Piano & room**. Leave your device where you practise, lift the pedal and start the mic. After a quiet room check, play middle C, G and A one at a time. Hold each for a second and release when prompted. You can finish there or play the three illustrated chords to measure louder playing. Save the profile only when you're happy with it. Cancelling keeps any previous profile.
+
+Setup estimates A4 from the three pitches (430–446 Hz). It uses room noise, playing levels and peaks to choose a fixed input adjustment within ±6 dB and to adapt strike sensitivity. Both listeners receive the same adjusted signal during practice and the live lab check. The usual short background check still runs on each new mic session. The fixed lab examples stay at standard tuning for comparison. A copied live reading includes the active tuning, input adjustment and sensitivity.
+
+The profile lives in this browser and contains only numbers and an on/off switch. Setup discards the audio and leaves the model weights and automatic microphone preference unchanged. Recalibrate when you change piano, room or phone position. Turn the profile off or forget it in Settings to return to your previous tuning, unless you already changed it manually.
+
+### Reproduce the calibration check
+
+Run `node tools/benchmark-profile.mjs /path/to/model-files` with the verified model files and FFmpeg installed. The check feeds the same isolated samples through song scoring before and after setup. Each trial includes three four-key chords (C, F and G major with bass), then each possible single-key omission. A missing answer counts as a failure even on an omission. A late pass on an omission also counts as a failure.
+
+| Sample A4 | Profile | Complete chords accepted | Omissions answered without a pass | Unanswered | Total correct |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 432 Hz | Off, standard 440 Hz | 0/3 | 10/12 | 2 | 10/15 |
+| 432 Hz | Measured 432 Hz, +4 dB | 3/3 | 12/12 | 0 | 15/15 |
+| 440 Hz | Off, standard 440 Hz | 3/3 | 12/12 | 0 | 15/15 |
+| 440 Hz | Measured 440 Hz, +5 dB | 3/3 | 12/12 | 0 | 15/15 |
+
+These checks use the app's sample set for both calibration and evaluation, with digital silence for the room. They demonstrate correction of a tuning mismatch. Measuring recognition accuracy in real rooms still requires independent acoustic pianos and phone microphones.
+
 ## Testing songs
 
 Open **Songs → Free play** and use the microphone. Allow about 86 MB for the first model download, preferably over Wi-Fi. Opening a score with the mic off does not start a download. Switch off **Coach → Combined listener** to use the usual listener alone. Earlier opt-outs are respected across songs, guided Piano year skills and score checks. Microphone permission is separate. MIDI and on-screen keys bypass the model. The model is disabled in preview and commercial builds.

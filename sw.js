@@ -52,6 +52,8 @@ const FILES = [
   'js/ui/notes.js',
   'js/ui/coach.js',
   'js/listen/tuning.js',
+  'js/listen/profile.js',
+  'js/ui/piano-setup.js',
   'js/ui/hints.js',
   'js/ui/dashboard.js',
   'js/ui/courses.js',

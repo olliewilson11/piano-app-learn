@@ -1,4 +1,5 @@
 import { openMic } from '../listen/mic.js';
+import { profileInput } from '../listen/profile.js';
 import { StepListener } from '../listen/stream.js';
 import { combinedInput } from '../listen/combined.js';
 import { combinedEnabled, coachSettings, pitchReadout, saveSetting } from './coach.js';
@@ -121,13 +122,15 @@ export function pianoInput(strike, message) {
           sampleRate: mic.sampleRate,
           tuneCents: 1200 * Math.log2((settings.tuning || 440) / 440),
         });
-        listener.sensitivity = settings.sensitivity || 1;
+        const input = profileInput(settings);
+        listener.sensitivity = input.sensitivity;
         listener.calibrate();
         combined.attach(listener);
         combined.enable(combinedEnabled(coachSettings()));
         mic.onEnded(() => fallback('Microphone stopped.'));
         mic.onBlock((block) => {
           if (stream !== mic) return;
+          block = input.prepare(block);
           const events = listener.push(block);
           combined.block(block);
           for (const event of events) if (event.type !== 'strike') combined.check(event);

@@ -1,6 +1,7 @@
 import { prepareMicContext } from '../listen/mic.js';
 import { coachSettings } from './coach.js';
 import { soundButton } from './sound.js';
+import { pianoSetup } from './piano-setup.js';
 import { commercial, premiumAccess, canImport, hasCoach, coachPlan } from './premium.js';
 import { editions, levels, versionID } from '../score/arrange.js';
 import { readScore, songTools, studyLessons } from './song-study.js';
@@ -107,6 +108,10 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     rememberPage();
     onDiagnostics();
   }, 'check');
+  const setup = pianoSetup(host, () => {
+    cancelOpening();
+    study.stop();
+  });
   const heading = el('h2', { textContent: 'Song library' });
   const songHint = el('p', { className: 'song-hint' }, [
     el('strong', { textContent: 'Practice' }), ' teaches you one section at a time. ',
@@ -224,10 +229,11 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
   host.replaceChildren(
     el('header', { className: 'mast' }, [
       el('div', { className: 'wrap' }, [
-        brand, nav, el('div', { className: 'audio-tools' }, [soundButton(), check]),
+        brand, nav, el('div', { className: 'audio-tools' }, [soundButton(), check, setup.open]),
       ]),
     ]),
     el('div', { className: 'wrap library' }, [
+      setup.invite,
       learning,
       overview,
       el('div', { className: 'catalogue' }, [
@@ -497,6 +503,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
   }
   function render() {
     if (closed) return;
+    setup.offer(state.page === 'Home');
     // If a lesson opens before the catalogue finishes loading, defer the
     // refresh until the dialog closes so the requested score stays active.
     const dialog = host.querySelector('.study-panel[open]');
@@ -724,6 +731,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
   });
   return {
     close() {
+      setup.dispose();
       cancelOpening();
       if (state.page === 'Piano year') stopPlayback();
       study.stop();
