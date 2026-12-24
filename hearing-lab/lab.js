@@ -243,7 +243,7 @@ async function receive(data) {
   }
 }
 
-function showResults({ timings, rows }) {
+function showResults({ timings, rows, optimized }) {
   timings.sort((a, b) => a - b);
   const mean = timings.reduce((sum, t) => sum + t, 0) / timings.length;
   const p95 = timings[Math.ceil(timings.length * .95) - 1];
@@ -252,6 +252,7 @@ function showResults({ timings, rows }) {
   $('#timing').textContent = 'After warm-up, each 32 ms of audio took ' + mean.toFixed(1) + ' ms to process on average. ' +
     '95% of frames took ' + p95.toFixed(1) + ' ms or less.';
   results = ['Piano Practice · Online AMT', $('#speed').textContent, $('#timing').textContent].join('\n');
+  results += '\nSpectrum · ' + (optimized ? 'FFT' : 'Original model');
   const firstHits = [];
   rows.forEach(({ model, first, frames, through }, i) => {
     const { heard: standard, current } = reference[i];

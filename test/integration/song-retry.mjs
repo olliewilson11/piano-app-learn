@@ -169,19 +169,24 @@ try {
   const extras = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0].extra);
   assert.deepEqual(extras, feedback.includes('Leave out') ? { 58: 1 } : {});
   assert.deepEqual(errors, []);
+  await reportTimings(page);
   console.log('Verified the extra key, retry,', octave, 'then complete octave, and microphone shutdown.', feedback);
 } catch (error) {
   const trace = await page?.evaluate(() => window.songTrace).catch(() => null);
   if (trace?.length) console.table(trace.slice(-12));
+  await reportTimings(page);
+  throw error;
+} finally {
+  await browser.close();
+  server.closeAllConnections();
+  server.close();
+}
+
+async function reportTimings(page) {
   const times = await page?.evaluate(() => window.frameTimes).catch(() => null);
   if (times) console.table(Object.entries(times).filter(([, ms]) => ms.length).map(([session, ms]) => ({
     session, frames: ms.length,
     meanMsPer32: Math.round(ms.reduce((sum, t) => sum + t, 0) * 10 / ms.length) / 10,
     p95Ms: ms.sort((a, b) => a - b)[Math.ceil(ms.length * .95) - 1],
   })));
-  throw error;
-} finally {
-  await browser.close();
-  server.closeAllConnections();
-  server.close();
 }

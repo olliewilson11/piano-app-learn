@@ -1,30 +1,59 @@
 // The streaming online_amt export takes one 32 ms frame and its recurrent
 // state. See README.md for the model, source revision and licences.
+import { continueSilence, frameSpectrum, spectrumModel } from './spectrum-model.js';
+
 export const RATE = 16000;
 export const FRAME = 512;
 export const FRAME_MS = FRAME * 1000 / RATE;
 
-export async function createListener(ort, model, wasm) {
+export async function createListener(ort, model, wasm, { optimize = true } = {}) {
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmBinary = wasm;
-  const session = await ort.InferenceSession.create(model, {
+  const open = bytes => ort.InferenceSession.create(bytes, {
     executionProviders: ['wasm'], executionMode: 'sequential',
   });
+  let session;
+  if (optimize && model?.byteLength === 71955821) {
+    try {
+      session = await open(await spectrumModel(model));
+    } catch {
+      // The original verified graph also works on runtimes that reject
+      // the extra tensor input or lack memory for the conversion.
+    }
+  }
+  const optimized = !!session;
+  session ??= await open(model);
   const state = {};
   for (const { name, type, shape } of session.inputMetadata) {
-    if (name === 'audio_chunk' || name === 'reset') continue;
+    if (name === 'audio_chunk' || name === 'reset' || name === 'sqrt') continue;
     const ArrayType = type === 'int64' ? BigInt64Array : Float32Array;
     state[name] = new ort.Tensor(type, new ArrayType(shape.reduce((a, b) => a * b)), shape);
   }
   let fresh = true;
   return {
+    optimized,
     reset() { fresh = true; },
     async run(frame) {
+      if (optimized && !fresh && continueSilence(frame, state.audio_buffer.data, state.silence_count.data)) {
+        return { active: [], attacks: [], confidence: {} };
+      }
       const audio = new ort.Tensor('float32', frame, [1, FRAME]);
       const reset = new ort.Tensor('bool', Uint8Array.of(Number(fresh)), [1]);
-      const result = await session.run({ audio_chunk: audio, reset, ...state });
-      audio.dispose();
-      reset.dispose();
+      const inputs = { audio_chunk: audio, reset, ...state };
+      let result;
+      try {
+        // A reset must never mix the previous song, room check or
+        // warm-up into the first frame of the new model state.
+        if (optimized) {
+          const mag = frameSpectrum(frame, fresh ? null : state.audio_buffer.data);
+          inputs.sqrt = new ort.Tensor('float32', mag, [1, mag.length, 1]);
+        }
+        result = await session.run(inputs);
+      } finally {
+        audio.dispose();
+        reset.dispose();
+        inputs.sqrt?.dispose();
+      }
       const active = [], attacks = [], confidence = {};
       const keys = result.previous_output_out.data;
       if (result.signal_active.data[0]) {

@@ -40,6 +40,19 @@ The lab uses the MIT-licensed [ONNX Runtime Web](https://onnxruntime.ai/docs/tut
 
 When microphone practice begins or you start the lab test, GitHub supplies the 71,955,821-byte model and jsDelivr supplies the 13,552,777-byte runtime. These hosts see ordinary download requests. The lab verifies pinned SHA-256 hashes before use. See [licences](licences.txt) and [files](assets.js). The licences permit commercial use with conditions including retaining notices. Review training-data provenance, hosting terms and third-party notices before commercial distribution. For production, host versioned assets under our own control and budget for bandwidth.
 
+### Timing and model checks
+
+The lab and song practice run the same model in a worker. The original export computes a 2,048-point spectrum by multiplying samples by a large table of sine and cosine values. The worker uses a fast Fourier transform (FFT) for that step. It reads 1,536 samples from the model’s existing history and 512 new ones. On reset it uses zeros for the history. A periodic Hann window and unscaled magnitudes match the export. Floating-point rounding can differ.
+
+The worker checks the source files, builds the smaller graph in memory and verifies its own SHA-256 digest before opening it. The model weights, frame clock and download size stay the same. If conversion or loading fails, the worker opens the original verified graph. The lab’s **Copy test results** includes the spectrum method. During extended quiet the worker also follows the graph’s silence gate. It keeps the rolling samples and counter current and resumes the full calculation as soon as the signal reaches the graph’s threshold.
+
+The following checks use the three pinned local model files. The first check needs Python with ONNX 1.20.1 and independently rebuilds the graph. The second uses the development drills described in the [acoustic checks](acoustic.md#did-the-upper-key-sound-again). It compares both paths on the same inputs, alternates the run order and checks resets and resumption after a pause. Run on an idle device. Frame processing time excludes microphone buffering and worker scheduling.
+
+```sh
+python3 tools/check-spectrum-model.py /path/to/model-files/online.onnx
+node test/integration/listener-speed.mjs /path/to/model-files ../octave-interruptions
+```
+
 ## Real pianos and phone recordings
 
 [Current song results](acoustic.md#current-development-results) are 282/304 and 233/250 on two reused concert sets. The [held-key check](acoustic.md#was-the-key-struck-again) prevented one false advance on each set. The 98% reliability target remains open. A [private phone replay](acoustic.md#private-phone-replay) can use a physical key log to score fresh recordings offline.

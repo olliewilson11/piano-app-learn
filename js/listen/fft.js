@@ -64,12 +64,22 @@ export function component(samples, sampleRate, hz) {
  * Returns nfft/2 + 1 values, scaled so a steady tone of amplitude A peaks at A.
  */
 export function fftMag(samples, nfft) {
+  return windowedMagnitude(samples, nfft);
+}
+
+// The transcription model uses a periodic Hann window and unscaled
+// magnitudes. The acoustic listener uses a normalised Blackman window.
+export function windowedMagnitude(samples, nfft, window, scale = 1) {
   if (nfft < 2 || (nfft & (nfft - 1)) !== 0) throw new Error('nfft must be a power of two');
   const n = Math.min(samples.length, nfft);
+  if (!window) {
+    const win = blackman(n);
+    window = win.values;
+    scale = win.sum > 0 ? 2 / win.sum : 0;
+  }
   const { cos, sin, rev } = tableFor(nfft);
-  const win = blackman(n);
   const re = new Float64Array(nfft), im = new Float64Array(nfft);
-  for (let i = 0; i < n; i++) re[rev[i]] = samples[i] * win.values[i];
+  for (let i = 0; i < n; i++) re[rev[i]] = samples[i] * window[i];
 
   for (let size = 2; size <= nfft; size <<= 1) {
     const half = size >> 1, step = nfft / size;
@@ -85,7 +95,6 @@ export function fftMag(samples, nfft) {
   }
 
   const out = new Float32Array((nfft >> 1) + 1);
-  const scale = win.sum > 0 ? 2 / win.sum : 0;
   for (let k = 0; k < out.length; k++) out[k] = Math.hypot(re[k], im[k]) * scale;
   return out;
 }

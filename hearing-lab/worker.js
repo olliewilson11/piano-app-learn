@@ -89,7 +89,7 @@ async function benchmark(examples) {
     send('example', { count: rows.length });
   }
   test = false;
-  send('results', { timings, rows });
+  send('results', { timings, rows, optimized: listener.optimized });
 }
 
 async function handle({ type, id, examples, sampleRate, block, seq, warmup }) {

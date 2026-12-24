@@ -59,7 +59,7 @@ test('live checks keep matching readings together and never tell the listener wh
           if (type === 'load') send({ type: 'ready' });
           if (type === 'benchmark') {
             window.clip = examples[0].samples;
-            send({ type: 'results', rows: [], timings: [10] });
+            send({ type: 'results', rows: [], timings: [10], optimized: true });
           }
           if (type !== 'block') return;
           const through = seq * 1024 / 44.1;
@@ -116,6 +116,7 @@ test('live checks keep matching readings together and never tell the listener wh
     await page.locator('#mic').tap();
     await page.locator('#copy').tap();
     const report = await page.evaluate(() => window.report);
+    assert.match(report, /Spectrum · FFT/);
     assert.match(report, /Live · C major · Without G4/);
     assert.match(report, /A4 reference · 440 Hz · Sample rate · 44100 Hz/);
     assert.match(report, /Live · C major · Without C4/);

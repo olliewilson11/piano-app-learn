@@ -16,6 +16,42 @@ In the original [C, F and G study](#original-three-chord-study), a fresh run of 
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
 
+### Does faster processing change the detected notes?
+
+We replayed 603 local development clips through the [FFT input](README.md#timing-and-model-checks) and compared them with the original graph’s saved model readings. All 31,879 frames had identical active notes and attacks. Reported onset scores differed on 193 frames. The largest difference was 0.0001. The lab’s verification, first song verdict, heard pitches and whether the song ever advanced agreed across all 625 decisions. The upright recordings each contributed two decisions.
+
+| Development input | Complete chords accepted | Incomplete chords accepted in error |
+| --- | ---: | ---: |
+| Interrupted samples, including soft repeats | 245/312 | 13/78 omitted, 33/78 held |
+| Concert C, F and G excerpts | 37/37 | 0/18 omitted, 0/16 held |
+| Individual phone sample mixes | 8/14 regular repeats, 5/14 quiet repeats | 0/14 held |
+| Selected upright triads | 22/22 | 0/22 omitted |
+
+These are first song verdicts. The comparison checks that reducing computation preserved the observed behaviour. The clips have already been used for development, and the phone samples were mixed from individual keys. This gives no new estimate of accuracy on unfamiliar instruments.
+
+### How much faster is the listener?
+
+We alternated the original and FFT versions on 18 of the development drills, using the same ONNX WebAssembly runtime under Node. Each run compared 786 frames per version. The input supplies 32 ms of audio per frame. Times below measure processing, excluding sound capture and scheduling delays.
+
+| Run | Original mean | FFT mean | Original 95th percentile | FFT 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 34.94 ms | 24.22 ms | 58.43 ms | 44.69 ms |
+| 2 | 27.57 ms | 17.45 ms | 47.09 ms | 31.24 ms |
+
+Both runs agreed on active notes and attacks. In the first run a separate quiet-input test detected a rounding difference of 0.0001 in an onset score before the model closed its silence gate. The second run measured those differences separately. All closed-gate outputs matched exactly, as did the active notes and attacks on resuming play. Processing the 34 frames after the gate closed took 0.55 ms per frame on average, down from 18.32 ms. These are measurements on a shared development machine. The slower run still exceeded 32 ms at the 95th percentile.
+
+### Does the player keep up in WebKit?
+
+We compared the song player at `b3eece0` with the FFT version in desktop WebKit at iPhone size, using a virtual microphone. We ran each pair separately, reversing the order for the middle pair. Each run starts with an extra key and a two-hand retry. It then tests a single key or a complete octave, followed by another complete octave. The timings below are the mean and 95th percentile in ms per 32 ms frame for the first worker session. A failed run can end sooner or restart the worker.
+
+| Octave test | Previous | FFT |
+| --- | --- | --- |
+| G3 only, then both keys | Recovering before the retry (41.0 / 68) | Passed (19.4 / 35) |
+| G4 only, then both keys | Passed (27.4 / 69) | Passed (23.2 / 51) |
+| G3 and G4 twice | Missed the repeat (32.1 / 64) | Missed the repeat (24.7 / 68) |
+
+In a separate set of three FFT runs, the G3-only scenario timed out on the initial two-hand retry before reaching the octave. The other two runs passed. Across both sets, four of six FFT runs completed. The earlier [pre-FFT runs](#what-happened-in-the-song-player) also showed variation. All 16 Chromium browser checks passed on the update. Physical iPhone performance remains unmeasured.
+
 ### Did the upper key sound again?
 
 A C3 can make C4 appear to be present, even if the player only struck C3. If C4 was already ringing, a loud new bass can also make it sound as though C4 was struck again. Two checks now help the lab and song practice deal with this.
