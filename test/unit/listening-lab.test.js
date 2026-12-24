@@ -215,6 +215,38 @@ test('a bare octave cannot advance on a bass-only onset even with strong overton
   }
 });
 
+test('an isolated octave can have a distinct upper peak below the hard attack threshold', () => {
+  const reading = { at: 250, type: 'overlap', heard: [55] };
+  const bass = { ...hit(416, [55], { 67: .08 }), active: [55] };
+  const tail = { ...hit(448, [], { 67: .45 }), active: [55] };
+  const levels = [.2, 1, .18, .54, .12];
+  const check = (later, event = reading, frames = [bass, tail]) =>
+    reviewChord([55, 67], event, frames, at => ({
+      peaks: (at === 416 ? levels : later).map((a, i) => ({ f: 196 * (i + 1), a })),
+    }), [[55], [67]]).complete;
+  assert.equal(check(levels), true);
+  assert.equal(check([1, .4, .3, .2, .1]), false);
+  assert.equal(check([.2, 1, 0, .54, .12]), false); // no third harmonic of the bass
+  assert.equal(check([]), false);
+  assert.equal(check(levels, { ...reading, missing: [67] }), false);
+  assert.equal(check(levels, { ...reading, verdict: 'wrong' }), false);
+  assert.equal(check(levels, reading, [bass, { ...tail, active: [] }]), false);
+  assert.equal(check(levels, reading, [bass, { ...tail, at: 480 }]), false);
+  assert.equal(check(levels, reading, [{ ...bass, confidence: { 55: .99 } }, tail]), false);
+});
+
+test('a ringing bass can trigger a spurious sustained octave with weak upper harmonics', () => {
+  const prior = { ...hit(320, []), active: [55, 62] };
+  const onset = { ...hit(416, [55, 67], { 67: .65 }), active: [55, 67] };
+  const frames = [prior, onset, ...[448, 480].map(at => ({ ...hit(at, []), active: [55, 67] }))];
+  const read = (sustain = .2) => reviewChord([55, 67], { at: 250, type: 'overlap', heard: [55] },
+    frames, at => ({ peaks: [1, .5, .35, at === 512 ? sustain : .2].map((a, i) => ({ f: 196 * (i + 1), a })) }));
+  assert.deepEqual(read().unresolved, [67]);
+  assert.equal(read(.5).complete, true);
+  onset.confidence[67] = .96;
+  assert.equal(read().complete, true);
+});
+
 test('a sustained upper attack can verify a bare octave split between the hands', () => {
   const keys = [55, 67];
   const attack = { ...hit(416, keys, { 67: .62 }), active: keys };
@@ -440,6 +472,40 @@ test('a held C cannot borrow two overtones from fresh E and G strikes', () => {
   assert.deepEqual(listen().unresolved, [48]);
   peaks.push({ f: 261.63, a: .3 });
   assert.equal(listen().complete, true);
+});
+
+function ringingKey(key) {
+  return Array.from({ length: 10 }, (_, i) => ({ ...hit(64 + i * 32, []), active: [key] }));
+}
+
+test('a long-held upper C needs a fresh attack when bass overtones swell around it', () => {
+  const keys = [48, 60, 64];
+  const history = ringingKey(60);
+  const c = { f: 261.63, a: .4 };
+  const peaks = [c, { f: 523.25, a: 1 }, { f: 784.88, a: .3 }];
+  const listen = (early, strike = hit(416, [48, 64], { 60: .20 }), heard = [48, 64]) =>
+    reviewChord(keys, { ...overlap, heard }, [...history, strike],
+      t => ({ peaks: t < 150 ? early : t < 300 ? [c] : peaks }));
+  assert.deepEqual(listen([c]).unresolved, [60]);
+  assert.equal(listen([c], hit(416, keys)).complete, true);
+  assert.equal(listen([c], undefined, keys).complete, true);
+  assert.equal(listen([]).complete, true);
+  assert.equal(listen([{ f: 264, a: .4 }]).complete, true);
+  history[4].active = []; // the earlier C ended before this one
+  assert.equal(listen([c]).complete, true);
+  history.splice(4, 1); // a silent frame may be absent from the worker reply
+  assert.equal(listen([c]).complete, true);
+});
+
+test('a weak repeat over sustained E needs independent growth beyond the first window', () => {
+  const frames = [...ringingKey(64), hit(416, [60], { 64: .19 })];
+  const c = { f: 261.63, a: 1 }, e = { f: 329.63, a: .2 };
+  const listen = tail => reviewChord([60, 64], { ...overlap, heard: [60] }, frames, t => ({
+    peaks: t < 300 ? [{ ...e, a: .04 }] : t === 416 ? [c, e, { f: 659.25, a: .15 }] : tail,
+  }));
+  assert.deepEqual(listen([c]).unresolved, [64]);
+  assert.equal(listen([c, e]).complete, true);
+  assert.equal(listen(undefined).complete, true); // unavailable spectrum
 });
 
 test('a quiet repeat needs its own rising fundamental, two onset frames and clear neighbours', () => {

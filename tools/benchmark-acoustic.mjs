@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { assets, verify } from '../hearing-lab/assets.js';
 import { createListener, resampler, FRAME_MS } from '../hearing-lab/model.js';
 import { modelRate } from '../js/listen/combined.js';
-import { byOutcome, feedbackResult, fifthTrials, independentPairs, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from './listener-metrics.mjs';
+import { byOutcome, controlKind, feedbackResult, fifthTrials, independentPairs, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from './listener-metrics.mjs';
 import { matchedDecision, octaveDrillResult, passageResult, replayListener } from './replay-listener.mjs';
 
 const [modelDir, directory, ...args] = process.argv.slice(2);
@@ -81,6 +81,16 @@ const melodyStats = {
 };
 if (melodyTest && !rows.some(row => row.melody)) throw Error('Prepare paired-train with melody labels first');
 const paired = rows.length > 0 && rows.every(r => r.control && r.error);
+if (paired) {
+  for (const row of rows) {
+    const kind = controlKind(row);
+    if (!kind) throw Error('Expected exactly one key change in the control for ' + row.file);
+    if (kind !== row.error) {
+      console.warn('Reclassified %s control as %s for %s', row.error, kind, row.file);
+      row.error = kind;
+    }
+  }
+}
 if (options.includes('--require-98') && !independentPairs(rows)) {
   throw Error('Use a paired test manifest with independent recordings for --require-98');
 }

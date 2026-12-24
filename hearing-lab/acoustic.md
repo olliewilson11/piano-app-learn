@@ -2,12 +2,12 @@
 
 ## Current development results
 
-**We have yet to demonstrate 98% reliability on unheard performances.** The concert replays below each recovered one correct chord that the previous release (`c259ed8`) marked wrong. No other first verdict changed in these three paired sets. The recordings have all been used before.
+**We have yet to demonstrate 98% reliability on unheard performances.** On each concert replay, the new held-key check stopped one false advance on a missing key. No other first verdict changed from `23cb5e6` in these three paired sets. All recordings have been used before.
 
 | Song practice | Correct decisions | Missed correct chords | Passed omissions | Passed extras | Passed held keys | Passed substitutions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Concert validation | 232/250 | 14/125 | 3/43 | 1/31 | 0/18 | 0/33 |
-| Concert regression | 281/304 | 16/152 | 2/44 | 5/55 | 0/18 | 0/35 |
+| Concert validation | 233/250 | 14/125 | 2/43 | 1/31 | 0/18 | 0/33 |
+| Concert regression | 282/304 | 16/152 | 1/43 | 5/55 | 0/19 | 0/35 |
 | Isolated upright triads | 238/238 | 0/119 | 0/62 | 0/31 | — | 0/26 |
 
 The validation misses include nine wrong verdicts and five ungraded retries. The regression misses include ten wrong verdicts and six retries. All trials produced a response. The lab passed one additional extra key on validation. These comparisons replayed the pinned WebAssembly predictions with the same microphone block sizes and first-response scoring.
@@ -15,6 +15,14 @@ The validation misses include nine wrong verdicts and five ungraded retries. The
 In the original [C, F and G study](#original-three-chord-study), a fresh run of the model on the same recordings verified 11/11 C, 15/15 F and 11/11 G chords. Both the lab and song practice withheld credit in 18/18 cases with the top key absent and 16/16 with it held. The song player also accepted all 12 complete phone-sample mixes and rejected all 12 without the top note.
 
 Even the upright replay has only 119 correct targets and 119 controls from one instrument. With zero errors, the one-sided 95% lower bound for each rate is 97.5% under the independence assumption. The recordings share pitches and microphones. The last [independent paired concert test](#last-independent-paired-test-at-d6c92cd) remains separate.
+
+### Was the key struck again?
+
+An old note can grow louder when a new chord excites the strings. For weak, disputed attacks the listener checks whether the note was active for at least eight prior model frames without a fresh strike. It looks for a new pitch component that lasts beyond the initial noise and cannot be explained by the other keys. If a lower key could account for the whole sound of an upper key, it looks for a component that continues at a similar level and pitch across four windows. This uses the local audio buffer without waiting for additional sound.
+
+We screened 2,277 previously used training excerpts, then replayed 42 selected excerpts from 40 performances with the pinned model predictions. The song player accepted all 42 correct targets on both versions. It accepted 2/13 held keys, down from 13/13, and 4/30 omissions, down from 29/30. The other previously unanswered omission received a response withholding credit. Selection favoured changes between versions. These numbers explain the fix and cannot estimate accuracy on new performances.
+
+We also checked the labels against the original physical key records. An omission counts as a held key if the score requests a new strike on a key already down. This corrected one regression label and four training labels without changing the audio, target pitches or overall score. Substitutions still require one extra and one absent pitch. Older results below retain their original categories.
 
 ### When one hand leads the other
 
@@ -24,7 +32,7 @@ During a phrase, a faint onset estimate without sustained model activity or acou
 
 We screened 2,277 previously used training excerpts for cases where an early version of these changes affected the result. We then replayed both the previous and revised listener through song practice on 189 selected excerpts from 168 performances, including the correct target for each. This selection favours changed decisions and overlaps other development tests. It cannot estimate general accuracy.
 
-| Targeted song replay | Previous | Revised |
+| Earlier targeted song replay | `c259ed8` | `23cb5e6` |
 | --- | ---: | ---: |
 | Correct chord accepted | 184/189 | 187/189 |
 | Missing key accepted | 135/137 | 26/137 |
@@ -33,17 +41,37 @@ We screened 2,277 previously used training excerpts for cases where an early ver
 
 No correct advance was lost. Of the 146 false advances prevented, 145 received a response withholding credit. One omission went unanswered. A missing response counts as a failure on either type of trial.
 
-The broader 640-performance training replay gave **1,201/1,280** correct practice decisions, unchanged from `c259ed8`. It missed 50 complete chords and passed 7/216 omissions, 9/169 extras, 2/96 held keys and 0/159 substitutions. Four of the misses and 11 additional control failures were non-responses. This replay and the following [repeat diagnostic](#repeated-and-held-keys) used the existing offline model predictions. They overlap and should be read separately.
+The broader 640-performance training replay gave **1,201/1,280** correct practice decisions, unchanged from `23cb5e6`. It missed 50 complete chords and passed 7/212 omissions, 9/169 extras, 2/100 held keys and 0/159 substitutions. Four of the misses and 11 additional control failures were non-responses. This replay and the following [repeat diagnostic](#repeated-and-held-keys) used the existing offline model predictions. They overlap and should be read separately.
 
 | Song practice on repeated notes | Trials | Advanced | Wrong verdict | Ungraded retry | No response |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Correct chord with a repeat | 238 | 209 | 15 | 10 | 4 |
 | Extra repeated key | 455 | 67 | 223 | 132 | 33 |
-| Held key instead of a fresh attack | 665 | 18 | 530 | 109 | 8 |
+| Held key instead of a fresh attack | 665 | 15 | 530 | 112 | 8 |
 
-Compared with `c259ed8`, three extra repeats changed from false passes to a wrong verdict or ungraded retry. Two more changed from no response to a wrong verdict. No other song outcome changed in the repeat diagnostic.
+Compared with `23cb5e6`, three held keys changed from false advances to ungraded retries. No other song outcome changed in the repeat diagnostic.
 
 The [phone repeat exercise](#can-the-listener-hear-a-repeat-in-a-phone-sample-mix) still passed only 8/14 full repeats and 5/14 quiet repeats, with 0/14 false advances on omitted repeats. Single-key mixes do not measure how well a phone captures a pianist. On [18 original phone excerpts](#original-phone-recordings), song practice agreed with just two proposed targets. There is no independent record of the keys pressed, so the other 16 disagreements cannot be classified as errors.
+
+### When only the bass registers
+
+In one simulated WebKit song run, G3 alone correctly left the marker in place. The following G3 and G4 also failed to advance. At the deadline the worker was 16 blocks behind. Even after it caught up, the estimate for G4 peaked one frame after G3 and the model never reported G4 as active.
+
+For an isolated, ungraded octave where the mic heard just the lower key, the listener can use an upper estimate spanning two model frames. It requires a strong bass attack, a distinct later peak, evidence for both strings and two strong upper harmonics in two windows 96 ms apart. In a phrase, a simultaneous upper reading can instead be caused by the bass alone. If the lower string still dominates in both windows, the player withholds credit for that disputed octave.
+
+To isolate the model timing, we used 23 previous virtual microphone runs of the same song. We shifted the start of the model clock by 0, 8, 16 and 24 ms on 22 runs and by every whole millisecond from 0 through 31 on the missed example. We supplied the same ambiguous mic reading of G3 to both versions for each attempt. On this deliberately difficult check, accepted complete octaves rose from 125 to 129 of 136 and false passes fell from six to two of 104 single keys. These outcomes share both the audio and the instrument. The separate 384 [octave drills](#repeated-bass-and-octave-drills) and 117 previously tested two-key octave cases showed no changes.
+
+We then replayed the **same 120 variations** through the practice engine with its own microphone decisions, score changes and simulated on-time worker delivery. Both versions stopped on the initial extra key and advanced on its correction in all 120 replays. A successful sequence must also stay on the right score position through both following attempts.
+
+| Song sequence | Before the octave change | After |
+| --- | ---: | ---: |
+| All steps correct | 103/120 | 111/120 |
+| Missed complete octave | 11/136 | 7/136 |
+| Advanced on one key | 6/104 | 2/104 |
+
+All eight changes came from timing variations of the same missed example. The other 22 runs produced no gains or losses. We used local model predictions and saved virtual microphone input for this development check. It cannot measure accuracy across players or phones.
+
+In six further live runs with WebKit and a virtual microphone, four completed the [song retry](#reproducing-the-song-retry). One displayed only G3 at the first three-note check. Another correctly stopped on G4 alone but heard only G3 on the following full octave. The worker still showed as active. These intermittent misses remain open. The integration test now prints recent changes to the score cue, heard notes, feedback and listener status on failure.
 
 ### What happens when the worker falls behind?
 
@@ -264,7 +292,9 @@ Of the same 640 training performances, 477 have at least one repeated or held ke
 * For each repeated key, remove it from the score. The player has now pressed an extra key.
 * For each different key already down when the chord starts, add it to the score. A required new attack is missing even if the old note is still audible.
 
-| Song practice | Trials | Advances at `af164af` | Advances now | Wrong verdicts now | Ungraded retries now | No response now |
+This table records the earlier comparison at `b8abadc`. See [current results](#current-development-results) for the latest repeat replay.
+
+| Song practice | Trials | Advances at `af164af` | Advances at `b8abadc` | Wrong verdicts | Ungraded retries | No response |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Correct chord with a repeat | 238 | 210 | 210 | 15 | 10 | 3 |
 | Extra repeated key | 455 | 88 | 76 | 220 | 130 | 29 |
@@ -548,6 +578,27 @@ Complete sequences improved from 139 to 148 of 192. The other 192 sequences prod
 python3 tools/prepare-acoustic.py octave-drills ../octave-drills
 node tools/benchmark-acoustic.mjs /path/to/model-files ../octave-drills --details
 ```
+
+## Private phone replay
+
+Use this offline check for acoustic piano sessions with independent records of physical key presses. The tools require Python 3, Node and the pinned model files. Nothing is sent to the app. Keep recordings, key logs, prepared excerpts and reports private and outside the repository.
+
+1. Use one consented performance per session. Record the piano from the phone in its usual position. Collect the actual key-down and key-up times independently, for example from piano key sensors. A written score, an intended fingering or a transcription inferred from the recording cannot establish which keys moved. Capture pedal separately if needed. The held-key label follows the key release.
+2. Align the key log to the WAV clock using independent sync marks at the start and end. Check drift before testing. Save a 44.1 or 48 kHz mono or stereo PCM16 file and matching UTF-8 CSV under the same stable, anonymous session ID, for example `take01.wav` and `take01.csv`. Use the header `down_ms,up_ms,key`, followed by one row per press with integer milliseconds from WAV start and MIDI key number. Use a separate directory for each cohort.
+3. Freeze the listener revision, tuning, participant and session list, device groups and scoring criteria before opening the holdout. Keep people, instruments and sessions used for development separate. Never split a take into multiple independent trials. Avoid choosing clips by ear or based on detector output.
+
+```sh
+python3 test/integration/phone-pairs.py
+python3 tools/prepare-acoustic.py phone-pairs ../dev-pairs --recordings ../phone-dev
+python3 tools/prepare-acoustic.py phone-pairs ../test-pairs --recordings ../phone-test --holdout --exclude ../dev-pairs
+node tools/benchmark-acoustic.mjs ../ml ../test-pairs --require-98
+```
+
+Use a new output directory each time. Repeat `--exclude` for other prior phone sets. Preparation checks for duplicate session IDs, key logs, source audio and excerpts. It chooses one chord and one altered score deterministically from each key log using the concert [protocol](#protocol). Allow at least 1.3 seconds before the chord and one second after it. The preparer stops on an invalid session. Report exclusions and reasons before scoring. Digests cannot establish independence, correct alignment, device provenance or whether edited recordings have been used before.
+
+Score complete chords and controls separately. Report held keys, omissions, substitutions, extras, retries and missing responses. The [reliability gate](#protocol) needs at least 149 independent pairs even with zero errors. Replaying a phone recording tests the signal it captured. Live Safari scheduling and microphone processing need a separate device check.
+
+We checked the import path using four existing simultaneous [phone sample mixes](#original-phone-recordings) with a longer silent lead-in, two mono and two stereo. Song practice accepted three of four complete targets, missed an F-sharp chord and accepted an extra G4 over C3. It rejected the other three controls. Varying the attack between 1,260 and 1,284 ms in 8 ms steps reproduced both problems at all four offsets. These mixes exercise the file format and timing. They supply no new performance evidence.
 
 ## Original phone recordings
 

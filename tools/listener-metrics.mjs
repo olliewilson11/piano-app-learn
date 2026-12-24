@@ -58,11 +58,30 @@ export function byOutcome(totals) {
   return sums;
 }
 
+// A preset can ask for a pitch already held down. Classify the actual
+// difference, including in older manifests which called this an omission.
+export function controlKind({ keys, control, held, error }) {
+  const valid = a => Array.isArray(a) && a.every(k => Number.isInteger(k) && k >= 21 && k <= 108) &&
+    new Set(a).size === a.length;
+  if (!valid(keys) || !valid(control) || !keys.length || !control.length ||
+      (held !== undefined && (!valid(held) || held.some(k => keys.includes(k))))) return;
+  const absent = control.filter(k => !keys.includes(k));
+  const extra = keys.filter(k => !control.includes(k));
+  if (extra.length === 1 && absent.length === 1) return 'substitute';
+  if (extra.length === 1 && !absent.length) return 'extra';
+  if (!extra.length && absent.length === 1) {
+    if (held === undefined) return ['held', 'omit'].includes(error) ? error : undefined;
+    return held.includes(absent[0]) ? 'held' : 'omit';
+  }
+}
+
 export function independentPairs(rows) {
   if (!rows.length || rows.some(r => !r.path || !r.sha256 || r.split !== 'test' || r.kind !== 'complete' ||
-      !r.keys?.length || !r.control?.length || !r.error || r.error === 'complete')) return false;
-  return new Set(rows.map(r => r.path)).size === rows.length &&
-    new Set(rows.map(r => r.sha256)).size === rows.length;
+      !r.error || controlKind(r) !== r.error || (['held', 'omit'].includes(r.error) && !r.held))) return false;
+  const unique = field => rows.every(r => r[field]) && new Set(rows.map(r => r[field])).size === rows.length;
+  if (rows.some(r => r.group === 'phone') &&
+      (!rows.every(r => r.group === 'phone') || !unique('sourceHash') || !unique('logHash'))) return false;
+  return unique('path') && unique('sha256');
 }
 
 // Count named errors separately from advancement. A retry without a

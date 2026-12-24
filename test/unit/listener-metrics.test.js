@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byOutcome, feedbackResult, fifthTrials, independentPairs, lower95, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from '../../tools/listener-metrics.mjs';
+import { byOutcome, controlKind, feedbackResult, fifthTrials, independentPairs, lower95, octaveTrials, pairedMetrics, practiceOutcome, repeatTrials } from '../../tools/listener-metrics.mjs';
 import { matchedDecision, octaveDrillResult, passageResult } from '../../tools/replay-listener.mjs';
 
 test('octave drills count blocked starts, premature advances and late false passes', () => {
@@ -91,6 +91,31 @@ test('multi-room results include every recording and reject duplicates in the re
     assert.equal(result.falsePasses, 1);
     assert.equal(result.accuracy, .5);
   }
+});
+
+test('paired controls distinguish a held key from an omission without changing the target', () => {
+  const row = { path: 'A', sha256: 'a', split: 'test', kind: 'complete', keys: [60, 64],
+    control: [48, 60, 64], error: 'omit' };
+  assert.equal(controlKind(row), 'omit');
+  assert.equal(independentPairs([row]), false); // no record of held pitches
+  assert.equal(independentPairs([{ ...row, held: [] }]), true);
+  assert.equal(controlKind({ ...row, held: [48] }), 'held');
+  assert.equal(controlKind({ ...row, held: [48], control: [48, 60] }), 'substitute');
+  assert.equal(independentPairs([{ ...row, error: 'held', held: [48] }]), true);
+  for (const control of [[60, 64], [48, 64, 67], [60, 64, 64], [60, 64, 120]]) {
+    assert.equal(controlKind({ ...row, control }), undefined);
+  }
+  assert.equal(controlKind({ ...row, held: [60] }), undefined);
+});
+
+test('a phone holdout cannot reuse an entire take or a key log, or pool concert recordings', () => {
+  const a = { group: 'phone', path: 'A', sha256: 'a', sourceHash: 'take1', logHash: 'log1',
+    split: 'test', kind: 'complete', keys: [48, 60], control: [60], error: 'extra' };
+  const b = { ...a, path: 'B', sha256: 'b', sourceHash: 'take2', logHash: 'log2' };
+  assert.equal(independentPairs([a, b]), true);
+  assert.equal(independentPairs([a, { ...b, sourceHash: 'take1' }]), false);
+  assert.equal(independentPairs([a, { ...b, logHash: 'log1' }]), false);
+  assert.equal(independentPairs([a, { ...b, group: 'concert' }]), false);
 });
 
 test('feedback counts partial, absent and misleading corrections separately from right guidance', () => {

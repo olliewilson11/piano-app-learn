@@ -22,8 +22,9 @@ for (const asset of assets) {
 
 const browser = await webkit.launch({ executablePath: process.env.WEBKIT_EXECUTABLE_PATH });
 const server = await serve('', fixtures);
+let page;
 try {
-  const page = await browser.newPage(devices['iPhone 13']);
+  page = await browser.newPage(devices['iPhone 13']);
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
   if (mode === '--stall') await page.addInitScript(() => {
@@ -59,6 +60,21 @@ try {
   await tap('Free play Auld Lang Syne');
   await page.locator('.cue').waitFor();
   await page.evaluate(async () => {
+    // Distinguish a missing attack from a late readout or a worker
+    // recovery on a failed run. This test uses only the virtual input.
+    window.songTrace = [];
+    const start = performance.now();
+    const observe = () => {
+      const state = [document.querySelector('.coach-button')?.dataset.listener,
+        ...['.cue', '.heard', '.feedback'].map(s => document.querySelector(s)?.textContent)].join(' | ');
+      if (state !== window.songTrace.at(-1)?.state) {
+        window.songTrace.push({ ms: Math.round(performance.now() - start), state });
+      }
+    };
+    new MutationObserver(observe).observe(document.body, {
+      subtree: true, attributeFilter: ['data-listener'], childList: true, characterData: true,
+    });
+    observe();
     const audio = new AudioContext();
     const input = audio.createMediaStreamDestination();
     window.track = input.stream.getAudioTracks()[0];
@@ -148,6 +164,10 @@ try {
   assert.deepEqual(extras, feedback.includes('Leave out') ? { 58: 1 } : {});
   assert.deepEqual(errors, []);
   console.log('Verified the extra key, retry,', octave, 'then complete octave, and microphone shutdown.', feedback);
+} catch (error) {
+  const trace = await page?.evaluate(() => window.songTrace).catch(() => null);
+  if (trace?.length) console.table(trace.slice(-12));
+  throw error;
 } finally {
   await browser.close();
   server.closeAllConnections();

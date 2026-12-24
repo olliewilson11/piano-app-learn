@@ -100,7 +100,42 @@ export function inPhrase(keys, reading, frames, peaksAt) {
       if (i <= 3) body = true;
       if (low > .05 * top) strong = true;
     }
-    return { sustained, attack: rising >= 2 && body && strong };
+    return { sustained, rising, attack: rising >= 2 && body && strong };
+  }
+  // A lower string can explain every partial of a ringing upper key.
+  // Look for a stable line continuing from well before the new attack.
+  function continues(n) {
+    readSpectra();
+    const earlier = peaksAt(first.at - 320);
+    if (!earlier.peaks?.length || !before.peaks?.length || !after.peaks?.length || !later.peaks?.length) return false;
+    const top = Math.max(...after.peaks.map(p => p.a), ...later.peaks.map(p => p.a));
+    const hz = frequency(n);
+    for (let i = 1; i <= 9 && i * hz < 5900; i++) {
+      const trace = [earlier, before, after, later].map(w => peakAt(w, hz * i));
+      if (trace.some(p => !p || p.a < .025 * top)) continue;
+      const f = trace.map(p => p.f);
+      if (Math.max(...f) - Math.min(...f) > 1.5) continue;
+      if (Math.max(trace[2].a, trace[3].a) <= 1.3 * Math.max(trace[0].a, trace[1].a)) return true;
+    }
+    return false;
+  }
+  function sustainedBefore(n) {
+    const prior = previous.filter(f => f.at >= first.at - 352);
+    // The worker omits silent frames. A gap can hide a release. Allow
+    // for tuning correction on the 32 ms clock and the attack guard.
+    return prior.length >= 8 && first.at - prior.at(-1).at <= 70 &&
+      prior.every((f, i) => (!i || f.at - prior[i - 1].at <= 35) && f.active?.includes(n) && !f.notes.includes(n));
+  }
+  // The model can sustain a spurious upper octave after a simultaneous
+  // attack. Check whether the lower string's first and third partials
+  // still dominate both apparent components of the upper key.
+  function bassDominates(low, at) {
+    const hz = frequency(low);
+    return [at, at + 96].every(t => {
+      const s = peaksAt(t);
+      const [a, b, c, d] = [1, 2, 3, 4].map(i => amplitude(s, i * hz));
+      return b > 0 && d > 0 && a > 1.5 * b && c > d;
+    });
   }
   // Another played string might already account for the same harmonic.
   function otherOrigin(key, onset) {
@@ -209,6 +244,8 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           if (found && peak < .9 && attack(n)?.at === bass.at && reading.heard.length === 1 &&
               reading.heard[0] === n - 12) {
             found = group.filter(f => f.at > bass.at && f.at <= bass.at + 96 && f.active?.includes(n)).length >= 2;
+            if (found && peak < .8 && bass.confidence[n - 12] >= .9 && reading.type === 'overlap' &&
+                bassDominates(n - 12, bass.at)) found = false;
           }
           const high = attack(n);
           if (peak < .9 && peak >= .01 && !ringing &&
@@ -228,6 +265,8 @@ export function inPhrase(keys, reading, frames, peaksAt) {
       if (found && !upper && peak < .1 && !active(group, n) && keys.length > 1 &&
           !reading.heard.includes(n) && group.some(f => Array.isArray(f.active)) &&
           stablePartials(n)?.sustained === 0) found = false;
+      if (found && keys.length > 1 && ringing && peak < .25 && !reading.heard.includes(n) &&
+          sustainedBefore(n) && (upper ? continues(n) : stablePartials(n)?.rising === 0)) found = false;
       (found ? heard : unresolved).push(n);
     } else {
       // A real extra may be struck again under pedal. Require the

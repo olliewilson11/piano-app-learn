@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 import wave
 import zipfile
@@ -101,7 +102,15 @@ def maestro(root):
 def attacks(score, duration):
     notes = sorted((n.time, n.pitch, n.velocity, n.duration)
                    for tr in score.tracks for n in tr.notes)
+    yield from attack_groups(notes, duration)
+
+
+def attack_groups(notes, duration):
+    releases = {}
     for i, (t, _, _, _) in enumerate(notes):
+        if i:
+            start, key, _, length = notes[i-1]
+            releases[key] = start + length
         if t < 1.3 or t > duration - 1:
             continue
         if i and round(t - notes[i-1][0], 4) < .30:
@@ -115,8 +124,8 @@ def attacks(score, duration):
         keys = sorted(n[1] for n in notes[i:j])
         if keys[0] < 36 or keys[-1] > 88 or len(set(keys)) < len(keys):
             continue
-        held = sorted({p for start, p, _, length in notes[max(0, i-100):i]
-                       if start + length > t and p not in keys and 36 <= p <= 88})
+        held = sorted(p for p, end in releases.items()
+                      if end > t + 1e-9 and p not in keys and 36 <= p <= 88)
         # Repeated attacks and keys already held down are different tests.
         # Leave 300 ms of context before the first strike in the excerpt.
         repeated = sorted({p for start, p, _, _ in notes[max(0, i-100):i]
@@ -135,14 +144,86 @@ def contrast(name, keys, held):
         return 'extra', rest
     if choice == 1:
         step = 1 if h[1] % 2 else -1
-        other = next(key + d * step for d in (1, -1, 2, -2)
+        other = next(key + d * step for n in range(1, 6) for d in (n, -n)
                      if key + d * step not in keys and key + d * step >= 36)
         return 'substitute', sorted(rest + [other])
     if choice == 3 and held:
         return 'held', sorted(keys + held[:1])
     options = list(dict.fromkeys(k+d for k in keys for d in (3, 4, 7, 12, 19, -12, -7, -3, -4)
                                  if 36 <= k+d <= 88 and k+d not in keys))
-    return 'omit', sorted(keys + [options[h[2] % len(options)]])
+    other = options[h[2] % len(options)]
+    return ('held' if other in held else 'omit'), sorted(keys + [other])
+
+
+def phone_notes(path, duration):
+    """Read physical key-down/up times already aligned to the recording clock."""
+    with path.open(encoding='utf-8-sig', newline='') as f:
+        reader = csv.reader(f)
+        if next(reader, []) != ['down_ms', 'up_ms', 'key']:
+            raise ValueError('Expected down_ms,up_ms,key in each key log')
+        events = sorted(tuple(map(int, row)) for row in reader)
+    last = {}
+    notes = []
+    for start, end, key in events:
+        if not (21 <= key <= 108 and last.get(key, 0) <= start < end <= duration * 1000):
+            raise ValueError('Invalid key, overlapping press or timestamp outside the WAV')
+        last[key] = end
+        notes.append((start / 1000, key, None, (end - start) / 1000))
+    return notes
+
+
+def prepare_phone_pairs(recordings, output, holdout=False, exclude=()):
+    """Offline only. Take one labelled attack per session before running either listener."""
+    if output.exists() or Path(__file__).resolve().parents[1] in output.resolve().parents:
+        raise ValueError('Choose a new private output directory outside the repository')
+    sources = sorted(recordings.glob('*.wav'))
+    if not sources or {p.stem for p in sources} != {p.stem for p in recordings.glob('*.csv')}:
+        raise ValueError('Supply one .wav and matching .csv per session')
+    seen = set()
+    for prior in exclude:
+        for row in json.loads((prior / 'manifest.json').read_text()):
+            seen.update([row['path'], row['sha256'], row['sourceHash'], row['logHash']])
+    records = []
+    with TemporaryDirectory(dir=output.parent) as scratch:
+        root = Path(scratch)
+        (root / 'excerpts').mkdir()
+        for path in sources:
+            session = digest(path.stem.encode())
+            with wave.open(str(path), 'rb') as wav:
+                sr, count, channels = wav.getframerate(), wav.getnframes(), wav.getnchannels()
+                if channels not in (1, 2) or wav.getsampwidth() != 2 or sr not in (44100, 48000):
+                    raise ValueError('Use a mono or stereo PCM16 WAV at 44100 or 48000 Hz')
+                notes = phone_notes(path.with_suffix('.csv'), count / sr)
+                choices = list(attack_groups(notes, count / sr))
+                if not choices:
+                    raise ValueError('No eligible chord in session ' + session[:12])
+                # Select by log alone. A rename or format conversion cannot reroll the target.
+                token = digest(json.dumps(notes).encode())
+                t, after, keys, held, _, _ = choices[int(token[:16], 16) % len(choices)]
+                error, control = contrast(token, keys, held)
+                source = hashlib.sha256()
+                while block := wav.readframes(sr):
+                    source.update(block)
+                if wav.tell() != count:
+                    raise ValueError('Truncated phone recording')
+                first = round((t - 1.26) * sr)
+                last = round((t + min(.79, after - .01)) * sr)
+                wav.setpos(first)
+                data = wav.readframes(last - first)
+                if channels == 1:
+                    data = b''.join(data[i:i+2] * 2 for i in range(0, len(data), 2))
+            ids = {session, source.hexdigest(), digest(data), token}
+            if ids & seen:
+                raise ValueError('Reused phone session, key log, recording or excerpt')
+            seen.update(ids)
+            name = session + '.pcm'
+            (root / 'excerpts' / name).write_bytes(data)
+            records.append(dict(file=name, path=session, sourceHash=source.hexdigest(), sha256=digest(data), logHash=token,
+                                split='test' if holdout else 'train', group='phone', sr=sr, onsetMs=1260,
+                                kind='complete', keys=keys, held=held, control=control, error=error))
+        (root / 'manifest.json').write_text(json.dumps(records, indent=2))
+        root.rename(output)
+    print(f'Prepared {len(records)} private phone pairs')
 
 
 # David Roberts, Piano Triads Wavset, Kaggle version 13, CC0.
@@ -543,10 +624,20 @@ if __name__ == '__main__':
                'phone-repeats': (lambda root: phones(root, repeats=True), 42),
                'maestro': (maestro, 71), 'phones': (phones, 42), 'tuning': (tuning, 78),
                'tuning-mono': (lambda root: tuning(root, mono=True), 78)}
-    parser.add_argument('source', choices=sources)
+    parser.add_argument('source', choices=[*sources, 'phone-pairs'])
     parser.add_argument('directory', type=Path, help='Use separate directories outside the published site')
+    parser.add_argument('--recordings', type=Path, help='Private directory of aligned phone WAV and key CSV pairs')
+    parser.add_argument('--holdout', action='store_true', help='Reserve previously unused phone sessions for testing')
+    parser.add_argument('--exclude', type=Path, action='append', default=[], help='Previous phone-pairs output to exclude')
     args = parser.parse_args()
     root = args.directory
+    if args.source == 'phone-pairs':
+        if not args.recordings:
+            parser.error('phone-pairs needs --recordings')
+        prepare_phone_pairs(args.recordings, root, args.holdout, args.exclude)
+        raise SystemExit
+    if args.recordings or args.holdout or args.exclude:
+        parser.error('Use --recordings, --holdout and --exclude only with phone-pairs')
     (root / 'excerpts').mkdir(parents=True, exist_ok=True)
     records = []
     prepare, expected = sources[args.source]

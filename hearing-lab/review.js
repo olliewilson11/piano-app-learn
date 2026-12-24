@@ -15,6 +15,20 @@ function harmonic(key, base) {
   return order >= 2 && order <= 8 && close(ratio, order);
 }
 
+// The upper key needs two prominent components in both the attack and
+// the sustain. For a weak model estimate also require evidence of the
+// lower string through its odd harmonics.
+function dominantOctave(low, at, peaksAt, weak = false) {
+  for (const sound of [peaksAt(at), peaksAt(at + 96)]) {
+    const [first, upper, third, second, fifth] = [1, 2, 3, 4, 5].map(i =>
+      amplitude(sound, frequency(low) * i));
+    const neighbours = Math.max(third, fifth, .2 * upper);
+    if (upper <= (weak ? 2 : 1.4) * first || second <= (weak ? 1.5 : 1) * neighbours) return false;
+    if (weak && third < .05 * upper) return false;
+  }
+  return true;
+}
+
 // A short replay after a worker stall has no earlier model context.
 // Require a clean set of attacks. A bass alone can produce a convincing
 // octave onset, so check the balance of its partials in two windows.
@@ -28,11 +42,7 @@ export function clearRetry(keys, frames, at, peaksAt) {
     if (!bass.length) continue;
     // Leave more complex harmonic stacks ungraded until a live retry.
     if (bass.length !== 1 || key !== bass[0] + 12) return false;
-    for (const sound of [peaksAt(hit.at), peaksAt(hit.at + 96)]) {
-      const [low, upper, left, second, right] = [1, 2, 3, 4, 5].map(i =>
-        amplitude(sound, frequency(bass[0]) * i));
-      if (upper <= 1.4 * low || second <= Math.max(left, right, .2 * upper)) return false;
-    }
+    if (!dominantOctave(bass[0], hit.at, peaksAt)) return false;
   }
   return true;
 }
@@ -114,7 +124,8 @@ function weakOctave(low, attack, sustain) {
 // In a quiet room the usual listener can credit both octaves of a
 // single strike. Compare the actual attacks, independently of which
 // hand the score assigns to each key.
-function checkOctaves(keys, confirmed, frames, peaksAt, missing = []) {
+function checkOctaves(keys, confirmed, frames, peaksAt, reading) {
+  const missing = reading.missing ?? [];
   const continues = (n, at) => frames.filter(f =>
     f.at > at && f.at <= at + 96 && f.active?.includes(n)).length >= 2;
   // Between two other octaves, a strong simultaneous attack can have
@@ -165,6 +176,19 @@ function checkOctaves(keys, confirmed, frames, peaksAt, missing = []) {
     // an octave. The two attacks may straddle a model frame boundary.
     // Continued activity counts even if the onset scores drop to zero.
     if (keys.length === 2 && confirmed.has(low) && !missing.includes(high) && sustainedPair(low, high)) {
+      confirmed.add(high);
+      continue;
+    }
+    // An isolated upper attack can peak just below the model's hard
+    // threshold one frame after the bass. Never infer an octave from
+    // the bass frame alone or overturn a graded miss.
+    if (keys.length === 2 && reading.type === 'overlap' && !reading.verdict && !reading.extra &&
+        reading.heard.length === 1 && reading.heard[0] === low && !missing.includes(high) &&
+        confirmed.has(low) && a.score >= .8 && b.score >= .30 && b.at > a.at && b.at <= a.at + 34 &&
+        frames.every(f => f.notes.every(k => k === low) && !f.active?.includes(high)) &&
+        frames.some(f => f.at === a.at && f.notes.includes(low) && f.confidence[high] >= .03) &&
+        frames.some(f => f.at === b.at && f.active?.includes(low)) &&
+        dominantOctave(low, a.at, peaksAt, true)) {
       confirmed.add(high);
       continue;
     }
@@ -346,7 +370,7 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
           upperEvidence(key, keys, lower, peaksAt?.(at) ?? {}))) confirmed.add(key);
     }
   }
-  if (!unexpected.size && peaksAt) checkOctaves(keys, confirmed, group, peaksAt, reading.missing);
+  if (!unexpected.size && peaksAt) checkOctaves(keys, confirmed, group, peaksAt, reading);
   const unresolved = keys.filter(k => !confirmed.has(k));
   return { complete: !unexpected.size && !unresolved.length, heard: [...confirmed], unresolved, unexpected: [...unexpected] };
 }
