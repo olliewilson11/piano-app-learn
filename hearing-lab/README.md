@@ -12,7 +12,7 @@ When the hands land slightly apart, practice looks back up to three model frames
 
 For pitches such as G4 above C3 or D4 above G2, the bass string can produce nearly the same frequency as the upper key. During a phrase the listener now compares the order of the two attacks and checks whether other sounding strings could explain the apparent extra pitch. The [upper-note exercise](acoustic.md#can-the-listener-separate-a-fifth-from-a-bass-overtone) measures misses and false passes for that interval.
 
-For C3 and C4 together, a single strike can sound like both keys. The listener checks the timing and strength of the two attacks and looks for frequencies the other strings cannot explain. The [octave exercise](acoustic.md#what-if-the-missing-key-is-an-octave-away) checks how often it accepts a missing, held or extra key.
+For C3 and C4 together, a single strike can sound like both keys. The listener checks the timing and strength of the two attacks and looks for frequencies the other strings cannot explain. When the higher or lower key has no sustained sound, several faint readings alone can be insufficient. A brief, unrelated pitch can also be ignored when all the expected keys are clear and the extra pitch has no other support. The [octave exercise](acoustic.md#what-if-the-missing-key-is-an-octave-away) checks how often it accepts a missing, held or extra key.
 
 An isolated chord can also land between model frames. The [timing check](acoustic.md#does-the-chord-depend-on-when-it-starts) repeats the same C, F and G strikes at different offsets, with and without the upper key. It reproduced a missed G4 with the piano and listener tuned to the same reference.
 
@@ -43,6 +43,8 @@ When microphone practice begins or you start the lab test, GitHub supplies the 7
 ## Real pianos and phone recordings
 
 [See the acoustic piano replay results and reproduction steps](acoustic.md). Song practice at `301f6dd` scored 233/238 on fresh recordings of isolated minor triads from one acoustic upright. The independent concert test at `d6c92cd` scored 276/304 across 152 performances. The latest changes have been tested on development and regression clips. The separate phone examples have limited or unverified ground truth.
+
+On [previously unheard digital piano triads](acoustic.md#previously-unheard-digital-piano-triads) the updated listener made 434/448 correct decisions. It missed seven complete chords and accepted seven with a missing key. This separate test measures isolated chords on one digital instrument.
 
 ## What the numbers mean
 

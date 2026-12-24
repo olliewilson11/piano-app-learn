@@ -2,16 +2,35 @@
 
 const BLOCK = 1024;
 const QUANTUM = 128;
+// Look back up to two packets, plus one quantum to confirm longer delays.
+const HISTORY = 2 * BLOCK / QUANTUM + 1;
 
 // A delayed copy is evidence only when a whole varying channel matches
 // sample for sample. Silence and ordinary stereo are still downmixed.
-function delayed(channel, previous) {
-  let varies = false;
+function varies(channel) {
+  for (let i = 1; i < QUANTUM; i++) if (channel[i] !== channel[0]) return true;
+  return false;
+}
+
+function same(channel, previous) {
   for (let i = 0; i < QUANTUM; i++) {
     if (channel[i] !== previous[i]) return false;
-    if (channel[i] !== channel[0]) varies = true;
   }
-  return varies;
+  return true;
+}
+
+// Compare the two channels without delaying the live stream. For larger
+// offsets require two consecutive varying blocks at the same distance.
+function isLate(channel, own, other, next, count) {
+  if (!count || !varies(channel)) return false;
+  const last = (next + HISTORY - 1) % HISTORY;
+  if (same(channel, other[last])) return true;
+  for (let lag = 2; lag < count; lag++) {
+    const index = (next + HISTORY - lag) % HISTORY;
+    if (same(channel, other[index]) && varies(own[last]) &&
+        same(own[last], other[(index + HISTORY - 1) % HISTORY])) return true;
+  }
+  return false;
 }
 
 class MicBlocks extends AudioWorkletProcessor {
@@ -19,29 +38,27 @@ class MicBlocks extends AudioWorkletProcessor {
     super();
     this.block = new Float32Array(BLOCK);
     this.filled = 0;
-    this.left = new Float32Array(QUANTUM);
-    this.right = new Float32Array(QUANTUM);
-    this.stereo = false;
+    this.left = Array.from({ length: HISTORY }, () => new Float32Array(QUANTUM));
+    this.right = Array.from({ length: HISTORY }, () => new Float32Array(QUANTUM));
+    this.next = this.count = 0;
   }
 
   process(inputs) {
     const channels = inputs[0];
     if (channels && channels.length > 0) {
       const frames = channels[0].length;
-      // WebKit can deliver the same mono mic on two channels a quantum
-      // apart. Averaging those copies cancels pitches near 172 Hz at
-      // 44.1 kHz. Use the leading channel for exactly that interval.
+      // WebKit can return two copies of the same mic up to 15 quanta
+      // apart after a gap. Averaging them can cancel entire pitches.
       let lead = null;
       if (channels.length === 2 && frames === QUANTUM) {
-        if (this.stereo) {
-          const leftLate = delayed(channels[0], this.right);
-          const rightLate = delayed(channels[1], this.left);
-          if (leftLate !== rightLate) lead = channels[leftLate ? 1 : 0];
-        }
-        this.left.set(channels[0]);
-        this.right.set(channels[1]);
-        this.stereo = true;
-      } else this.stereo = false;
+        const leftLate = isLate(channels[0], this.left, this.right, this.next, this.count);
+        const rightLate = isLate(channels[1], this.right, this.left, this.next, this.count);
+        if (leftLate !== rightLate) lead = channels[leftLate ? 1 : 0];
+        this.left[this.next].set(channels[0]);
+        this.right[this.next].set(channels[1]);
+        this.next = (this.next + 1) % HISTORY;
+        this.count = Math.min(this.count + 1, HISTORY);
+      } else this.count = 0;
       for (let i = 0; i < frames; i++) {
         if (lead) this.block[this.filled++] = lead[i];
         else {
@@ -55,7 +72,7 @@ class MicBlocks extends AudioWorkletProcessor {
           this.filled = 0;
         }
       }
-    } else this.stereo = false;
+    } else this.count = 0;
     return true;
   }
 }

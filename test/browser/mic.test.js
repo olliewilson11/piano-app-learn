@@ -37,6 +37,10 @@ test('the microphone delivers blocks of 1024 samples of what it hears, with spee
       const { openMic } = await import('/js/listen/mic.js');
       const mic = await openMic();
       const blocks = [];
+      // Chrome's virtual input can still insert partial silent frames
+      // after the first audible packet. Allow 250 ms for capture to
+      // settle, then check every one of the next 20 consecutive blocks.
+      const warmup = Math.ceil(.25 * mic.sampleRate / 1024);
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`only ${blocks.length} blocks in 2 s`)), 2000);
         mic.onBlock((block) => {
@@ -46,7 +50,7 @@ test('the microphone delivers blocks of 1024 samples of what it hears, with spee
             if (i > 0 && (block[i - 1] < 0) !== (block[i] < 0)) crossings++;
           }
           blocks.push({ length: block.length, float32: block instanceof Float32Array, rms: Math.sqrt(squares / block.length), crossings });
-          if (blocks.length === 24) { clearTimeout(timer); resolve(); }
+          if (blocks.length === warmup + 20) { clearTimeout(timer); resolve(); }
         });
       });
       return { sampleRate: mic.sampleRate, settings: mic.settings, asked: window.asked, blocks };
@@ -56,8 +60,7 @@ test('the microphone delivers blocks of 1024 samples of what it hears, with spee
     assert.deepEqual(result.asked, { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     assert.equal(typeof result.settings, 'object');
     assert.ok(result.blocks.every((b) => b.length === 1024 && b.float32));
-    // Chrome's stand-in microphone starts with a moment of silence, so the first four blocks are left out.
-    const settled = result.blocks.slice(4);
+    const settled = result.blocks.slice(-20);
     assert.equal(settled.length, 20);
     assert.ok(settled.every((b) => b.rms > 0.01), JSON.stringify(settled.map((b) => b.rms)));
     const expected = 880 * 1024 / result.sampleRate;          // A4 crosses zero 880 times a second

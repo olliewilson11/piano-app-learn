@@ -77,17 +77,20 @@ function peak(frames, key) {
 // In a quiet room the usual listener can credit both octaves of a
 // single strike. Compare the actual attacks, independently of which
 // hand the score assigns to each key.
-function checkOctaves(keys, confirmed, frames, peaksAt) {
+function checkOctaves(keys, confirmed, frames, peaksAt, missing = []) {
+  const continues = (n, at) => frames.filter(f =>
+    f.at > at && f.at <= at + 96 && f.active?.includes(n)).length >= 2;
   // Between two other octaves, a strong simultaneous attack can have
   // no unique partials. Require the note to persist after that attack.
   const sustainedMiddle = n => keys.includes(n - 12) && keys.includes(n + 12) &&
-    frames.some(f => f.notes.includes(n) && f.confidence[n] >= .8 &&
-      frames.filter(g => g.at > f.at && g.at <= f.at + 96 && g.active?.includes(n)).length >= 2);
+    frames.some(f => f.notes.includes(n) && f.confidence[n] >= .8 && continues(n, f.at));
 
   for (const low of keys) {
     const high = low + 12;
     if (!keys.includes(high)) continue;
     const a = peak(frames, low), b = peak(frames, high);
+    if (keys.length === 2 && a.score >= .5 && frames.some(f => f.active?.includes(low)) &&
+        !frames.some(f => f.active?.includes(high) || f.notes.includes(high))) confirmed.delete(high);
     if (a.score && b.score && Math.abs(a.at - b.at) > 67) continue;
 
     // A bass estimate needs an odd partial that isn't already explained
@@ -106,6 +109,19 @@ function checkOctaves(keys, confirmed, frames, peaksAt) {
           frames.filter(f => f.at > b.at && f.at <= b.at + 96 && f.confidence[low] >= .1).length >= 2;
         if (!own && !middle && level(3) <= .45 && !(level(3) > .1 && level(5) > .1)) confirmed.delete(low);
       }
+    }
+    // With one key per hand there is no other treble pitch to anchor
+    // an octave. The two attacks may straddle a model frame boundary.
+    // Continued activity counts even if the onset scores drop to zero.
+    // A third, clearly struck key can also sustain those partials.
+    // Never use it to resolve a disputed pair.
+    if (keys.length === 2 && confirmed.has(low) && !missing.includes(high) &&
+        frames.some(f => f.notes.includes(high) && f.confidence[high] >= .5 && continues(high, f.at) &&
+          frames.some(g => Math.abs(g.at - f.at) <= 34 && g.notes.includes(low) && g.confidence[low] >= .8) &&
+          !frames.some(g => Math.abs(g.at - f.at) <= 34 &&
+            g.notes.some(n => !keys.includes(n) && g.confidence[n] >= .9 && continues(n, g.at))))) {
+      confirmed.add(high);
+      continue;
     }
     // A single estimate simultaneous with a strong bass needs a second
     // piece of evidence beyond the bass string's second harmonic.
@@ -243,7 +259,7 @@ export function reviewChord(keys, reading, frames, peaksAt, hands = [keys]) {
           upperEvidence(key, keys, lower, peaksAt?.(at) ?? {}))) confirmed.add(key);
     }
   }
-  if (!unexpected.size && peaksAt) checkOctaves(keys, confirmed, group, peaksAt);
+  if (!unexpected.size && peaksAt) checkOctaves(keys, confirmed, group, peaksAt, reading.missing);
   const unresolved = keys.filter(k => !confirmed.has(k));
   return { complete: !unexpected.size && !unresolved.length, heard: [...confirmed], unresolved, unexpected: [...unexpected] };
 }

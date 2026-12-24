@@ -1,5 +1,29 @@
 # How well does the combined listener hear a real piano?
 
+## Previously unheard digital piano triads
+
+The frozen listener at `c1645f0` scored **434/448 (96.9%)** in both song practice and the lab. It missed seven correct chords and passed seven chords with one key missing. We counted a wrong verdict or an ungraded retry as a successful refusal on an incorrect target. A missing response would count as a failure on either type of target. Later song and microphone changes have no independent score on this set.
+
+| What the recording contains | Trials | Correct decisions in practice | Correct decisions in the lab | False passes in each | No response in each |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All required keys | 224 | 217 | 217 | — | 0 |
+| One key missing | 117 | 110 | 110 | 7 | 0 |
+| One extra key | 59 | 59 | 59 | 0 | 0 |
+| One key substituted | 48 | 48 | 48 | 0 | 0 |
+
+In practice the seven missed chords all received wrong verdicts. For the 117 omissions, 83 received wrong verdicts and 27 prompted retries. No trials advanced with unchecked keys.
+
+We fixed the code, selection rules and controls before running inference. The source is David Roberts’ [Piano Triads Wavset, version 13](https://www.kaggle.com/datasets/davidbroberts/piano-triads-wavset/versions/13) (CC0). These are isolated chords recorded from a digital piano. All share an instrument. This exercise cannot test held notes, room acoustics or a physical phone, and is excluded from the reliability gate. The recordings were new to this evaluation. We cannot independently verify the upstream model's training history.
+
+Of 432 recordings, 360 have rows in the supplied CSV. Eight rows disagree with the notes implied by the filenames. A further 128 contain at least one key outside MIDI 36–88. The remaining 224 unique clips include 91 major, 90 minor and 43 diminished triads. The author's C in octave 5 is MIDI 60. Each clip supplies one correct target and one control chosen by the concert procedure using its WAV filename and an empty held-key list.
+
+The script verifies the archive digest, preserves the 44.1 kHz rate and recorded levels, duplicates mono to stereo PCM16 and adds 250 ms of silence. It marks the first sample above 0.001 in absolute value for scoring only. We used the standard first-response window and A4 = 440 Hz. To reproduce with NumPy, SciPy and the pinned model files, run the following outside any published audio directory.
+
+```sh
+python3 tools/prepare-acoustic.py digital-triads ../piano-digital
+node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-digital --details
+```
+
 ## Independent test on an acoustic upright
 
 The Pages listener at `301f6dd` made **233 correct decisions out of 238 (97.9%)** on previously unused recordings. We fixed the controls and the listener before running inference. The lab and song player gave the same totals.
@@ -28,7 +52,17 @@ node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-upright --detail
 
 ### Reproducing the song retry
 
-A separate integration test uses the same upright dataset after evaluation. The first step of the two-hand arrangement of Auld Lang Syne expects G3 and D4. The virtual microphone supplies a recorded G minor triad containing an additional A♯3. The score must stay in place as that chord fades. The readout must include all three pitches. A graded extra must appear once in the practice report. An ungraded retry must leave the report clear. The test then uses two of the app’s piano samples to supply the expected keys 160 ms apart. The score must advance to the next step and Back must stop the microphone.
+A separate integration test uses the same upright dataset after evaluation. The first step of the two-hand arrangement of Auld Lang Syne expects G3 and D4. The virtual microphone supplies a recorded G minor triad containing an additional A♯3. The score must stay in place as that chord fades. The readout must include all three pitches. A graded extra must appear once in the practice report. An ungraded retry must leave the report clear. The test then uses two of the app’s piano samples to supply the expected keys 160 ms apart.
+
+The next step asks for G3 and G4. G3 on its own must leave the score in place. Playing both keys must advance it. The next two steps have the same note names, so the test checks the position of the marker on the sheet music. Back must stop the microphone.
+
+The extended test caught a false advance. G3 triggered a series of weak estimates for G4 while only G3 was active in the model. A cutoff based on the relative strengths of those estimates still failed on other runs. With a two-key octave, the listener now checks for activity on the upper key when the bass is the only sounding string the model identifies. A clear simultaneous attack on both keys with continuing upper activity can also verify an octave split between the hands. During another run the entire rejected chord triggered again as it faded. The player now withholds model-assisted credit if that happens, even if the extra key's second attack is quieter.
+
+Four of five runs then passed, with one timeout on the complete octave. The listener could discard a sustained key when its attack estimate dropped away. We corrected that case, although the failed run had no trace to establish its cause. Five of the next six runs passed. One still advanced on the bass alone. In a separate trace of a false advance the model reported attacks on both keys while the acoustic listener heard only G3. On a disputed simultaneous attack with a weaker model reading for the upper key, the player now looks for that key in two subsequent frames within 96 ms. It uses the existing decision window.
+
+With this check, five of six runs passed. One still advanced on G3 alone. In a separate trace, the model put the two genuine attacks one frame apart and reported continued activity on G4 for 11 frames, but practice did not advance. The isolated octave check now allows one frame of separation. On the first implementation, four of six song runs passed and two timed out on the correct octave. In the concert replay it also incorrectly accepted C2 and C3 when the pianist added C4. A strong, sustained third attack now prevents this recovery. That restored the refusal on this recording.
+
+**The multi-step test remains intermittent.** On the revised version three of six serial runs completed. All six stopped for the extra key. One timed out waiting for the staggered retry. Of the remaining five, one advanced on G3 alone. Of the four that held on G3, one timed out on the complete octave. The harness stops at the first failed assertion. Audio delivery and scheduling vary between runs. These are repeated tests of one exercise, and comparisons between runs cannot establish whether a change caused a difference.
 
 With Playwright WebKit installed, supply the verified model assets and the directory prepared above.
 
@@ -77,6 +111,14 @@ During the octave checks a later WebKit session verified 23 of 24 full chords. B
 Untimed practice now checks waveform continuity across both one-block and two-block gaps. It leaves a discontinuous gap in place. This recovered F3 on the affected input. Of 72 virtual microphone captures, 12 had different filtered samples under the two rules. We ran the model again on those 12. The other 11 full chords passed with either rule. The six previously captured song retries still identified the extra key correctly.
 
 A fresh mobile-sized WebKit session at A4 = 432 Hz verified 24 of 24 full chords, eight each for C, F and G. The simulated microphone timing varies between runs. Only the replay of the same captured input isolates the effect of the change. Neither check estimates physical phone accuracy.
+
+### When the two channels drift further apart
+
+Another session at 432 Hz verified 23 of 24 full chords. About 20 ms into the missed C, WebKit delivered 15 silent blocks (43.5 ms) followed by 238 blocks that matched a clean input averaged with a copy delayed by 15 blocks, sample for sample. Replaying this input lost C4 and G4 on both versions of the listener. In a controlled comparison the silence alone lost neither key, while the delayed mix alone lost G4.
+
+The worklet keeps two packets of channel history plus a block to check the match. It tests offsets of up to 16 blocks. Beyond one block it requires two consecutive, varying blocks that match exactly in one direction. Otherwise it keeps the normal downmix. This adds no buffering time and leaves the long silence intact. We reconstructed the two channels from the clean take, verifying the match to the observed mix. With either channel leading, the worklet switched on the second matching block and the listener verified all four keys. This is a controlled simulation. Only the mixed output was available from the failed attempt.
+
+The microphone transport test also introduces this longer delay with each channel leading across all 96 inputs. All 192 checks kept the gap, averaged the channels until the second match and selected the leading channel afterwards. The original 384 checks also passed.
 
 ## Current development results
 
@@ -162,7 +204,9 @@ node tools/benchmark-acoustic.mjs /path/to/model-files ../piano-development --re
 
 All five false passes in the independent upright test involved an octave. C3 alone produces sound at the frequency of C4. Even the other overtones of C4 can also come from C3. At the start of a phrase, the listener now checks the timing of the model's estimates and looks for additional frequencies when the two attacks coincide. A quiet bass can still qualify when the microphone loses its fundamental but picks up strong odd harmonics.
 
-During a phrase, a single weak estimate without sustain cannot establish both octaves. Conversely, a strong extra octave with its own attack, continued activity and rising harmonics can prevent a false advance. When three octaves sound together the middle key has no unique harmonic. The listener checks for a strong attack with sustained sound or two model readings after the top key's peak. These checks use the existing listening window.
+During a phrase, a single weak estimate without sustain cannot establish both octaves. For a series of faint estimates the listener checks their combined strength, a clear rise in the fundamental or third harmonic, or a rise in several harmonics together. An earlier version relied too heavily on model confidence and lost two correct chords, including F3 in an F major chord. The acoustic checks recovered both.
+
+A strong extra octave with its own attack, continued activity and rising harmonics can prevent a false advance. When three octaves sound together the middle key has no unique harmonic. The listener checks for a strong attack with sustained sound or two model readings after the top key's peak. These checks use the existing listening window.
 
 The exercise keeps the recording unchanged. We check the correct target once, then consider every key one octave above or below a played note within MIDI 36–88. Each candidate appears once per recording. If played, we remove it from the target to test an extra key. Otherwise we add it to the target to test a missing strike. A key already down according to the key log counts as held. A candidate between two played octaves is classed as middle.
 
@@ -177,18 +221,24 @@ The lab and song player gave the same pass counts. On the original paired exerci
 | Concert training clips | Trials | Advances at `a041ead` | Advances now | Ungraded retries now | No response now |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Correct chord | 640 | 591 | 591 | 24 | 3 |
-| Required lower key omitted | 1,336 | 36 | 35 | 144 | 19 |
+| Required lower key omitted | 1,336 | 36 | 26 | 146 | 19 |
 | Required middle key omitted | 70 | 54 | 53 | 16 | 0 |
-| Required upper key omitted | 1,469 | 182 | 162 | 948 | 18 |
+| Required upper key omitted | 1,469 | 182 | 146 | 958 | 19 |
 | Lower key held | 52 | 5 | 5 | 3 | 1 |
 | Upper key held | 52 | 6 | 6 | 29 | 0 |
 | Extra lower key | 362 | 28 | 28 | 93 | 10 |
 | Extra middle key | 44 | 15 | 15 | 25 | 0 |
-| Extra upper key | 362 | 95 | 92 | 206 | 10 |
+| Extra upper key | 362 | 95 | 91 | 207 | 10 |
 
 Only the first row in each table should advance. Missing responses always count as failures. A held note can still fool the player, and the listener frequently credits a missing middle octave. An early version also rejected a correctly played three-octave chord. The two later model readings recovered that chord in development. These altered targets share the same recordings and cannot count as independent trials for `--require-98`.
 
-In the concert octave exercise, the player stopped 25 false advances across 23 recordings. Seventeen became ungraded retries and eight became wrong verdicts. All 640 correct-chord outcomes stayed the same. We checked the cached predictions against the pinned WebAssembly model on 39 recordings, including all 23 that changed. Song verdicts and lab pass status agreed on 272 octave trials, 78 paired trials, 67 repeat trials and 42 fifth trials.
+At `b8abadc` the player stopped 25 false advances across 23 recordings compared with `a041ead`. We checked the cached predictions against the pinned WebAssembly model on 39 recordings, including all 23 that changed. Song verdicts and lab pass status agreed on 272 octave trials, 78 paired trials, 67 repeat trials and 42 fifth trials.
+
+At `c1645f0` compared with `b8abadc`, 25 more false advances stopped. Twelve became ungraded retries and twelve became wrong verdicts. One became a missing response, which still counts as a failure. All 640 correct-chord outcomes stayed the same. Results on the standard paired, repeated-key and fifth exercises were unchanged.
+
+We ran the pinned WebAssembly model again on the 25 recordings where a verdict changed and 12 other recordings. All 269 octave trials matched the cached replay for the song verdict and lab pass status.
+
+After the two-key octave changes, we replayed all 117 distinct two-key octave targets on 104 concert recordings across training, validation and regression using cached model outputs. One extra upper key in training went from a false advance to an ungraded retry. All other song verdicts and lab pass decisions were unchanged. The table includes this further correction.
 
 Regenerate the upright and training manifests with held-key labels before running the exercise.
 
@@ -369,7 +419,7 @@ We selected 18 passages by inspecting the spectra independently of the listener.
 
 For example, the iPhone loop has a repeating figure near G3 and B3. The model reported both pitches in all three trials. Twice an additional D♯3 blocked verification. A spectral peak can be an overtone. These passages are useful for investigating disagreements, with no basis to assign a mistake to the pianist.
 
-We also tried 24 **mixes** from [Tesabob2001's individually named keys](https://freesound.org/people/Tesabob2001/packs/12995/). Only the four files used for F♯ specifically identify iPhone capture. The instrument type is unconfirmed. We combined keys with the bass simultaneous, 120 ms early or 120 ms late. The check verified 5/12 complete mixes and 0/12 with the top note removed. The C mix uses the exact lab chord. F and G use three notes because the pack starts at C3. Repeated mixes of a single take are correlated.
+We also tried 24 **mixes** from [Tesabob2001's individually named keys](https://freesound.org/people/Tesabob2001/packs/12995/). Only the four files used for F♯ specifically identify iPhone capture. The instrument type is unconfirmed. We combined keys with the bass simultaneous, 120 ms early or 120 ms late. The original check verified 5/12 complete mixes. The current check verifies 12/12. Both accepted 0/12 with the top note removed. The C mix uses the exact lab chord. F and G use three notes because the pack starts at C3. Repeated mixes of a single take are correlated.
 
 [Fraunhofer IDMT-PIANO-MM](https://www.idmt.fraunhofer.de/en/publications/datasets/piano-mm.html) includes three phone models and seven acoustic pianos. Its [archive](https://doi.org/10.5281/zenodo.7544248) returned HTTP 403 from the test environment. None of the numbers above uses it.
 
@@ -380,12 +430,14 @@ We reused the individual key recordings from the same pack. Each of 14 key posit
 | Chord | Full repeats accepted | Quiet repeats accepted | Omitted repeats accepted in error |
 | --- | ---: | ---: | ---: |
 | F♯ | 3/4 | 1/4 | 0/4 |
-| C | 0/4 | 0/4 | 0/4 |
+| C | 1/4 | 1/4 | 0/4 |
 | G | 3/3 | 2/3 | 0/3 |
-| F | 1/3 | 0/3 | 0/3 |
-| Total | 7/14 | 3/14 | 0/14 |
+| F | 1/3 | 1/3 | 0/3 |
+| Total | 8/14 | 5/14 | 0/14 |
 
-The lab and practice agreed on every pass and returned decisions on all 42 trials. These results are unchanged from `af164af`. The F and G mixes contain only the three upper notes. In several C trials the listener reported an extra A3. Relaxing the check for short-lived extra pitches also let an omitted C4 through, so we kept the stricter check. These tests expose failures that did not show up with the same recordings in isolated chords. They cannot estimate accuracy for an acoustic piano on a phone.
+The lab and practice agreed on every pass and returned decisions on all 42 trials. The F and G mixes contain only the three upper notes. At `b8abadc`, the player accepted 7/14 full repeats, 3/14 quiet repeats and 0/14 omissions. The revised listener recovered two C4 repeats and one quiet F3 repeat. Nine quiet repeats still failed. These examples informed development and cannot estimate accuracy for an acoustic piano on a phone.
+
+In some C trials the model briefly identified an extra A3. An early attempt to ignore short notes also gave credit for a missing C4. A separate development check found six real extra strikes lasting 21–56 ms that a similar rule would have missed. The current check requires an attack and at least four active model frames for **every** requested key before a short extra can clear. The acoustic listener must not have reported the extra. An independent harmonic that persists after the attack, a strong model onset or continued activity keeps the extra in consideration. The check excludes pitches already ringing and pitches harmonically related to a target.
 
 To reproduce using the pinned model and FFmpeg, run the following in the repository.
 

@@ -199,8 +199,12 @@ export function combinedInput(status, deliver) {
     const at = result.strike * 1000;
     const attack = group.find(f => f.at >= at + 70 && f.at <= at + 235 &&
       f.notes.some(n => target.notes.includes(n)));
-    return attack && group.some(f => Math.abs(f.at - attack.at) <= 66 &&
-      f.notes.some(n => extras.includes(n) && f.confidence[n] >= .9));
+    if (!attack) return false;
+    const near = group.filter(f => Math.abs(f.at - attack.at) <= 66);
+    // If the entire rejected chord triggers again, even a quieter
+    // model attack on the extra key rules out a clean retry.
+    const repeated = lastAdvice.heard.every(n => near.some(f => f.notes.includes(n)));
+    return repeated || near.some(f => f.notes.some(n => extras.includes(n) && f.confidence[n] >= .9));
   }
 
   // A rejected chord can trigger more than one reading while the same

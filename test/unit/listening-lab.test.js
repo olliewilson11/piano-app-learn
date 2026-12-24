@@ -202,6 +202,60 @@ test('repeated traces of the bass overtone do not verify a second key without st
   assert.equal(inspect(faint).complete, true);
 });
 
+test('a bare octave cannot advance on a bass-only onset even with strong overtone scores', () => {
+  const prior = { ...hit(288, []), active: [55, 62] };
+  const peaks = [{ f: 196, a: 1 }, { f: 392, a: .9 }, { f: 784, a: .6 }];
+  const notes = [55, 67];
+  const onset = { ...hit(416, [55], { 67: .34 }), active: [55] };
+  const tail = { ...hit(448, [], { 67: .21 }), active: [55] };
+  for (const start of [[], [prior]]) {
+    const result = reviewChord(notes, { at: 250, heard: notes }, [...start, onset, tail],
+      t => ({ peaks: t < 300 ? [] : peaks }), [[55], [67]]);
+    assert.deepEqual(result.unresolved, [67]);
+  }
+});
+
+test('a sustained upper attack can verify a bare octave split between the hands', () => {
+  const keys = [55, 67];
+  const attack = { ...hit(416, keys, { 67: .62 }), active: keys };
+  const tail = { ...hit(448, []), active: keys };
+  const check = (active, missing) => reviewChord(keys, { at: 250, heard: [55], missing },
+    [attack, tail, { ...hit(480, []), active }],
+    () => ({ peaks: [{ f: 196, a: 1 }] }), [[55], [67]]);
+  assert.deepEqual(check([55]).unresolved, [67]);
+  assert.equal(check(keys).complete, true);
+  assert.deepEqual(check(keys, [67]).unresolved, [67]);
+  const prior = { ...hit(288, []), active: [55, 62] };
+  const phrase = active => reviewChord(keys, { at: 250, heard: [55] },
+    [prior, attack, tail, { ...hit(480, []), active }], () => ({ peaks: [] }), [[55], [67]]);
+  assert.deepEqual(phrase([55]).unresolved, [67]);
+  assert.equal(phrase(keys).complete, true);
+});
+
+test('a sustained octave can straddle one model frame without borrowing the next beat', () => {
+  const keys = [55, 67];
+  const check = gap => reviewChord(keys, { at: 250, heard: [55] }, [
+    hit(396, [55], { 67: .31 }),
+    hit(396 + gap, [67], { 67: .58 }),
+    { ...hit(428 + gap, []), active: keys },
+    { ...hit(460 + gap, []), active: keys },
+  ], () => ({ peaks: [{ f: 392, a: 1 }] }), [[55], [67]]);
+  assert.equal(check(32).complete, true);
+  assert.deepEqual(check(64).unresolved, [67]);
+});
+
+test('a strong third attack prevents a disputed octave from earning credit on sustain alone', () => {
+  const keys = [36, 48];
+  const tail = at => ({ ...hit(at, []), active: [36, 48, 60] });
+  const review = extra => reviewChord(keys, { at: 250, heard: [36] }, [
+    hit(396, extra ? [48, 60] : [48], { 48: .56 }),
+    { ...hit(428, [36]), active: extra ? [36, 48, 60] : keys },
+    tail(460), tail(492),
+  ], () => ({ peaks: [{ f: 65, a: 1 }] }), [[36], [48]]);
+  assert.equal(review(false).complete, true);
+  assert.deepEqual(review(true).unresolved, [48]);
+});
+
 test('an octave trace with a third harmonic already ringing cannot borrow its attack', () => {
   const prior = { ...hit(288, []), active: [55] };
   const frames = [prior, hit(416, [48], { 60: .03 }), hit(448, [], { 60: .02 })];

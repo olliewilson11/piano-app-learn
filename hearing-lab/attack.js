@@ -135,6 +135,22 @@ export function inPhrase(keys, reading, frames, peaksAt) {
           found = corroborated && (support >= .08 || strongFundamental || strongThird || broadRise);
         }
       }
+      // In a bare octave every harmonic of the upper note can come
+      // from the bass. A burst of onset scores with only the bass
+      // sounding cannot establish that a second key was played.
+      if (found && keys.length === 2 && upper && keys.includes(n - 12)) {
+        const bass = attack(n - 12);
+        if (bass && group.some(f => f.active?.includes(n - 12))) {
+          found = active(group, n);
+          // The model can also report the overtone as an attack for
+          // one frame. When the acoustic listener heard only the bass,
+          // check for continued sound as for an isolated octave.
+          if (found && peak < .9 && attack(n)?.at === bass.at && reading.heard.length === 1 &&
+              reading.heard[0] === n - 12) {
+            found = group.filter(f => f.at > bass.at && f.at <= bass.at + 96 && f.active?.includes(n)).length >= 2;
+          }
+        }
+      }
       (found ? heard : unresolved).push(n);
     } else {
       if (keys.length > 1 && !ringing && !lower && !upper && peak >= .5 && peak < .9 && briefExtra(n)) continue;

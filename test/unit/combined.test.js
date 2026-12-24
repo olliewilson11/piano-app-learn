@@ -354,7 +354,10 @@ test('a fading subset keeps the chord correction, but a new attack is never supp
   const count = results.length;
   play(release, 4, [held, fading]);
   assert.equal(results.length, count);
-  const retry = play({ ...event, strike: 1.64 }, 5, [hit(1800, chord.notes)]);
+  const quieter = { ...hit(1800, fading.notes), confidence: { ...fading.confidence, 65: .55 } };
+  play({ ...release, strike: 1.64 }, 5, [{ ...held, at: 1700 }, quieter]);
+  assert.equal(results.length, count);
+  const retry = play({ ...event, strike: 2.06 }, 6, [hit(2220, chord.notes)]);
   assert.equal(retry.verdict, 'right');
   assert.equal(retry.decay, undefined);
 });

@@ -47,7 +47,7 @@ try {
     const chord = audio.createBuffer(1, pcm.length / 2, 24000);
     chord.copyToChannel(Float32Array.from({ length: chord.length }, (_, i) => pcm[i * 2] / 32768), 0);
     const sample = async name => audio.decodeAudioData(await (await fetch('samples/' + name + '.mp3')).arrayBuffer());
-    const [lower, upper] = await Promise.all([sample('Fs3'), sample('Ds4')]);
+    const [lower, upper, octave] = await Promise.all([sample('Fs3'), sample('Ds4'), sample('Fs4')]);
     const play = (buffer, at, shift = 0) => {
       const source = audio.createBufferSource();
       source.buffer = buffer;
@@ -66,6 +66,11 @@ try {
       const at = audio.currentTime + .12;
       play(lower, at, 1);
       play(upper, at + .16, -1);
+    };
+    window.checkOctave = both => {
+      const at = audio.currentTime + .12;
+      play(lower, at, 1);
+      if (both) play(octave, at, 1);
     };
   });
   await tap('Allow microphone');
@@ -90,12 +95,25 @@ try {
   assert.match(await cue(), /G3 G4/);
   assert.equal(await heard(), 'Heard G3 D4');
   assert.equal(await page.locator(active).count(), 1);
+  // The next two steps have identical notes. Inspect the score marker
+  // so a false advance cannot hide behind an unchanged text label.
+  const marker = () => page.locator('.score-marker').evaluate(el => el.style.left);
+  const beforeOctave = await marker();
+  assert.ok(beforeOctave);
+  await page.evaluate(() => window.checkOctave(false));
+  await page.waitForTimeout(1600);
+  assert.equal(await marker(), beforeOctave, 'a single G3 advanced the G3 G4 step');
+  await page.evaluate(() => window.checkOctave(true));
+  await page.waitForFunction(left => document.querySelector('.score-marker').style.left !== left,
+    beforeOctave, { timeout: 3000 });
+  assert.equal(await heard(), 'Heard G3 G4');
+  assert.equal(await page.locator(active).count(), 1);
   await tap('Back');
   await page.waitForFunction(() => window.track.readyState === 'ended');
   const extras = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0].extra);
   assert.deepEqual(extras, feedback.includes('Leave out') ? { 58: 1 } : {});
   assert.deepEqual(errors, []);
-  console.log('Withheld credit for the extra key, accepted the staggered retry and closed the microphone.', feedback);
+  console.log('Rejected the extra key and incomplete octave, accepted both retries and closed the microphone.', feedback);
 } finally {
   await browser.close();
   server.closeAllConnections();

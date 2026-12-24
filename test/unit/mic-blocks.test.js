@@ -36,6 +36,22 @@ test('mono, independent stereo and a silent channel retain ordinary downmixing',
   assert.deepEqual(output, [expected]);
 });
 
+test('two exact delayed copies identify the leading mic channel after a long dropout', () => {
+  for (const lag of [2, 7, 15, 16]) for (const leftLeads of [true, false]) {
+    const { push, output } = worklet();
+    const input = [];
+    for (let i = 0; i < 64; i++) {
+      const lead = i < lag ? new Float32Array(128) : chunk(i);
+      const late = i < lag ? lead : chunk(i - lag);
+      if (leftLeads) push(lead, late);
+      else push(late, lead);
+      // Keep the gap. Switch only after seeing two complete matches.
+      input.push(i <= 2 * lag ? lead.map((v, j) => (v + late[j]) / 2) : lead);
+    }
+    assert.deepEqual(output.flatMap(block => [...block]), input.flatMap(block => [...block]));
+  }
+});
+
 test('two zero quanta across packets are skipped only when the waveform continues', () => {
   const output = [];
   const push = untimedBlocks(b => output.push(b), () => false);
