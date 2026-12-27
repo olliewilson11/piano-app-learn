@@ -125,6 +125,7 @@ export function pianoInput(strike, message) {
         const input = profileInput(settings);
         listener.sensitivity = input.sensitivity;
         listener.signatures = input.signatures;
+        listener.precision = input.precision;
         listener.calibrate();
         combined.attach(listener);
         combined.enable(combinedEnabled(coachSettings()));

@@ -233,7 +233,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
       ]),
     ]),
     el('div', { className: 'wrap library' }, [
-      setup.invite,
+      setup.invite, setup.reminder,
       learning,
       overview,
       el('div', { className: 'catalogue' }, [

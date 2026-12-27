@@ -1200,6 +1200,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     const input = profileInput(coach.options);
     listener.sensitivity = input.sensitivity;
     listener.signatures = input.signatures;
+    listener.precision = input.precision;
     combined.attach(listener);
     combined.enable(coach.options.combined);
     mic.onBlock((block) => {

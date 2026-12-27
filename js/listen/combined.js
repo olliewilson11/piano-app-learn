@@ -1,9 +1,10 @@
 // Song and lesson practice use the lab model to resolve uncertain microphone
 // readings. The streaming listener owns the clock, strike and score target.
 // A model prediction alone can never invent an attack or a new mistake.
+import { precisionMatch } from './precision.js';
 import { bassOvertone } from './harmonics.js';
 
-export function assist(event, target, frames, peaksAt, review, expectedSince = 0, through = Infinity, signatures) {
+export function assist(event, target, frames, peaksAt, review, expectedSince = 0, through = Infinity, signatures, precision) {
   if (!target?.notes.length || !frames.length) return event;
   const { notes, sounding = [] } = target;
   const hands = target.hands ?? (target.targets && [0, 1]
@@ -54,6 +55,10 @@ export function assist(event, target, frames, peaksAt, review, expectedSince = 0
         if (extras.length) return { type: 'overlap', strike: event.strike, heard: [key, ...extras], extra: true };
       }
     }
+  }
+  if (!result.complete && precisionMatch(event, notes, allowed, result, peaksAt, precision)) {
+    return { ...event, type: 'verdict', verdict: 'right', heard: [...notes],
+      wrong: [], missing: [], unchecked: [], combined: true, personalised: true };
   }
   if (!result.complete) {
     // The acoustic overlap can still list the very pitch the combined
@@ -431,7 +436,7 @@ export function combinedInput(status, deliver) {
       }
       const strike = item.aligned ? { ...event, strike: item.aligned / 1000 } : event;
       const result = assist(strike, target, group, peaksAt, engine.reviewChord,
-        timeline ? base : Math.max(base, source.expectedSince), Math.min(through, item.end), source.signatures);
+        timeline ? base : Math.max(base, source.expectedSince), Math.min(through, item.end), source.signatures, source.precision);
       // A tentative early chord may still be waiting for the other hand.
       // Finish only disputed, untimed chords on the lab's 500 ms clock.
       if (!timeline && target.notes.length > 1 &&

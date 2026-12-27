@@ -29,7 +29,7 @@ export async function virtualPiano(page, url) {
       window.tracks.push(stream.getAudioTracks()[0]);
       return stream;
     } } });
-    window.hit = notes => {
+    window.hit = (notes, balance) => {
       const context = input.context;
       const at = context.currentTime + .07;
       for (const midi of notes) {
@@ -38,7 +38,7 @@ export async function virtualPiano(page, url) {
         key.buffer = clips[anchor];
         key.playbackRate.value = 432 / 440 * 2 ** ((midi - anchor) / 12);
         const gain = context.createGain();
-        gain.gain.value = .3;
+        gain.gain.value = (balance === 'left' && midi >= 60) || (balance === 'right' && midi < 60) ? .125 : .3;
         key.connect(gain).connect(input);
         key.start(at);
         key.stop(at + .83);

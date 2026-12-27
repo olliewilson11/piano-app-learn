@@ -822,6 +822,16 @@ The first attack follows a gap of at least 300 ms. The group contains all attack
 
 The first combined decision with a detected strike from 90 ms before to 140 ms after the marked onset counts. No matching decision counts as unverified. Model pitch coverage is the union of attacks 70–500 ms after the marked onset. This reference window helps diagnose omissions and cannot be used as a real-time score. The lab itself uses the detected strike.
 
+## Precision piano profiles
+
+Precision setup stores two normalised harmonic measurements per isolated key. It uses three right-hand chords and nine two-handed takes to estimate the relative strength of each key in the chord. The two louder-hand prompts require a change of at least 2 dB in the estimated bass-to-treble ratio compared with that piano's even take. The room measurement, tuning and sample levels are local to the selected profile.
+
+The matcher fits a non-negative weight for each key, then leaves one key out at a time. If the remaining strings explain the observed harmonics, the omitted key is unconfirmed. Both time windows must support each key. During practice the combined listener uses the match only to resolve uncertain readings with corroborating model evidence. A missed octave onset needs a newly sustained upper pitch, the lower key in the acoustic reading and strong attacks on the rest of the chord. The matcher cannot overrule an explicit dispute or extra note.
+
+The six recognition prompts are different combinations of the measured keys. They are never used as calibration samples. Their score records the profile matcher’s response to the first usable take, including any playing slips, without the neural model. Rechecking measures unclear keys individually before repeating the test.
+
+Run `node --test test/unit/precision.test.js` for the controlled checks. Using the app's isolated samples at three start offsets, the matcher verified 36 complete combinations and flagged the omitted key on 108 trials. With a simulated missing octave onset and sustained model evidence, 18 complete combinations that previously stayed unresolved advanced. The personalised rule did not promote any of the omission trials. These results exercise the decision rule on familiar samples. They do not measure performance on new instruments or in new rooms.
+
 ## Bass calibration and score recovery
 
 An isolated bass note can have a second or fourth harmonic louder than its fundamental. In a disagreement about an extra octave, the combined listener checks two 140 ms windows of the same attack. It can recognise the lower string from its odd harmonics and the gaps between them, or compare the first ten harmonics with the selected piano profile. A change concentrated in the even harmonics is evidence of an added octave. This check applies only to an already verified single bass target. It cannot excuse a missing note in a written octave.

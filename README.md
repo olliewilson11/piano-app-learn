@@ -52,11 +52,16 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 
 ### Set up your piano and room
 
-Open **Home → Settings → Piano & room**. Choose **Set up my piano** or **Add piano**. Put your phone where you normally practise, lift the pedal, let the room settle and play the three highlighted keys. Try the three optional chords at your usual volume. Give the profile a name and choose **Save profile**. A piano used in two rooms can have two profiles.
+Choose **Set up my piano** on your first visit or open **Home → Settings → Piano & room**. Put your phone where you normally practise, lift the pedal and wait for each prompt. Hold the highlighted keys for a second, then release them. The time estimates include finding keys and changing hand positions.
 
-**Learn bass notes** extends a new or existing profile. Play up to 11 individual white keys below middle C. Hold each one for a second, then release it and wait for the next prompt. **Skip this key** preserves any earlier measurement for that key. Use **Finish bass check** to stop early, then **Save profile**. For later changes choose **Refine bass notes**. A full **Recalibrate** replaces the measurements for the selected profile when saved.
+- **Precision setup** (recommended, about 5–8 minutes) checks the room and tuning, measures up to 11 bass and 10 higher keys, then guides you through C, F and G chords. Play with your right hand first, then together at an even volume, with the left hand stronger and with the right hand stronger. The combined listener can use the separate key measurements and hand balance to resolve an uncertain chord in practice.
+- **Quick setup** (about 1–2 minutes) needs three keys. The three chords are optional. **Learn bass notes** can add individual bass measurements at any time. Skip optional keys your piano doesn't have. **Finish with Quick setup** lets you stop Precision early after the first three keys. Save the profile to keep the basic calibration.
 
-The combined listener can compare a disputed upper octave with two short measurements of the lower string’s harmonics. This helps it tell a ringing bass string from two keys played together. A written octave still needs both notes. Use the profile selector to switch pianos and recall their tuning and sensitivity. Only names, settings and numerical measurements stay in this browser. Calibration audio is discarded. The microphone preference for songs is separate.
+**Recognition check** scores six new combinations, one attempt each. The score reflects the profile’s acoustic match to these six attempts, including any playing slips or room noise. It is separate from song scores. **Recheck recognition** remeasures any unclear keys individually before running the six checks again. The test chords never become training data.
+
+Choose **Save profile** to keep a result. **Add piano** creates a separate profile. You can also save different rooms for one piano. Each profile remembers tuning and sensitivity. **Recalibrate** replaces the selected profile only when you save. A small Home reminder lets you upgrade Quick or older profiles later. Dismiss it for a week. It disappears when you save Precision or turn off that profile.
+
+Only names, settings, reminder dates, measurements and check results stay in this browser. Calibration audio is discarded. The microphone preference for songs is separate.
 
 ### What did the microphone hear?
 

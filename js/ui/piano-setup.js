@@ -1,3 +1,5 @@
+import { choice, describeStep, scoreCard } from './precision-setup.js';
+import { scoreSummary } from '../listen/precision.js';
 import { openMic } from '../listen/mic.js';
 import { savedPianos, choosePiano } from '../listen/pianos.js';
 import { bassKeys } from '../listen/harmonics.js';
@@ -20,7 +22,7 @@ const text = (tag, textContent, className = '') => el(tag, { textContent, classN
 const action = (label, onclick, style = 'setup-main') =>
   el('button', { type: 'button', textContent: label, onclick, className: style });
 const cross = (label, onclick) => el('button', {
-  type: 'button', className: 'setup-close', attrs: { 'aria-label': label }, onclick,
+  type: 'button', title: label, className: 'setup-close', attrs: { 'aria-label': label }, onclick,
 }, [icon('close')]);
 
 // A position diagram only. Taps and app playback cannot supply setup input.
@@ -40,6 +42,9 @@ function feedback({ issue, key }) {
   if (issue === 'other') return 'Heard ' + noteName(key) + '. Try the highlighted keys again.';
   if (issue === 'missing') return 'Couldn’t confirm ' + noteName(key) + '. Try again and hold for a second.';
   return {
+    extra: 'Heard an extra sound. Lift the pedal and play only the highlighted keys.',
+    left: 'Try a little more contrast. Make your right hand softer than before.',
+    right: 'Try a little more contrast. Make your left hand softer than before.',
     room: 'The room sounds busy. Wait for quiet or move closer to the piano.',
     soft: 'Too faint. Move closer and hold the keys a little longer.',
     loud: 'The mic is overloading. Move the device back and play again.',
@@ -60,11 +65,19 @@ function facts(p) {
     text('dt', 'Bass keys learned · ' + learned.length + ' of ' + bassKeys.length),
     text('dd', learned.length ? noteNames(learned) : 'Standard listening'),
   ]));
-  return list;
+  if (p.precision) list.append(el('div', { className: 'setup-bass' }, [
+    text('dt', 'Right-hand keys learned'), text('dd', noteNames(Object.keys(p.precision.treble).map(Number))),
+  ]));
+  if (!p.precision) return list;
+  const count = learned.length + Object.keys(p.precision.treble).length;
+  return el('details', { className: 'setup-measured' }, [
+    text('summary', count + ' keys · 9 two-hand chords · ' + p.tuning + ' Hz'), list,
+  ]);
 }
 
 let offered = false;
 const seenKey = 'piano-setup-offered-v1';
+const week = 7 * 86400000;
 
 export function pianoSetup(host, beforeOpen) {
   const panel = el('dialog', { className: 'piano-setup', attrs: { 'aria-labelledby': 'setup-heading' } });
@@ -75,7 +88,7 @@ export function pianoSetup(host, beforeOpen) {
   const kicker = text('span', '', 'setup-kicker');
   const top = el('div', { className: 'setup-top' }, [kicker, cross('Close settings', close)]);
   panel.append(top, heading, content);
-  let adding, extension, draftName;
+  let adding, extension, draftName, mode = 'quick', home = false;
   let mic, setup, timer, request = 0, disposed = false;
   const open = el('button', {
     type: 'button', title: 'Settings', className: 'check setup-open',
@@ -83,13 +96,35 @@ export function pianoSetup(host, beforeOpen) {
   }, [icon('settings')]);
   const invite = el('aside', { className: 'setup-invite', hidden: true }, [
     el('span', { className: 'setup-symbol' }, [icon('mic')]),
-    el('div', {}, [text('strong', 'Playing on a piano?'), text('span', 'Help the mic recognise your keys in this room.')]),
+    el('div', {}, [text('strong', 'Playing on a piano?'), text('span', 'We recommend Precision setup to help the mic hear both hands. Quick setup works too.')]),
     action('Set up my piano', () => show(intro)),
     cross('Set up later', dismiss),
   ]);
-  function dismiss() { invite.hidden = true; }
-  function offer(home) {
+  const reminder = el('aside', { className: 'setup-reminder', hidden: true });
+  function dismiss() { invite.hidden = reminder.hidden = true; }
+  function remind() {
+    const saved = coachSettings();
+    const p = validProfile(saved.pianoProfile) ? saved.pianoProfile : null;
+    // A dismissed first visit gets the same quiet weekly follow-up as
+    // Quick. Turning off a profile intentionally silences its reminder.
+    const due = p ? p.remindAfter : saved.setupReminder;
+    reminder.hidden = !home || panel.open || !invite.hidden ||
+      (p ? !p.enabled || !!p.precision : !Number.isFinite(due)) || due > Date.now();
+    if (reminder.hidden) return;
+    reminder.replaceChildren(
+      el('div', {}, [text('strong', p ? p.name || 'My piano' : 'Playing on a piano?'), text('span', 'Help the mic hear both hands.')]),
+      action('Precision setup', () => show(() => intro(!p, true)), 'setup-link'),
+      cross('Remind me in a week', () => {
+        const next = Date.now() + week;
+        saveSettings(p ? { pianoProfile: { ...p, remindAfter: next } } : { setupReminder: next });
+        reminder.hidden = true;
+      }),
+    );
+  }
+  function offer(isHome) {
+    home = isHome;
     if (!home) return dismiss();
+    remind();
     if (offered) return;
     offered = true;
     try {
@@ -97,6 +132,7 @@ export function pianoSetup(host, beforeOpen) {
       localStorage.setItem(seenKey, '1');
     } catch { /* One invitation per tab if storage is unavailable. */ }
     invite.hidden = validProfile(coachSettings().pianoProfile);
+    if (!invite.hidden) saveSettings({ setupReminder: Date.now() + week });
   }
   function show(view) {
     beforeOpen();
@@ -118,7 +154,10 @@ export function pianoSetup(host, beforeOpen) {
   function close() {
     stop();
     panel.close();
-    if (!disposed) open.focus({ preventScroll: true });
+    if (!disposed) {
+      remind();
+      open.focus({ preventScroll: true });
+    }
   }
   function interrupt() {
     if (setup || mic || panel.dataset.listening) close();
@@ -166,13 +205,20 @@ export function pianoSetup(host, beforeOpen) {
         const tuning = use.checked ? p.adjustedTuning ?? p.tuning : manual === p.tuning ? p.previousTuning : manual;
         persist({ pianoProfile: next, tuning });
       };
-      body.push(el('label', {}, ['Use piano profile', use]), facts(p),
-        action(p.signatures ? 'Refine bass notes' : 'Learn bass notes', () => {
-          adding = false;
-          draftName = p.name;
-          bassIntro(p, true);
-        }),
-        el('div', { className: 'setup-pair' }, [
+      body.push(el('label', {}, ['Use piano profile', use]));
+      if (p.precision) body.push(scoreCard(p), action('Recheck recognition', () => {
+        adding = false;
+        draftName = p.name;
+        recheck(p, true);
+      }));
+      else body.push(action('Precision setup', () => intro(false, true)));
+      body.push(facts(p));
+      if (!p.precision) body.push(action(p.signatures ? 'Refine bass notes' : 'Learn bass notes', () => {
+        adding = false;
+        draftName = p.name;
+        bassIntro(p, true);
+      }, 'setup-link'));
+      body.push(el('div', { className: 'setup-pair' }, [
           action('Recalibrate', () => intro(false), 'setup-secondary'),
           action('Add piano', () => intro(true), 'setup-secondary'),
         ]));
@@ -212,7 +258,19 @@ export function pianoSetup(host, beforeOpen) {
     if (!field.reportValidity()) return null;
     return name;
   }
+  function recheck(profile, fromSettings = false) {
+    mode = 'recheck';
+    extension = profile;
+    const { weak } = scoreSummary(profile.precision.results);
+    page('Precision setup', 'Recheck recognition',
+      text('p', weak.length ? 'We’ll listen again to ' + noteNames(weak) + ' one key at a time, then repeat the six checks.'
+        : 'Play the six test combinations again. We’ll keep your individual key measurements.'),
+      text('p', 'Use the same piano and phone position. Only saving replaces the previous result.'),
+      action('Start microphone', start),
+      action('Back', () => fromSettings ? settings() : showReview(profile), 'setup-link'));
+  }
   function bassIntro(profile, fromSettings = false) {
+    mode = 'quick';
     extension = profile;
     page('Extended calibration', 'Learn bass notes',
       text('p', 'Play one key at a time so the combined listener can learn which higher tones belong to each bass key.'),
@@ -220,7 +278,7 @@ export function pianoSetup(host, beforeOpen) {
       text('p', 'Only relative levels are saved. Skipped keys keep their previous measurements.', 'setup-privacy'),
       action('Start microphone', start), action('Back', () => fromSettings ? settings() : showReview(profile), 'setup-link'));
   }
-  function intro(create = true) {
+  function intro(create = true, direct = false) {
     const profiles = savedPianos(coachSettings());
     adding = create;
     extension = null;
@@ -228,15 +286,36 @@ export function pianoSetup(host, beforeOpen) {
     if (adding) for (let i = 2; profiles.some(p => p.name.toLowerCase() === draftName.toLowerCase()); i++)
       draftName = 'My piano ' + i;
 
-    page('Piano setup', 'Let’s hear your piano',
+    if (direct) return instructions('precision');
+    page('Piano setup', 'Choose your setup',
+      choice('Precision setup', '5–8 min', 'Learn each hand, then both together. Finish with a recognition check.', () => instructions('precision'), true),
+      choice('Quick setup', '1–2 min', 'Check the room and three keys. Add chords if you like. You can do Precision later.', () => instructions('quick')),
+      text('p', 'No recording is saved. You choose when to start the microphone.', 'setup-privacy'),
+      action('Set up later', close, 'setup-link'));
+  }
+  function instructions(selected) {
+    mode = selected;
+    extension = null;
+    const privacy = text('p', adding ? 'Only measurements and the profile name are saved on this device.'
+      : 'Your current profile stays in place until you save new measurements for ' + draftName + '.', 'setup-privacy');
+    if (mode === 'precision') return page('Precision setup · 5–8 min', 'Let’s hear both hands',
+      text('p', 'Place your phone where you practise. Leave the pedal up. Hold each prompt for one second, then release.'),
+      el('ol', { className: 'setup-steps' }, [
+        text('li', 'Stay quiet, then play three keys to check tuning.'),
+        text('li', 'Play individual bass keys, then higher keys.'),
+        text('li', 'Play three chords with your right hand.'),
+        text('li', 'Add your left hand and vary the volume.'),
+        text('li', 'Try six new combinations for your score.'),
+      ]), privacy, action('Start microphone', start),
+      action('Choose Quick setup', () => instructions('quick'), 'setup-link'));
+    page('Quick setup · 1–2 min', 'Let’s hear your piano',
       text('p', 'Put your device where you’ll practise. Leave the pedal up and use your normal touch.'),
       el('ol', { className: 'setup-steps' }, [
         text('li', 'Stay quiet for a moment so we can measure the room.'),
         text('li', 'Play three individual keys. We’ll show you where they are.'),
         text('li', 'Try three optional chords, then learn individual bass notes if you like.'),
       ]),
-      text('p', adding ? 'Audio stays on this device. Only measurements and the profile name are saved in this browser.'
-        : 'Saving replaces all measurements for ' + draftName + ', including bass notes.', 'setup-privacy'),
+      privacy,
       action('Start microphone', start), action('Set up later', close, 'setup-link'));
   }
   function failed(message) {
@@ -259,18 +338,24 @@ export function pianoSetup(host, beforeOpen) {
     const field = nameField(draftName);
     page('Piano setup', 'Your piano profile',
       el('label', { className: 'setup-name' }, ['Profile name', field]), facts(profile),
-      text('p', 'Save to use these measurements in practice. We’ll still check for new room noise when you play.'),
+      profile.precision ? scoreCard(profile) :
+        text('p', 'Quick setup is ready for practice. Come back for Precision setup to help the mic recognise both hands together.'),
       action('Save profile', () => {
         const saved = coachSettings();
         const keep = savedPianos(saved).slice(adding ? 0 : 1);
         const name = readName(field, keep);
-        if (name) persist(choosePiano(saved, { ...profile, name }, keep), 'Profile saved. Ready for practice.');
+        if (name) persist({ ...choosePiano(saved, { ...profile, name }, keep), setupReminder: null }, profile.precision
+          ? 'Precision setup saved. Ready for practice.'
+          : 'Quick setup saved. Try Precision setup later for two-handed playing.');
       }),
-      action(profile.signatures ? 'Refine bass notes' : 'Learn bass notes', () => {
+      profile.precision ? action('Recheck recognition', () => {
+        draftName = field.value;
+        recheck(profile);
+      }, 'setup-secondary') : action(profile.signatures ? 'Refine bass notes' : 'Learn bass notes', () => {
         draftName = field.value;
         bassIntro(profile);
       }, 'setup-secondary'),
-      action(extension ? 'Restart bass check' : 'Start over', start, 'setup-link'), action('Discard', close, 'setup-link'));
+      action(mode === 'recheck' ? 'Restart check' : extension ? 'Restart bass check' : 'Start over', start, 'setup-link'), action('Discard', close, 'setup-link'));
   }
   async function start() {
     stop();
@@ -289,7 +374,7 @@ export function pianoSetup(host, beforeOpen) {
     }
     if (token !== request || document.hidden || !panel.open) return stream.close();
     mic = stream;
-    setup = new PianoSetup(mic.sampleRate, extension);
+    setup = new PianoSetup(mic.sampleRate, extension, mode);
     const exercises = setup.exercises;
     const total = exercises.length + 1;
     const progress = el('progress', { max: exercises.length + 1, value: 0, attrs: { 'aria-label': 'Setup progress' } });
@@ -308,7 +393,7 @@ export function pianoSetup(host, beforeOpen) {
       else showTarget();
     }, 'setup-link');
     pass.hidden = true;
-    page('Piano setup · 1 of ' + total, 'A moment of quiet', progress, target, guide, where, meter, status, pass, skip,
+    page(setup.plan ? 'Precision · Room check' : 'Piano setup · 1 of ' + total, 'A moment of quiet', progress, target, guide, where, meter, status, pass, skip,
       action('Cancel', close, 'setup-link'));
     panel.dataset.listening = 'true';
     let retry = '', quietSince = 0;
@@ -319,6 +404,23 @@ export function pianoSetup(host, beforeOpen) {
       kicker.textContent = 'Piano setup · ' + (i + 2) + ' of ' + total;
       const key = exercises[i][0];
       target.textContent = noteNames(exercises[i]);
+      if (setup.plan) {
+        const step = setup.plan[i];
+        panel.scrollTop = 0;
+        const description = describeStep(step, i, setup.plan.length, diagram);
+        heading.textContent = description.title;
+        kicker.textContent = description.label;
+        guide.textContent = description.guide;
+        progress.max = setup.plan.length;
+        where.replaceChildren(description.visual);
+        status.textContent = retry || 'Play the highlighted ' + (step.keys.length === 1 ? 'key' : 'keys') + ' and hold for one second.';
+        pass.hidden = !step.optional;
+        pass.disabled = false;
+        skip.hidden = i < 3 || !!extension || step.stage === 'check';
+        skip.textContent = 'Finish with Quick setup';
+        quietSince = 0;
+        return;
+      }
       heading.textContent = extension ? (key >= 48 ? 'Below middle C' : 'Lower bass keys') : prompts[i][0];
       guide.textContent = extension
         ? 'Find ' + (key >= 48 ? 'C3, one octave' : 'C2, two octaves') +
@@ -337,7 +439,7 @@ export function pianoSetup(host, beforeOpen) {
     });
     timer = setTimeout(() => {
       if (token === request) failed('Setup timed out. Check your mic and try again when you’re ready.');
-    }, extension ? 300000 : 180000);
+    }, setup.plan ? 1200000 : extension ? 300000 : 180000);
     stream.onBlock(block => {
       if (token !== request) return;
       const change = setup.push(block);
@@ -347,7 +449,8 @@ export function pianoSetup(host, beforeOpen) {
       if (change?.ready) return showTarget();
       if (change?.accepted) {
         retry = '';
-        status.textContent = 'Got ' + target.textContent + '. Release the keys to continue.';
+        status.textContent = setup.readings.at(-1)?.check ? 'Attempt recorded. Release the keys to continue.'
+          : 'Got ' + target.textContent + '. Release the keys to continue.';
         status.dataset.ok = 'true';
       } else if (change?.issue) {
         retry = feedback(change);
@@ -365,7 +468,7 @@ export function pianoSetup(host, beforeOpen) {
     }, () => false);
   }
   return {
-    open, invite, offer,
+    open, invite, reminder, offer,
     dispose() {
       disposed = true;
       document.removeEventListener('visibilitychange', visibility);
