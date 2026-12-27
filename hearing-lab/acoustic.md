@@ -822,6 +822,16 @@ The first attack follows a gap of at least 300 ms. The group contains all attack
 
 The first combined decision with a detected strike from 90 ms before to 140 ms after the marked onset counts. No matching decision counts as unverified. Model pitch coverage is the union of attacks 70–500 ms after the marked onset. This reference window helps diagnose omissions and cannot be used as a real-time score. The lab itself uses the detected strike.
 
+## Bass calibration and score recovery
+
+An isolated bass note can have a second or fourth harmonic louder than its fundamental. In a disagreement about an extra octave, the combined listener checks two 140 ms windows of the same attack. It can recognise the lower string from its odd harmonics and the gaps between them, or compare the first ten harmonics with the selected piano profile. A change concentrated in the even harmonics is evidence of an added octave. This check applies only to an already verified single bass target. It cannot excuse a missing note in a written octave.
+
+The calibration regression uses the app’s isolated piano samples. It holds the disputed model reading fixed and changes the waveform. All 11 bass keys resolved as single notes at a different playback level, both aligned and shifted by 10 ms. Adding a real upper sample at equal, half and quarter amplitude prevented the override in all 33 checks. This isolates one decision rule. It does not measure accuracy on new pianos.
+
+We also replayed the 384 two-step drills below against the previous listener and the updated listener. For supported bass keys, we used the first isolated attack as a reference for this comparison. All outcomes were unchanged. The complete octave advanced in 148 of 192 trials and no incomplete octave advanced. In a separate stress test with a *single* bass key requested on both strikes, extra keys were sometimes accepted by both versions. The second step advanced on 25 of 64 simultaneous octaves, 37 of 64 quieter octaves and 57 of 64 staggered octaves. A late upper note can arrive after the single-key decision.
+
+In untimed microphone practice, a sequence of three to five strikes can locate a unique passage across a bar line. Model evidence can help locate the passage but cannot confirm the final step alone. Tests cover ambiguous repeats, a missing hand, a stale score position, changes of hand, a long pause, a backward restart, skipped-note review and removal of provisional mistakes from Results.
+
 ## Repeated bass and octave drills
 
 The player first expects a single bass key. After it advances, the player expects the same bass and its octave together. The lower string already produces sound at the upper pitch. We use odd harmonics to match the earlier bass level and check how the even harmonics change. Recovering a quiet upper note requires evidence at both the attack and the sustain, along with model support. A similar bass attack can also cast doubt on an apparent second key.

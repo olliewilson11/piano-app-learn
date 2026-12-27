@@ -1,5 +1,6 @@
 // Short, guided measurements for a single piano and microphone position.
-// Only aggregate levels and tuning survive setup. No waveform or device ID.
+// Save aggregate measurements only. No waveform or device ID.
+import { bassKeys, harmonics, windows } from './harmonics.js';
 import { pickPeaks, spectrum } from './spectrum.js';
 
 export const exercises = [
@@ -56,9 +57,48 @@ function analyse(samples, rate, keys, roomDb) {
   return { rms, peak, offset: median(offsets.map(median)) };
 }
 
+// Some phones suppress the bottom octave. Require a stable series of
+// odd partials when the fundamental is faint. A higher key alone cannot
+// produce those frequencies. Never use bass stretch to change A4.
+function analyseBass(samples, rate, key, roomDb, tuning) {
+  const { rms, peak, clipped } = levels(samples);
+  if (clipped > samples.length * .001) return { issue: 'loud' };
+  if (rms < Math.max(roomDb + 15, -54)) return { issue: 'soft' };
+  const read = (start, end) => pickPeaks(spectrum(samples.subarray(
+    Math.round(start * rate), Math.round(end * rate)), rate * 440 / tuning, 4),
+    null, { fmin: 60, fmax: 6000, relFloorDb: -32 });
+  const signatures = windows.map(t => harmonics(read((t - 120) / 1000, (t + 20) / 1000), key));
+  if (signatures.some(row => !row)) return { issue: 'missing', key };
+  for (const offset of [.06, .30]) {
+    const sound = read(offset, offset + .22);
+    const levels = harmonics(sound, key);
+    const other = sound.peaks.find(p => {
+      const ratio = p.f / hz(key);
+      return p.a > sound.top * .22 && (ratio < .96 || Math.abs(cents(ratio, Math.round(ratio))) > 45);
+    });
+    if (other) {
+      const heard = Math.round(69 + 12 * Math.log2(other.f / 440));
+      return heard === key ? { issue: 'unstable' } : { issue: 'other', key: heard };
+    }
+    if (!levels || (levels[0] < .055 && !(levels[2] > .1 && levels[4] > .08 && levels[6] > .03)))
+      return { issue: 'missing', key };
+  }
+  return { rms, peak, key, signatures };
+}
+
+function validSignatures(map) {
+  return map && typeof map === 'object' && !Array.isArray(map) &&
+    Object.entries(map).every(([key, rows]) => bassKeys.some(n => String(n) === key) &&
+      Array.isArray(rows) && rows.length === windows.length && rows.every(row =>
+        Array.isArray(row) && row.length === 10 && row.every(v => Number.isFinite(v) && v >= 0 && v <= 1)));
+}
+
 export function validProfile(p) {
   const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
-  return p?.version === 1 && typeof p.enabled === 'boolean' &&
+  return p?.version === 1 && (p.signatures === undefined || validSignatures(p.signatures)) &&
+    (p.adjustedTuning === undefined || (Number.isInteger(p.adjustedTuning) && within(p.adjustedTuning, 430, 446))) &&
+    (p.sensitivity === undefined || [.75, 1, 1.35].includes(p.sensitivity)) &&
+    (p.name === undefined || (typeof p.name === 'string' && p.name.trim().length && p.name.length <= 40)) && typeof p.enabled === 'boolean' &&
     within(p.roomDb, -96, -32) && within(p.noteDb, -54, 0) && within(p.peakDb, -54, 0) &&
     Number.isInteger(p.tuning) && within(p.tuning, 430, 446) &&
     Number.isInteger(p.previousTuning) && within(p.previousTuning, 430, 446) &&
@@ -79,6 +119,7 @@ export function profileInput(settings) {
   const adjustment = !active ? 1 : contrast < 22 ? .88 : p.noteDb < -34 && contrast >= 30 ? 1.1 : 1;
   return {
     active,
+    signatures: active ? p.signatures : undefined,
     gainDb,
     sensitivity: (settings.sensitivity || 1) * adjustment,
     prepare: block => gainDb === 0 ? block : block.map(x => x * gain),
@@ -86,7 +127,9 @@ export function profileInput(settings) {
 }
 
 export class PianoSetup {
-  constructor(rate) {
+  constructor(rate, base = null) {
+    this.base = base;
+    this.exercises = base ? bassKeys.map(key => [key]) : exercises;
     this.rate = rate;
     this.room = [];
     this.readings = [];
@@ -139,12 +182,20 @@ export class PianoSetup {
     this.used += count;
     if (this.used < this.samples.length) return;
     const index = this.readings.length;
-    const result = analyse(this.samples, this.rate, exercises[index], this.roomDb);
+    const keys = this.exercises[index];
+    const result = this.base
+      ? analyseBass(this.samples, this.rate, keys[0], this.roomDb, this.base.tuning)
+      : analyse(this.samples, this.rate, keys, this.roomDb);
     this.samples.fill(0);
     this.phase = 'release';
     this.quiet = 0;
     this.releaseDb = Math.max(threshold, (result.rms ?? rms) - 20);
     if (result.issue) return result;
+    if (this.base) {
+      this.readings.push(result);
+      if (this.readings.length === this.exercises.length) this.phase = 'done';
+      return { accepted: true };
+    }
     const reference = 440 * 2 ** (result.offset / 1200);
     if (reference < 429.5 || reference >= 446.5) return { issue: 'range' };
     if (index && Math.abs(result.offset - median(this.readings.map(r => r.offset))) > 20)
@@ -154,7 +205,21 @@ export class PianoSetup {
     return { accepted: true };
   }
 
+  skipKey() {
+    if (!this.base || this.phase !== 'ready') return;
+    this.readings.push(null);
+    if (this.readings.length === this.exercises.length) this.phase = 'done';
+  }
+
   summary(previousTuning = 440) {
+    if (this.base) {
+      const learned = this.readings.filter(Boolean);
+      if (!learned.length) return null;
+      const signatures = { ...this.base.signatures };
+      for (const r of learned) signatures[r.key] = r.signatures;
+      return { ...this.base, signatures, roomDb: this.roomDb,
+        peakDb: Math.max(this.base.peakDb, ...learned.map(r => Math.round(r.peak))) };
+    }
     if (this.readings.length < 3) return null;
     const notes = this.readings.slice(0, 3), chords = this.readings.slice(3);
     const level = list => Math.round(median(list.map(x => x.rms)));

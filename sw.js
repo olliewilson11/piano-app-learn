@@ -26,6 +26,8 @@ const FILES = [
   'js/audio/playback.js',
   'js/audio/media.js',
   'js/listen/check.js',
+  'js/listen/harmonics.js',
+  'js/listen/pianos.js',
   'js/listen/fft.js',
   'js/listen/mic-worklet.js',
   'js/listen/mic.js',

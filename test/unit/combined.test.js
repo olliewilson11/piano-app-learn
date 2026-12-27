@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assist, combinedInput, micTime, modelBlocks } from '../../js/listen/combined.js';
+import { assist, combinedInput, micTime, modelBlocks, positionNotes } from '../../js/listen/combined.js';
 import { clearRetry, reviewChord } from '../../hearing-lab/review.js';
 import { StepListener } from '../../js/listen/stream.js';
 
@@ -654,4 +654,52 @@ test('a new upper note over a held bass can be displayed without grading the oct
   assert.deepEqual(check(keys, [442, 474]), unclear);
   assert.deepEqual(check([55], [442]), unclear);
   assert.deepEqual(check([55], [442, 474], .6), unclear);
+});
+
+test('a loud shared harmonic needs independent evidence before disputing an acoustic bass hit', () => {
+  for (const [low, levels] of [
+    [48, [.25, 1, .25, .15, .14, 0, .06, 0, .03, .08]],
+    [36, [.04, .16, .5, 1, .5, .15, .1, .03, .19, .15]],
+  ]) {
+    const attack = { ...hit(416, [low, low + 12]), confidence: { [low]: .99, [low + 12]: .91 } };
+    const hz = 440 * 2 ** ((low - 69) / 12);
+    const good = { type: 'verdict', strike: .25, verdict: 'right', heard: [low], unchecked: [], wrong: [] };
+    const review = () => ({ complete: false, unexpected: [low + 12] });
+    const read = (change, frames = [attack]) => assist(good, { notes: [low] }, frames,
+      at => ({ peaks: levels.map((a, i) => ({ f: hz * (i + 1), a: change?.(at, i, a) ?? a })) }), review);
+    assert.equal(read(), good);
+    assert.equal(read((at, i) => (at > 420 && i === 5 ? .55 : undefined)).extra, true);
+    assert.equal(read(null, [hit(416, [low, low + 12])]).extra, true);
+    assert.equal(read(null, [hit(416, [low]), hit(448, [low + 12])]).extra, true);
+    assert.equal(read(null, [attack, hit(448, [low + 5])]).extra, true);
+    assert.equal(read(null, [{ ...attack, at: 460 }, hit(492, [low + 5])]).extra, true);
+    assert.equal(read((at, i) => (i % 2 === 0 ? 0 : undefined)).extra, true);
+  }
+});
+
+test('a sustained new octave can guide position only when its partials explain what the mic heard', () => {
+  const event = { strike: .25, heard: [55, 60, 64] };
+  const on = { ...hit(405, [36]), active: [36], confidence: { 36: .65 } };
+  const high = { ...hit(437, [48]), active: [36, 48] };
+  const hold = { ...hit(469, []), active: [36, 48] };
+  assert.deepEqual(positionNotes(event, [on, high, hold]), [36, 48]);
+  assert.equal(positionNotes(event, [on, high]), undefined);
+  assert.equal(positionNotes({ ...event, heard: [55, 61] }, [on, high, hold]), undefined);
+  assert.equal(positionNotes(event, [on, { ...high, confidence: { 48: .65 } }, hold]), undefined);
+  assert.equal(positionNotes(event, [on, high, hold, hit(480, [62])]), undefined);
+});
+
+test('a measured harmonic signature can resolve a disputed bass without hiding independent upper energy', () => {
+  const target = { notes: [48] };
+  const event = { type: 'verdict', strike: .25, verdict: 'right', heard: [48], unchecked: [], wrong: [] };
+  const attack = { ...hit(416, [48, 60]), confidence: { 48: .99, 60: .85 } };
+  const levels = [1, .7, .6, .3, .12, .14, .04, .03, 0, .02];
+  const signature = { 48: [levels, levels] };
+  const test = (profile, extra = 0) => assist(event, target, [attack], at => ({
+    peaks: levels.map((a, i) => ({ f: 130.8 * (i + 1), a: a + (i === 3 && at > 400 ? extra : 0) })),
+  }), () => ({ complete: false, unexpected: [60] }), 0, Infinity, profile);
+  assert.ok(test().extra);
+  assert.ok(test({ 50: signature[48] }).extra);
+  assert.equal(test(signature, .01), event);
+  assert.ok(test(signature, .25).extra);
 });

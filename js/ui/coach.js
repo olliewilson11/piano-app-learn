@@ -141,7 +141,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     [
       'follow',
       'Follow my playing',
-      'In Note by note, retry or keep playing. When the next step is clear, an unconfirmed chord stays grey and unscored. Lessons check it at the end. Turn off to wait for every note.',
+      'In Note by note, retry or keep playing. A clear sequence can move the marker across bars. Unverified notes stay grey. Lessons revisit them at the end. Turn off to wait for every note.',
     ],
     ['fade', 'Fade hints', 'Hide note names in clean bars until you miss a note.'],
     ['labels', 'Names on the score', 'Show the next notes below the current bar.'],
@@ -225,7 +225,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   });
   panel.append(detect);
   if (validProfile(options.pianoProfile) && options.pianoProfile.enabled) {
-    panel.append(el('small', { textContent: 'Piano profile active. Recalibrate in Settings on Home.' }));
+    panel.append(el('small', { textContent: 'Piano profile · ' + (options.pianoProfile.name || 'My piano') + '. Switch profiles in Settings on Home.' }));
   }
   const scale = el(
     'select',

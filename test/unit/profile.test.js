@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { savedPianos, choosePiano } from '../../js/listen/pianos.js';
+import { pitchPeaks } from '../../hearing-lab/review.js';
+import { bassOvertone, bassKeys } from '../../js/listen/harmonics.js';
 import { mixNote, rate } from '../../tools/chord-fixtures.mjs';
 import { PianoSetup, exercises, validProfile, profileInput } from '../../js/listen/profile.js';
 
@@ -105,4 +108,88 @@ test('a ringing key must rise again before it can trigger the next prompt', () =
   assert.deepEqual(feed(setup, tail), [{ ready: true }]);
   assert.equal(setup.phase, 'ready');
   assert.deepEqual(play(setup, [67], 440, .09), [{ accepted: true }]);
+});
+
+test('extended calibration stores two compact spectra per bass key and preserves the original tuning', () => {
+  for (const sr of [44100, 48000]) {
+    const main = new PianoSetup(sr);
+    feed(main, quiet);
+    for (const notes of exercises.slice(0, 3)) play(main, notes, 432);
+    const base = main.summary();
+    const extended = new PianoSetup(sr, base);
+    feed(extended, quiet);
+    assert.equal(play(extended, [60], 432)[0].issue, 'missing');
+    assert.equal(extended.summary(), null);
+    for (const notes of extended.exercises) {
+      assert.deepEqual(play(extended, notes, 432), [{ accepted: true }], sr + ' / ' + notes);
+    }
+    const p = extended.summary();
+    assert.ok(validProfile(p));
+    assert.equal(p.tuning, 432);
+    assert.equal(p.chords, 0);
+    assert.equal(Object.keys(p.signatures).length, 11);
+    assert.equal(p.signatures[48][1].length, 10);
+    assert.ok(extended.samples.every(v => !v));
+    assert.ok(JSON.stringify(p).length < 2200);
+    assert.equal(profileInput({ pianoProfile: p }).signatures, p.signatures);
+    assert.equal(profileInput({ pianoProfile: { ...p, enabled: false } }).signatures, undefined);
+    for (const invalid of [{ 48: [[]] }, { 47: p.signatures[48] }, { 48: [p.signatures[48][0], [Infinity]] }])
+      assert.equal(validProfile({ ...p, signatures: invalid }), false);
+    const update = new PianoSetup(sr, p);
+    feed(update, quiet);
+    update.skipKey();
+    assert.deepEqual(play(update, [50], 432), [{ accepted: true }]);
+    assert.deepEqual(update.summary().signatures[48], p.signatures[48]);
+  }
+});
+
+test('learned bass spectra resolve isolated keys and keep quieter played octaves separate', () => {
+  const basic = new PianoSetup(rate);
+  feed(basic, quiet);
+  for (const notes of exercises.slice(0, 3)) play(basic, notes);
+  const setup = new PianoSetup(rate, basic.summary());
+  feed(setup, quiet);
+  for (const key of bassKeys) play(setup, [key]);
+  const { signatures } = setup.summary();
+  for (const key of bassKeys) {
+    // Hold the disputed model output constant to test only the profile
+    // decision. The independent evidence comes from the two waveforms.
+    const event = { strike: 0, heard: [key], verdict: 'right' };
+    const attack = { notes: [key, key + 12], confidence: { [key]: .99, [key + 12]: .91 } };
+    const resolve = (upper, shift) => {
+      const pcm = new Float32Array(rate);
+      mixNote(pcm, key, 0, .18);
+      if (upper) mixNote(pcm, key + 12, 0, upper);
+      const sample = ms => Math.round(rate * (ms + shift) / 1000);
+      const peaks = at => pitchPeaks(pcm.subarray(sample(at - 120), sample(at + 20)), rate);
+      return bassOvertone(event, key, [attack], attack, [key + 12], peaks, signatures);
+    };
+    assert.equal(resolve(0, 0), true, 'isolated ' + key);
+    assert.equal(resolve(0, 10), true, 'shifted ' + key);
+    for (const upper of [.18, .09, .045]) assert.equal(resolve(upper, 0), false, key + ' with octave at ' + upper);
+  }
+});
+
+test('legacy profiles keep settings across multiple switches and invalid saved profiles are ignored', () => {
+  const piano = { version: 1, enabled: true, previousTuning: 443, tuning: 432,
+    noteDb: -21, peakDb: -7, roomDb: -56, chords: 0, chordDb: null };
+  const old = { pianoProfile: piano, sensitivity: 1.35, tuning: 435, otherPianos: [
+    null, { ...piano, adjustedTuning: 0 }, { ...piano, sensitivity: 100 }, { ...piano, name: ' ' },
+  ] };
+  const saved = savedPianos(old);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].name, 'My piano');
+  assert.equal(saved[0].adjustedTuning, 435);
+  const studio = choosePiano(old, { ...piano, name: 'Studio', tuning: 442, sensitivity: .75 }, saved);
+  assert.equal(studio.tuning, 442);
+  assert.equal(studio.sensitivity, .75);
+  assert.equal(studio.otherPianos[0].enabled, false);
+  const [first, second] = savedPianos(studio);
+  const home = choosePiano(studio, second, [first]);
+  assert.equal(home.sensitivity, 1.35);
+  assert.equal(home.tuning, 435);
+  assert.equal(home.pianoProfile.previousTuning, 443);
+  assert.equal(choosePiano(home, null, []).tuning, 435);
+  assert.equal(choosePiano(studio, null, []).tuning, 443);
+  assert.equal(piano.name, undefined);
 });

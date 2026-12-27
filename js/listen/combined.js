@@ -1,7 +1,9 @@
 // Song and lesson practice use the lab model to resolve uncertain microphone
 // readings. The streaming listener owns the clock, strike and score target.
 // A model prediction alone can never invent an attack or a new mistake.
-export function assist(event, target, frames, peaksAt, review, expectedSince = 0, through = Infinity) {
+import { bassOvertone } from './harmonics.js';
+
+export function assist(event, target, frames, peaksAt, review, expectedSince = 0, through = Infinity, signatures) {
   if (!target?.notes.length || !frames.length) return event;
   const { notes, sounding = [] } = target;
   const hands = target.hands ?? (target.targets && [0, 1]
@@ -16,6 +18,11 @@ export function assist(event, target, frames, peaksAt, review, expectedSince = 0
     const [key] = notes;
     const near = allowed.filter(f => f.at >= reading.at + 70 && f.at <= reading.at + 235);
     const attack = near.find(f => f.notes.includes(key));
+    if (attack?.notes.includes(key + 12)) {
+      // An independent strike can sit just beyond the search window.
+      const group = allowed.filter(f => near.includes(f) || Math.abs(f.at - attack.at) <= 66);
+      if (bassOvertone(event, key, group, attack, result.unexpected, peaksAt, signatures)) return event;
+    }
     if (event.wrong?.length) {
       // An old string can swell while a new melody note sounds. Require
       // both listeners to hear the target and no competing attack.
@@ -158,6 +165,30 @@ export function modelBlocks(worker, id, rate, transfer = false) {
       return sent;
     },
   };
+}
+
+// A stale target can make the acoustic check report only overtones.
+// Keep a corroborated model attack as a location clue. It never replaces
+// the verdict, changes the readout or earns credit for this strike.
+export function positionNotes(event, frames) {
+  const at = event.strike * 1000;
+  const near = frames.filter(f => f.at >= at + 70 && f.at <= at + 235);
+  const first = near.find(f => f.notes.length);
+  if (!first) return;
+  const keys = [...new Set(near.flatMap(f => f.notes))].sort((a, b) => a - b);
+  if (keys.join() === event.heard.join() || keys.length > 4) return;
+  // Two strings in an octave can split their onset scores across frames.
+  // For position only, a sustained pair with one strong attack can anchor
+  // a phrase even if its weaker key missed the solo confidence threshold.
+  const octave = keys.length === 2 && keys[1] - keys[0] === 12 &&
+    near.some(f => f.notes.some(n => f.confidence[n] >= .9));
+  if (!keys.every(key => near.some(f => {
+    if (f.at - first.at > 66 || !f.notes.includes(key)) return false;
+    const sustain = frames.filter(g => g.at >= f.at && g.at <= f.at + 110 && g.active?.includes(key));
+    return f.confidence[key] >= .9 ? sustain.length >= 2 :
+      octave && f.confidence[key] >= .6 && sustain.length >= 3;
+  }))) return;
+  if (event.heard.every(n => keys.some(k => [0, 12, 19, 24, 28, 31].includes(n - k)))) return keys;
 }
 
 export function combinedInput(status, deliver) {
@@ -400,7 +431,7 @@ export function combinedInput(status, deliver) {
       }
       const strike = item.aligned ? { ...event, strike: item.aligned / 1000 } : event;
       const result = assist(strike, target, group, peaksAt, engine.reviewChord,
-        timeline ? base : Math.max(base, source.expectedSince), Math.min(through, item.end));
+        timeline ? base : Math.max(base, source.expectedSince), Math.min(through, item.end), source.signatures);
       // A tentative early chord may still be waiting for the other hand.
       // Finish only disputed, untimed chords on the lab's 500 ms clock.
       if (!timeline && target.notes.length > 1 &&
@@ -427,7 +458,8 @@ export function combinedInput(status, deliver) {
         const heard = result.advice?.heard ?? (result.type === 'overlap' && result.extra ? result.heard : null);
         lastAdvice = heard ? { target, at, heard } : null;
       }
-      deliver(decay ? { ...result, decay: true } : result);
+      const location = !timeline && result.verdict === 'wrong' && result.heard?.length && positionNotes(result, group);
+      deliver(decay ? { ...result, decay: true } : location ? { ...result, positionNotes: location } : result);
     }
   }
 

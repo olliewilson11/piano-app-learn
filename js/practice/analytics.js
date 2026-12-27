@@ -6,6 +6,16 @@ export function practiceStats() {
   return {
     stats,
     breakChain() { chain = 0; },
+    // A phrase match can explain provisional misses against a stale
+    // marker. Keep the practice time, but remove those grades entirely.
+    retractMiss(v) {
+      stats.attempts--;
+      this.reassignExtras(v.wrong);
+      for (const n of v.missing) {
+        if (stats.missed[n] > 1) stats.missed[n]--;
+        else delete stats.missed[n];
+      }
+    },
     // A second strike can identify the previous keys as part of the
     // music. Keep the missed target without also counting those keys as extras.
     reassignExtras(notes) {

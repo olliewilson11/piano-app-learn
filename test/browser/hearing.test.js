@@ -222,3 +222,37 @@ test('a partial chord can be retried or followed, without counting it as correct
     assert.deepEqual(errors, []);
   }, { mobile: true });
 });
+
+test('a distinctive phrase in the next bar moves the score and removes stale corrections from results', async () => {
+  await withPage(async (page, url, errors) => {
+    await page.route('**/js/listen/combined.js', route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `export function combinedInput(status, deliver) {
+        window.readPhrase = deliver;
+        return { attach() {}, enable() {}, close() {}, reset() {}, block() {}, check() {} };
+      }`,
+    }));
+    await song(page, url, false, true);
+    const strike = (heard, time) => page.evaluate(([heard, strike]) => window.readPhrase({
+      strike, heard, type: 'verdict', verdict: 'wrong', wrong: heard, missing: [48, 64], unchecked: [],
+    }), [heard, time]);
+    await strike([67], 1);
+    await strike([50, 67], 1.5);
+    await expectResponse(page.locator('.cue'), /Bar 1 · Next C3 E4/);
+    await expectResponse(page.locator('.feedback'), /Listening for your place/);
+    await strike([65], 2);
+    await expectResponse(page.locator('.cue'), /Bar 2 · Next G3 E4/);
+    await expectResponse(page.locator('.feedback'), /Back in sync at bar 2/);
+    await click(page, 'Back');
+    const report = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-v1'))[0]);
+    assert.equal(report.attempts, 1);
+    assert.equal(report.correct, 1);
+    assert.deepEqual(report.extra, {});
+    assert.deepEqual(report.missed, {});
+    assert.deepEqual(report.errors, {});
+    assert.deepEqual(report.unclearBars, [0, 1]);
+    assert.equal(report.uncertain, 8);
+    assert.equal(report.clean, 0);
+    assert.deepEqual(errors, []);
+  }, { mobile: true });
+});

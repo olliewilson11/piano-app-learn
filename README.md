@@ -50,6 +50,14 @@ After a successful **Allow microphone** or **Start with mic**, this browser reme
 3. **Coach** can show the next notes or reveal them after a mistake. **Explain mistakes** suggests a direction when there is exactly one wrong note and one missing note. **Repeat tricky bars** starts a loop after two mistakes on the same step. Tap a bar to start a loop manually. Play three clean passes or choose **Stop loop** to move on.
 4. If the piano uses a different concert pitch, set **Piano tuning** in **Coach**. It changes the microphone reference and the playback pitch together.
 
+### Set up your piano and room
+
+Open **Home → Settings → Piano & room**. Choose **Set up my piano** or **Add piano**. Put your phone where you normally practise, lift the pedal, let the room settle and play the three highlighted keys. Try the three optional chords at your usual volume. Give the profile a name and choose **Save profile**. A piano used in two rooms can have two profiles.
+
+**Learn bass notes** extends a new or existing profile. Play up to 11 individual white keys below middle C. Hold each one for a second, then release it and wait for the next prompt. **Skip this key** preserves any earlier measurement for that key. Use **Finish bass check** to stop early, then **Save profile**. For later changes choose **Refine bass notes**. A full **Recalibrate** replaces the measurements for the selected profile when saved.
+
+The combined listener can compare a disputed upper octave with two short measurements of the lower string’s harmonics. This helps it tell a ringing bass string from two keys played together. A written octave still needs both notes. Use the profile selector to switch pianos and recall their tuning and sensitivity. Only names, settings and numerical measurements stay in this browser. Calibration audio is discarded. The microphone preference for songs is separate.
+
 ### What did the microphone hear?
 
 The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hearing-lab/) combines the practice listener with an on-device piano model. Try full chords and deliberate omissions without affecting lesson scores. The lab shares cached files with the song listener and starts its test when you tap Download & test. Audio stays on your device. See [test instructions and results](hearing-lab/README.md), including [song retries](hearing-lab/acoustic.md#replaying-the-microphone-input) and [octave drills](hearing-lab/acoustic.md#repeated-bass-and-octave-drills).
@@ -60,7 +68,9 @@ The optional [Listening lab](https://olliewilson11.github.io/piano-app-learn/hea
 
 For two-handed chords in **Note by note**, either hand can land first. If the mic hears only part of a chord, try again with the pedal up or let one hand land slightly ahead. When following is enabled, you can also play on. If the next step is distinct and the mic hears it clearly, the unresolved chord stays grey. Results lists the bar and excludes that attempt from scoring. Guided lessons return to the chord at the end. A repeated key, an extra note or an ambiguous match can still require a retry.
 
-**Coach → Follow my playing** is on by default for microphone practice in **Note by note**. After a miss, retry the highlighted note or carry on. The marker can catch up by one missed step. Playing two distinct notes from a recent phrase can also bring the marker back. It looks for a unique match within six earlier steps in this bar or the previous one, with no more than 2.5 seconds between strikes. If the match is ambiguous the marker waits.
+**Coach → Follow my playing** is on by default for microphone practice in **Note by note**. After a miss, retry the highlighted note or carry on. The marker can catch up by one missed step. Playing two distinct notes from a recent phrase can also bring the marker back. It looks for a unique match within six earlier steps in this bar or the previous one, with no more than 2.5 seconds between strikes. If you carry on further, the app compares the last three to five strikes with the score up to two bars and 12 playable steps either side of the marker. It needs a unique sequence with at least three distinct notes or chords. It waits if the passage repeats or the evidence conflicts.
+
+When the marker finds your place, only the confirmed landing note or chord earns credit. Skipped steps stay grey and unscored. Results remove provisional mistakes explained by the matching sequence. Song lessons bring back skipped steps before completion.
 
 A confirmed wrong note still counts in Results. Guided lessons bring you back to missed steps at the end. Turn following off to wait for every note. Loops, independent checks, individual Piano year exercises, MIDI and screen keys keep their own checks. Timed modes keep moving to the beat. Both settings are saved on this device. The matching runs locally and does not store recordings.
 

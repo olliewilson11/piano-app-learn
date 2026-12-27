@@ -10,6 +10,7 @@ export class Session {
    * cleanTarget: clean passes in a row that clear a loop. cleanBars: bars already clean from an earlier visit.
    */
   constructor(steps, { hand = 'both', cleanTarget = 3, cleanBars = [] } = {}) {
+    this.clearPhrase();
     this.steps = steps;
     this.hand = hand;
     this.cleanTarget = cleanTarget;
@@ -57,6 +58,7 @@ export class Session {
 
   /** Choose a hand. The current bar starts again; after the end of the piece, the piece does. */
   setHand(hand) {
+    this.clearPhrase();
     this.toCheck.clear();
     this.checking = false;
     const first = this.pos < 0 ? 0 : this.visits.indexOf(this.visits[this.pos]);
@@ -74,6 +76,7 @@ export class Session {
    * A bar inside a repeat is looped in the time through nearest to where the player is.
    */
   setLoop(bar) {
+    this.clearPhrase();
     if (bar === null) { this.looping = null; return; }
     const start = this._barStart(bar);
     if (start < 0) return;
@@ -83,6 +86,66 @@ export class Session {
     this.slipped = false;
     this.resting = false;
     this.pos = start;
+  }
+
+  clearPhrase() { this.phrase = []; }
+
+  // A single bad reading can leave the listener checking a previous bar.
+  // Match an ordered suffix against nearby playable positions, including
+  // repeats in both directions. Hold on an ambiguous pair and wait for
+  // more context. Only the final, independently heard strike can be scored.
+  followPhrase(event, checkLater = false) {
+    const reset = () => { this.clearPhrase(); return null; };
+    if (this.looping || this.checking || this.resting || this.pos < 0 ||
+        event.verdict !== 'wrong' || event.decay || event.recovered || event.extra || event.octave ||
+        !Number.isFinite(event.strike) || !event.heard?.length || event.unchecked?.length) return reset();
+    const heard = ascending(event.heard);
+    if (event.wrong.some(n => !heard.includes(n)) ||
+        (event.advice && ascending(event.advice.heard).join() !== heard.join())) return reset();
+    const last = this.phrase.at(-1);
+    if (last && (event.strike - last.event.strike < .18 || event.strike - last.event.strike > 2.5))
+      this.clearPhrase();
+    const pitches = event.positionNotes ?? heard;
+    this.phrase.push({ event, id: pitches.join() });
+    if (this.phrase.length > 5) this.phrase.shift();
+    if (this.phrase.length < 2 || pitches.join() !== heard.join() ||
+        heard.every(n => this.current.notes.includes(n))) return null;
+
+    const nearby = [];
+    const visit = this.visits[this.pos];
+    for (let i = this.pos - 1; i >= 0 && this.visits[i] >= visit - 2 && nearby.length < 12; i--)
+      if (this._mine(this.steps[i]).length) nearby.unshift(i);
+    const here = nearby.length;
+    for (let i = this.pos; i < this.steps.length && this.visits[i] <= visit + 2 && nearby.length <= here + 12; i++)
+      if (this._mine(this.steps[i]).length) nearby.push(i);
+    const ids = nearby.map(i => ascending(this._mine(this.steps[i]).map(n => n.midi)).join());
+    for (let count = this.phrase.length; count >= 2; count--) {
+      const trail = this.phrase.slice(-count);
+      const distinct = new Set(trail.map(t => t.id)).size;
+      if (distinct < 2) break;
+      const ends = [];
+      for (let start = 0; start <= ids.length - count; start++) {
+        if (trail.every((t, i) => t.id === ids[start + i])) ends.push(start + count - 1);
+      }
+      if (!ends.length) continue;
+      // Leave immediate one-step catches and nearby restarts to followMiss.
+      const farther = ends.some(end => end - count + 1 > here + 1);
+      if (ends.length !== 1 || count < 3 || distinct < 3)
+        return farther ? { waiting: true } : null;
+      const end = ends[0];
+      if (end === here || (end > here && end - count + 1 <= here)) return null;
+      const skipped = nearby.slice(here, end).map(i => {
+        if (checkLater) this.toCheck.add(i);
+        return { bar: this.steps[i].bar, keys: this._mine(this.steps[i]).map(n => n.key) };
+      });
+      const bar = this.steps[this.pos].bar;
+      const displaced = end < here ? this._mine(this.steps[this.pos]).map(n => n.key) : [];
+      this.pos = nearby[end];
+      this.slipped = true;
+      this.clearPhrase();
+      return { skipped, bar, displaced, previous: trail.slice(0, -1).map(t => t.event) };
+    }
+    return null;
   }
 
   // An incomplete, ungraded mic reading is different from a wrong key.
@@ -103,7 +166,7 @@ export class Session {
 
   followPartial(previous, now, checkLater) {
     if (!previous || this.looping || this.checking || this.resting || previous.index !== this.current?.index ||
-        now.verdict !== 'wrong' || now.unchecked.length || now.decay || now.recovered ||
+        now.verdict !== 'wrong' || now.unchecked.length || now.decay || now.recovered || now.positionNotes ||
         !(now.strike - previous.strike >= .33 && now.strike - previous.strike <= 2.5)) return null;
     const { target, next } = previous;
     const exact = heard => heard?.length === target.length && target.every(n => heard.includes(n));
@@ -123,7 +186,8 @@ export class Session {
    */
   followMiss(previous, now, checkLater = false) {
     if (!this.slipped || this.looping || this.resting || this.checking || !previous ||
-        now.verdict !== 'wrong' || previous.verdict !== 'wrong' ||
+        now.verdict !== 'wrong' || previous.verdict !== 'wrong' || now.positionNotes || previous.positionNotes ||
+        now.recovered || previous.recovered || now.decay || previous.decay ||
         !(now.strike > previous.strike && now.strike - previous.strike <= 2.5) ||
         !now.heard?.length || !previous.heard?.length || now.unchecked.length || previous.unchecked.length)
       return null;
@@ -203,6 +267,7 @@ export class Session {
       return result;
     }
 
+    this.clearPhrase();
     result.marks = mine.map((n) => ({ key: n.key, state: verdict.unchecked.includes(n.midi) ? 'unchecked' : 'right' }));
     result.moved = true;
     this.toCheck.delete(this.pos);

@@ -530,3 +530,84 @@ test('a partial chord in free play never forces a return or completes the last s
   assert.equal(play(s, 1).finished, true);
   assert.deepEqual(s.cleanBars, [1]);
 });
+
+function phraseSession(list, hand = 'right') {
+  return new Session(list.map((keys, i) => ({
+    bar: Math.floor(i / 4), t: i, index: i, sounding: [],
+    notes: [keys].flat().map((m, j) => note(m, 0, i + ':' + j)),
+  })), { hand });
+}
+function sequence(s, notes, check = true) {
+  return notes.map((n, i) => {
+    const v = typeof n === 'object' ? n : missAt(n, 1 + .5 * i);
+    const found = s.followPhrase(v, check);
+    if (!found?.skipped) s.onVerdict(v);
+    return found;
+  });
+}
+
+test('a unique three-note phrase recovers in the next bar, leaving every unverified key for review', () => {
+  const s = phraseSession([60, 62, 64, 67, 72, 71, 69, 67]);
+  play(s, 1);
+  const [first, second, found] = sequence(s, [72, 71, 69]);
+  assert.equal(first, null);
+  assert.ok(second.waiting);
+  assert.deepEqual(found.skipped.map(step => step.bar), [0, 0, 0, 1, 1]);
+  assert.equal(s.current.index, 6);
+  assert.equal(found.previous.length, 2);
+  play(s, 2);
+  assert.equal(s.checking, true);
+  assert.deepEqual([...s.toCheck], [1, 2, 3, 4, 5]);
+  assert.equal(s.followPhrase(missAt(72, 3)), null);
+  assert.equal(play(s, 5).finished, true);
+  assert.deepEqual(s.cleanBars, []);
+});
+
+test('a model-only location clue can start a phrase but can never earn credit or finish one', () => {
+  const s = phraseSession([41, 48, 53, 48, [36, 48], 43, 48, 43]);
+  const first = { ...missAt(55, 1), heard: [55, 60, 64], positionNotes: [36, 48] };
+  const found = sequence(s, [first, 43, 48], false)[2];
+  assert.equal(found.skipped.length, 6);
+  assert.deepEqual(found.skipped.at(-2).keys, ['4:0', '4:1']);
+  assert.equal(s.current.index, 6);
+  assert.equal(s.toCheck.size, 0);
+  const other = phraseSession([41, 48, 53, 48, 43, 48, 36]);
+  sequence(other, [43, 48, { ...missAt(60, 2), positionNotes: [36] }]);
+  assert.equal(other.current.index, 0);
+});
+
+test('recurring phrases, repeated keys, pauses and conflicting evidence cannot force a jump', () => {
+  const make = () => phraseSession([60, 62, 64, 67, 72, 71, 69, 67, 72, 71, 69, 68]);
+  const s = make();
+  sequence(s, [72, 71, 69]);
+  assert.equal(s.pos, 0);
+  assert.equal(s.followPhrase(missAt(68, 2.5)).skipped.length, 11);
+  const repeated = phraseSession([60, 61, 62, 63, 65, 65, 65, 65]);
+  sequence(repeated, [65, 65, 65, 65]);
+  assert.equal(repeated.pos, 0);
+  for (const change of [{ strike: 4 }, { strike: 1.04 }, { unchecked: [72] }, { recovered: true },
+    { wrong: [74] }, { advice: { heard: [71, 74] } }, { extra: true }]) {
+    const x = phraseSession([60, 62, 64, 67, 72, 71, 69, 67]);
+    sequence(x, [72, { ...missAt(71, 1.5), ...change }, 69]);
+    assert.equal(x.pos, 0);
+  }
+  for (const reset of [s => s.setHand('right'), s => s.setLoop(0), s => s.clearPhrase(),
+    s => s.onVerdict(right())]) {
+    const x = phraseSession([60, 62, 64, 67, 72, 71, 69, 67]);
+    sequence(x, [72, 71]);
+    reset(x);
+    assert.equal(x.followPhrase(missAt(69, 2)), null);
+  }
+});
+
+test('a restart can span an earlier bar and jumps are limited to two bar visits', () => {
+  const s = phraseSession([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75]);
+  sequence(s, [72, 73, 74]);
+  assert.equal(s.pos, 0);
+  play(s, 8);
+  const found = sequence(s, [62, 63, 64])[2];
+  assert.deepEqual(found.skipped, []);
+  assert.deepEqual(found.displaced, ['8:0']);
+  assert.equal(s.pos, 4);
+  assert.equal(s.toCheck.size, 0);
+});

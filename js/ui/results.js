@@ -54,7 +54,7 @@ export function showResults(panel, result, practise, retry) {
     );
   if (result.unclearBars?.length)
     panel.append(el('p', {
-      textContent: 'The mic heard only part of a chord in ' +
+      textContent: 'The mic couldn’t verify every note in ' +
         (result.unclearBars.length === 1 ? 'bar ' : 'bars ') +
         result.unclearBars.map(bar => bar + 1).join(', ') + '. Those attempts were left unscored.',
     }));

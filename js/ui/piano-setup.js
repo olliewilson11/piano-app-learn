@@ -1,5 +1,7 @@
 import { openMic } from '../listen/mic.js';
-import { exercises, PianoSetup, profileInput, validProfile } from '../listen/profile.js';
+import { savedPianos, choosePiano } from '../listen/pianos.js';
+import { bassKeys } from '../listen/harmonics.js';
+import { PianoSetup, profileInput, validProfile } from '../listen/profile.js';
 import { stopPlayback } from '../audio/playback.js';
 import { coachSettings, saveSettings } from './coach.js';
 import { el } from './dom.js';
@@ -24,7 +26,9 @@ const cross = (label, onclick) => el('button', {
 // A position diagram only. Taps and app playback cannot supply setup input.
 function diagram(keys) {
   const board = el('div', { className: 'setup-diagram', attrs: { 'aria-hidden': 'true' } });
-  for (const n of [60, 62, 64, 65, 67, 69, 71, 72, 74, 76]) {
+  const c = Math.floor(keys[0] / 12) * 12;
+  for (const interval of [0, 2, 4, 5, 7, 9, 11, 12, 14, 16]) {
+    const n = c + interval;
     const key = text('span', noteName(n), keys.includes(n) ? 'marked' : '');
     if (![4, 11].includes(n % 12)) key.classList.add('sharp');
     board.append(key);
@@ -33,7 +37,7 @@ function diagram(keys) {
 }
 
 function feedback({ issue, key }) {
-  if (issue === 'other') return 'Heard ' + noteName(key) + '. Release the keys, then try the highlighted keys again.';
+  if (issue === 'other') return 'Heard ' + noteName(key) + '. Try the highlighted keys again.';
   if (issue === 'missing') return 'Couldn’t confirm ' + noteName(key) + '. Try again and hold for a second.';
   return {
     room: 'The room sounds busy. Wait for quiet or move closer to the piano.',
@@ -51,6 +55,11 @@ function facts(p) {
     ['Measured A4', p.tuning + ' Hz'], ['Room level', p.roomDb + ' dBFS'],
     ['Chords checked', p.chords + ' of 3'], ['Input adjustment', (gainDb > 0 ? '+' : '') + gainDb + ' dB'],
   ]) list.append(el('div', {}, [text('dt', label), text('dd', value)]));
+  const learned = Object.keys(p.signatures ?? {}).map(Number).sort((a, b) => a - b);
+  list.append(el('div', { className: 'setup-bass' }, [
+    text('dt', 'Bass keys learned · ' + learned.length + ' of ' + bassKeys.length),
+    text('dd', learned.length ? noteNames(learned) : 'Standard listening'),
+  ]));
   return list;
 }
 
@@ -66,6 +75,7 @@ export function pianoSetup(host, beforeOpen) {
   const kicker = text('span', '', 'setup-kicker');
   const top = el('div', { className: 'setup-top' }, [kicker, cross('Close settings', close)]);
   panel.append(top, heading, content);
+  let adding, extension, draftName;
   let mic, setup, timer, request = 0, disposed = false;
   const open = el('button', {
     type: 'button', title: 'Settings', className: 'check setup-open',
@@ -128,22 +138,46 @@ export function pianoSetup(host, beforeOpen) {
   }
   function settings(notice = '') {
     const saved = coachSettings();
-    const p = validProfile(saved.pianoProfile) ? saved.pianoProfile : null;
+    const all = savedPianos(saved);
+    const [p, ...others] = all;
     const body = [];
     if (notice) body.push(text('p', notice, 'setup-success'));
     if (p) {
+      const choose = el('select', { attrs: { 'aria-label': 'Piano profile' } },
+        all.map((p, i) => el('option', { textContent: p.name, value: i })));
+      choose.onchange = () => {
+        const i = Number(choose.value);
+        persist(choosePiano(saved, all[i], all.filter((_, n) => i !== n)), 'Now using ' + all[i].name + '.');
+      };
+      body.push(el('div', { className: 'setup-picker' }, [
+        choose, action('Rename', () => {
+          const field = nameField(p.name);
+          page('Settings', 'Rename piano', field, action('Save name', () => {
+            const name = readName(field, others);
+            if (name) persist({ pianoProfile: { ...p, name } });
+          }), action('Cancel', () => settings(), 'setup-link'));
+        }, 'setup-link'),
+      ]));
       const use = el('input', { type: 'checkbox', checked: p.enabled });
       use.onchange = () => {
         const manual = saved.tuning || 440;
         const next = { ...p, enabled: use.checked };
         if (use.checked) next.previousTuning = manual;
-        const tuning = use.checked ? p.tuning : manual === p.tuning ? p.previousTuning : manual;
+        const tuning = use.checked ? p.adjustedTuning ?? p.tuning : manual === p.tuning ? p.previousTuning : manual;
         persist({ pianoProfile: next, tuning });
       };
       body.push(el('label', {}, ['Use piano profile', use]), facts(p),
-        text('p', 'Recalibrate after changing piano, room or microphone position. Adjust tuning and touch below.'));
+        action(p.signatures ? 'Refine bass notes' : 'Learn bass notes', () => {
+          adding = false;
+          draftName = p.name;
+          bassIntro(p, true);
+        }),
+        el('div', { className: 'setup-pair' }, [
+          action('Recalibrate', () => intro(false), 'setup-secondary'),
+          action('Add piano', () => intro(true), 'setup-secondary'),
+        ]));
     } else body.push(text('p', 'Calibrate the microphone for your piano, your playing volume and the room.'));
-    body.push(action(p ? 'Recalibrate' : 'Set up my piano', intro));
+    if (!p) body.push(action('Set up my piano', () => intro(true)));
     function selector(label, name, options, initial) {
       const select = el('select', { attrs: { 'aria-label': label } }, options.map(([value, name]) =>
         el('option', { value, textContent: name, selected: value === initial })));
@@ -154,11 +188,10 @@ export function pianoSetup(host, beforeOpen) {
       Array.from({ length: 17 }, (_, i) => [430 + i, (430 + i) + ' Hz']), saved.tuning || 440),
     selector('Strike sensitivity', 'sensitivity', [[.75, 'Noisy room'], [1, 'Normal'], [1.35, 'Quiet keys']], saved.sensitivity || 1));
     if (p) body.push(action('Forget piano profile', () => {
-      page('Settings', 'Forget this piano?', text('p', 'Remove the measurements from this browser. Your practice history stays here.'),
+      page('Settings', 'Forget ' + p.name + '?', text('p', 'Remove this profile from this browser. Your practice history stays here.' +
+        (others.length ? ' Switch to ' + others[0].name + '.' : '')),
         action('Forget profile', () => {
-          const patch = { pianoProfile: null };
-          if (p.enabled && saved.tuning === p.tuning) patch.tuning = p.previousTuning;
-          persist(patch, 'Piano profile removed.');
+          persist(choosePiano(saved, others[0], others.slice(1)), 'Piano profile removed.');
         }), action('Cancel', () => settings(), 'setup-link'));
     }, 'setup-link'));
     body.push(action('Done', close, 'setup-secondary'));
@@ -168,32 +201,76 @@ export function pianoSetup(host, beforeOpen) {
     const stored = saveSettings(patch);
     settings(stored ? message : 'Storage is unavailable. Changes apply only until this tab reloads.');
   }
-  function intro() {
+  function nameField(value) {
+    return el('input', { type: 'text', maxLength: 40, value, placeholder: 'e.g. Living room',
+      attrs: { 'aria-label': 'Profile name', autocomplete: 'off' } });
+  }
+  function readName(field, others) {
+    const name = field.value.trim();
+    const taken = others.some(p => p.name.toLowerCase() === name.toLowerCase());
+    field.setCustomValidity(!name ? 'Name this piano.' : taken ? 'Choose a different name.' : '');
+    if (!field.reportValidity()) return null;
+    return name;
+  }
+  function bassIntro(profile, fromSettings = false) {
+    extension = profile;
+    page('Extended calibration', 'Learn bass notes',
+      text('p', 'Play one key at a time so the combined listener can learn which higher tones belong to each bass key.'),
+      text('p', 'Start one octave below middle C. We’ll guide you through 11 white keys. Skip any your piano doesn’t have.'),
+      text('p', 'Only relative levels are saved. Skipped keys keep their previous measurements.', 'setup-privacy'),
+      action('Start microphone', start), action('Back', () => fromSettings ? settings() : showReview(profile), 'setup-link'));
+  }
+  function intro(create = true) {
+    const profiles = savedPianos(coachSettings());
+    adding = create;
+    extension = null;
+    draftName = adding ? 'My piano' : profiles[0].name;
+    if (adding) for (let i = 2; profiles.some(p => p.name.toLowerCase() === draftName.toLowerCase()); i++)
+      draftName = 'My piano ' + i;
+
     page('Piano setup', 'Let’s hear your piano',
       text('p', 'Put your device where you’ll practise. Leave the pedal up and use your normal touch.'),
       el('ol', { className: 'setup-steps' }, [
         text('li', 'Stay quiet for a moment so we can measure the room.'),
         text('li', 'Play three individual keys. We’ll show you where they are.'),
-        text('li', 'Try three chords to check louder playing. You can skip these.'),
+        text('li', 'Try three optional chords, then learn individual bass notes if you like.'),
       ]),
-      text('p', 'Audio stays on this device. Only the measurements are saved in this browser.', 'setup-privacy'),
+      text('p', adding ? 'Audio stays on this device. Only measurements and the profile name are saved in this browser.'
+        : 'Saving replaces all measurements for ' + draftName + ', including bass notes.', 'setup-privacy'),
       action('Start microphone', start), action('Set up later', close, 'setup-link'));
   }
   function failed(message) {
     stop();
     page('Piano setup', 'Let’s try again', text('p', message),
-      action('Retry microphone', start), action('Set up later', close, 'setup-link'));
+      action('Retry microphone', start),
+      extension ? action('Back to profile', () => showReview(extension), 'setup-link') : action('Set up later', close, 'setup-link'));
   }
   function review() {
-    const { pianoProfile: prev, tuning = 440 } = coachSettings();
-    const baseline = validProfile(prev) && prev.enabled && tuning === prev.tuning ? prev.previousTuning : tuning;
-    const profile = setup.summary(baseline);
+    const profile = setup.summary();
+    if (extension && !profile) {
+      stop();
+      return showReview(extension);
+    }
     if (!validProfile(profile)) return failed('We couldn’t get consistent measurements. Try again in a quieter spot.');
     stop();
-    page('Piano setup', 'Your piano profile', facts(profile),
-      text('p', 'Save to set A4 to ' + profile.tuning + ' Hz and adapt the mic to your playing level. We’ll still check for new room noise when you practise.'),
-      action('Save profile', () => persist({ pianoProfile: profile, tuning: profile.tuning }, 'Profile saved. Ready for practice.')),
-      action('Start over', start, 'setup-secondary'), action('Discard', close, 'setup-link'));
+    showReview(profile);
+  }
+  function showReview(profile) {
+    const field = nameField(draftName);
+    page('Piano setup', 'Your piano profile',
+      el('label', { className: 'setup-name' }, ['Profile name', field]), facts(profile),
+      text('p', 'Save to use these measurements in practice. We’ll still check for new room noise when you play.'),
+      action('Save profile', () => {
+        const saved = coachSettings();
+        const keep = savedPianos(saved).slice(adding ? 0 : 1);
+        const name = readName(field, keep);
+        if (name) persist(choosePiano(saved, { ...profile, name }, keep), 'Profile saved. Ready for practice.');
+      }),
+      action(profile.signatures ? 'Refine bass notes' : 'Learn bass notes', () => {
+        draftName = field.value;
+        bassIntro(profile);
+      }, 'setup-secondary'),
+      action(extension ? 'Restart bass check' : 'Start over', start, 'setup-link'), action('Discard', close, 'setup-link'));
   }
   async function start() {
     stop();
@@ -212,7 +289,9 @@ export function pianoSetup(host, beforeOpen) {
     }
     if (token !== request || document.hidden || !panel.open) return stream.close();
     mic = stream;
-    setup = new PianoSetup(mic.sampleRate);
+    setup = new PianoSetup(mic.sampleRate, extension);
+    const exercises = setup.exercises;
+    const total = exercises.length + 1;
     const progress = el('progress', { max: exercises.length + 1, value: 0, attrs: { 'aria-label': 'Setup progress' } });
     const target = text('strong', '', 'setup-target');
     const guide = text('p', 'Don’t play yet. We’re checking the background sound.');
@@ -222,7 +301,14 @@ export function pianoSetup(host, beforeOpen) {
     const status = el('p', { className: 'setup-response', attrs: { role: 'status' }, textContent: 'Listening to the room…' });
     const skip = action('Finish without chords', review, 'setup-link');
     skip.hidden = true;
-    page('Piano setup · 1 of 7', 'A moment of quiet', progress, target, guide, where, meter, status, skip,
+    const pass = action('Skip this key', () => {
+      setup.skipKey();
+      retry = '';
+      if (setup.phase === 'done') review();
+      else showTarget();
+    }, 'setup-link');
+    pass.hidden = true;
+    page('Piano setup · 1 of ' + total, 'A moment of quiet', progress, target, guide, where, meter, status, pass, skip,
       action('Cancel', close, 'setup-link'));
     panel.dataset.listening = 'true';
     let retry = '', quietSince = 0;
@@ -230,14 +316,20 @@ export function pianoSetup(host, beforeOpen) {
       const i = setup.readings.length;
       delete status.dataset.ok;
       progress.value = i + 1;
-      kicker.textContent = 'Piano setup · ' + (i + 2) + ' of 7';
-      heading.textContent = prompts[i][0];
+      kicker.textContent = 'Piano setup · ' + (i + 2) + ' of ' + total;
+      const key = exercises[i][0];
       target.textContent = noteNames(exercises[i]);
-      guide.textContent = prompts[i][1];
+      heading.textContent = extension ? (key >= 48 ? 'Below middle C' : 'Lower bass keys') : prompts[i][0];
+      guide.textContent = extension
+        ? 'Find ' + (key >= 48 ? 'C3, one octave' : 'C2, two octaves') +
+          ' left of middle C. Play the highlighted key on its own.'
+        : prompts[i][1];
       where.replaceChildren(diagram(exercises[i]));
       status.textContent = retry || 'Play ' + target.textContent + ' and hold for one second.';
-      skip.hidden = i < 3;
-      skip.textContent = i === 3 ? 'Finish without chords' : 'Skip remaining chords';
+      pass.hidden = !extension;
+      pass.disabled = false;
+      skip.hidden = extension ? !setup.readings.some(Boolean) : i < 3;
+      skip.textContent = extension ? 'Finish bass check' : i === 3 ? 'Finish without chords' : 'Skip remaining chords';
       quietSince = 0;
     }
     stream.onEnded(() => {
@@ -245,10 +337,11 @@ export function pianoSetup(host, beforeOpen) {
     });
     timer = setTimeout(() => {
       if (token === request) failed('Setup timed out. Check your mic and try again when you’re ready.');
-    }, 180000);
+    }, extension ? 300000 : 180000);
     stream.onBlock(block => {
       if (token !== request) return;
       const change = setup.push(block);
+      pass.disabled = setup.phase !== 'ready';
       fill.style.transform = 'scaleX(' + Math.max(.01, Math.min(1, (setup.level + 72) / 68)) + ')';
       if (setup.phase === 'done') return review();
       if (change?.ready) return showTarget();
@@ -258,7 +351,9 @@ export function pianoSetup(host, beforeOpen) {
         status.dataset.ok = 'true';
       } else if (change?.issue) {
         retry = feedback(change);
-        status.textContent = retry;
+        // Do not invite another strike while waiting for the last one
+        // to fade. showTarget gives the retry instruction once ready.
+        status.textContent = setup.phase === 'release' ? 'Release the keys to retry.' : retry;
         if (change.issue === 'room') retry = '';
       } else if (setup.phase === 'ready') {
         quietSince += block.length / stream.sampleRate;
