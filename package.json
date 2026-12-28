@@ -9,6 +9,8 @@
     "test:browser": "node --test --test-concurrency=1 \"test/browser/*.test.js\"",
     "rights": "node tools/release.mjs --register",
     "build": "node tools/release.mjs --build",
+    "build:preview": "node --test test/unit/preview.test.js test/unit/coach-api.test.js test/unit/sw.test.js && npm run build && node tools/verify-preview.mjs",
+    "check:preview": "node tools/check-preview.mjs",
     "build:public": "node tools/release.mjs --public --build"
   },
   "devDependencies": {

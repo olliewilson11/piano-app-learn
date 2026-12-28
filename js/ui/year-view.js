@@ -1,3 +1,4 @@
+import { exerciseInput } from './first-input.js';
 import { keyAccent } from './notes.js';
 import { moveHint } from '../practice/first-week.js';
 import { download } from './insights.js';
@@ -24,7 +25,7 @@ import {
 } from '../practice/piano-year.js';
 import { readingPiece } from '../score/theory.js';
 import { primePlayback, playSteps, stopPlayback, tapPiano } from '../audio/playback.js';
-import { drawKeys } from './coach.js';
+import { drawKeys, pianoReminder } from './coach.js';
 import { noteName } from './note-names.js';
 
 const text = (tag, textContent, className = '') => el(tag, { textContent, className });
@@ -103,7 +104,10 @@ function demonstrateStudy(week, task, study) {
           ({ 60: 'Thumb (1)', 62: 'Index finger (2)', 64: 'Middle finger (3)' }[midi] || 'Try C, D or E')
         : ' · ' + hand + ' hand');
   }
+  const reminder = pianoReminder();
+  reminder.hidden = true;
   drawKeys(keys, notes, false, new Set(), (midi) => {
+    reminder.hidden = false;
     stopPlayback();
     mark(midi);
     tapPiano(midi, 440);
@@ -128,10 +132,10 @@ function demonstrateStudy(week, task, study) {
       listen.textContent = 'Show me';
     }
   });
-  return box('year-echo', line, keys, row(listen, hint));
+  return box('year-echo', line, keys, row(listen, hint), reminder);
 }
 
-function echoCard(task, after, clock) {
+function echoCard(task, after, clock, input) {
   let pos = 0,
     assisted = false;
   const keys = box('keyboard');
@@ -143,7 +147,7 @@ function echoCard(task, after, clock) {
   const listen = button('Hear pattern', async () => {
     try {
       primePlayback();
-      await playSteps(pattern, { bpm: 72 });
+      await input.demonstrate(() => playSteps(pattern, { bpm: 72 }));
     } catch {
       feedback.textContent = 'Tap Hear pattern again or show the notes.';
     }
@@ -153,10 +157,8 @@ function echoCard(task, after, clock) {
     help.textContent = task.echo.map(noteName).join(' · ');
     help.disabled = true;
   });
-  drawKeys(keys, task.echo, false, new Set(), (midi) => {
+  function check(midi) {
     clock.play();
-    stopPlayback();
-    tapPiano(midi, 440);
     if (midi !== task.echo[pos]) {
       feedback.textContent =
         'You played ' +
@@ -180,8 +182,16 @@ function echoCard(task, after, clock) {
         feedback.textContent = 'Correct. Saving is unavailable in this browser.';
       }
     }
+    input.bind(check, task.echo[pos]);
+  }
+  input.bind(check, task.echo[pos]);
+  drawKeys(keys, task.echo, false, new Set(), (midi) => {
+    input.tap();
+    stopPlayback();
+    tapPiano(midi, 440);
+    check(midi);
   }, task.yearWeek === 1);
-  return box('year-echo', row(listen, help), feedback, keys);
+  return box('year-echo', row(listen, help), feedback, input.node, keys);
 }
 
 const sessionGuides = [
@@ -226,6 +236,10 @@ export function pianoYear(topic, pieces, open, navigate, study) {
     tabs.append(tab);
   }
   const next = sessions[sessions.indexOf(session) + 1];
+  function stopPreview() {
+    node.pauseInput?.();
+    study?.stop();
+  }
   const node = el('section', { className: 'piano-year' }, [
     roadmap(session, progress, jump),
     box(
@@ -248,10 +262,10 @@ export function pianoYear(topic, pieces, open, navigate, study) {
           day,
           progress,
           () => jump(session),
-          () => study?.stop(),
+          stopPreview,
           !current,
         )
-      : yearStudio(session, pieces, progress, () => jump(session), () => study?.stop()),
+      : yearStudio(session, pieces, progress, () => jump(session), stopPreview),
   ]);
   node.getTopic = () => session.id;
   if (week.number > 1) {
@@ -292,16 +306,21 @@ export function pianoYear(topic, pieces, open, navigate, study) {
       const clock = checkClock(task);
       const pause = () => clock.flush();
       document.addEventListener('visibilitychange', pause);
+      const input = exerciseInput();
+      node.pauseInput = input.pause;
       const dispose = node.dispose;
       node.dispose = () => {
         pause();
+        input.dispose();
         document.removeEventListener('visibilitychange', pause);
         dispose?.();
       };
-      const exercise = echoCard(task, () => jump(session), clock);
-      part.append(result?.passed
-        ? el('details', {}, [text('summary', 'Try the pattern again'), exercise])
-        : exercise);
+      const exercise = echoCard(task, () => jump(session), clock, input);
+      if (result?.passed) {
+        const retry = el('details', {}, [text('summary', 'Try the pattern again'), exercise]);
+        retry.ontoggle = () => { if (!retry.open) input.pause(); };
+        part.append(retry);
+      } else part.append(exercise);
     } else {
       const piece = task.pieceId
         ? yearStudy(task.pieceId) || readingPiece(task.pieceId)
@@ -334,7 +353,10 @@ export function pianoYear(topic, pieces, open, navigate, study) {
       play.disabled = !piece;
       const actions = row(play);
       if (piece?.file && !task.independent) {
-        const hear = button('Hear passage', () => study.preview(piece, piece, hear, task));
+        const hear = button('Hear passage', () => {
+          node.pauseInput?.();
+          study.preview(piece, piece, hear, task);
+        });
         actions.append(hear);
       }
       if (!piece) part.append(text('small', 'Reconnect and reload if the library stays unavailable.'));

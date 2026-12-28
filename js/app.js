@@ -74,7 +74,48 @@ function show(name, detail, preparedMic) {
   screen = screens[name](detail, preparedMic);
 }
 
-show('library');
+// The acknowledgement is independent of audio permissions and calibration.
+// Keep it outside #app so navigation cannot dismiss it.
+function welcomePianist(start) {
+  const key = 'piano-input-ack-v1';
+  const stores = ['localStorage', 'sessionStorage'];
+  for (const store of stores) {
+    let seen;
+    try { seen = window[store].getItem(key); } catch {}
+    if (seen === 'yes') return start();
+  }
+  const accept = el('button', { type: 'button', className: 'setup-main', textContent: 'I acknowledge' });
+  const dialog = el('dialog', {
+    className: 'piano-setup input-welcome',
+    attrs: { 'aria-labelledby': 'input-title', 'aria-describedby': 'input-recommendation input-alternative' },
+  }, [
+    el('div', { className: 'setup-kicker', textContent: 'Welcome to Piano Practice' }),
+    el('h2', { id: 'input-title', tabIndex: -1, autofocus: true, textContent: 'Playing on a real piano' }),
+    el('div', { className: 'setup-content' }, [
+      el('p', { id: 'input-recommendation', textContent:
+        'We recommend a real piano or keyboard. Use your microphone, or connect a digital piano via MIDI if your browser supports it.' }),
+      el('p', { id: 'input-alternative', textContent:
+        'You can use on-screen keys in lessons. Real keys make it easier to learn finger spacing and how firmly to play each note.' }),
+      el('p', { className: 'setup-privacy', textContent: 'You choose when to turn on the microphone.' }),
+      accept,
+    ]),
+  ]);
+  dialog.oncancel = (event) => event.preventDefault();
+  accept.onclick = () => {
+    for (const store of stores) {
+      try {
+        window[store].setItem(key, 'yes');
+        break;
+      } catch {}
+    }
+    dialog.close();
+    dialog.remove();
+    start();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+}
+welcomePianist(() => show('library'));
 
 // Unlock the shared piano on an actual iPhone gesture. Re-arm after returning
 // from the lock screen. No note or microphone starts on page load.

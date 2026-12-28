@@ -117,7 +117,7 @@ Printed PDFs require a separate optical music recognition step. Open a trusted P
 
 ## Running it
 
-For development serve the project locally with `python3 -m http.server 3000 --bind 127.0.0.1`. The microphone needs localhost or HTTPS. The marketing and privacy page is `welcome.html`. For a packaged preview use `npm run build`. Read [the beta plan](docs/beta.md) and review [the rights register](docs/rights.csv) before any distribution.
+For development serve the project locally with `python3 -m http.server 3000 --bind 127.0.0.1`. The microphone needs localhost or HTTPS. The marketing and privacy page is `welcome.html`. For a packaged preview use `npm run build:preview` in a fresh checkout. Follow [the deployment guide](docs/cloudflare.md) to check the private site. Read [the beta plan](docs/beta.md) and review [the rights register](docs/rights.csv) before any distribution.
 On a phone, add it to the home screen. After one visit with a connection it also opens without one.
 
 **Microphone check** shows what the phone hears. Recording a ten-second diagnostic clip is optional. The app shell, cover art, samples and starter score are cached on installation. Other scores become available offline once opened.

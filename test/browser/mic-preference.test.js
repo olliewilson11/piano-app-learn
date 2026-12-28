@@ -94,7 +94,7 @@ test('lessons connect on Start, allow one silent start and do not listen during 
     assert.deepEqual(await states(page), ['ended', 'live']);
     await click(page, 'Back');
     await lesson();
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     assert.equal(await button(page, 'Allow microphone').isVisible(), true);
     assert.equal(await page.evaluate(() => requests), 2);
     assert.deepEqual(errors, []);
@@ -130,7 +130,8 @@ test('the first week remembers the mic only on lesson entry and respects a switc
     await page.getByText(/Frère Jacques · 40 BPM/).waitFor();
     const input = page.getByLabel('Piano input');
     await click(page, 'Start lesson');
-    await input.selectOption('mic');
+    assert.equal(await input.inputValue(), 'mic');
+    await click(page, 'Enable mic');
     await page.locator('.first-studio .heard').waitFor();
     await click(page, 'Save & exit');
     await button(page, 'Resume lesson').waitFor();
@@ -254,12 +255,14 @@ test('Piano year shares the default listener and releases it when switching to s
     await click(page,'Start lesson');
     const input = page.getByLabel('Piano input');
     assert.equal(await page.evaluate(() => window.models),0);
-    await input.selectOption('mic');
+    assert.equal(await input.inputValue(), 'mic');
+    await click(page, 'Enable mic');
     await page.waitForFunction(() => document.querySelector('[aria-label="Piano input"]').title === 'Combined listener');
     assert.equal(await page.evaluate(() => window.models),1);
     await input.selectOption('touch');
     assert.equal(await page.evaluate(() => window.models),0);
     await page.evaluate(() => localStorage.setItem('coach',JSON.stringify({combined:false})));
+    assert.equal(await input.inputValue(), 'touch');
     await input.selectOption('mic');
     await page.locator('.first-studio .heard').waitFor();
     assert.equal(await page.evaluate(() => window.models),0);

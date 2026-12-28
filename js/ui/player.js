@@ -18,7 +18,7 @@ import { Session } from '../practice/session.js';
 import { combinedInput } from '../listen/combined.js';
 import { StepListener } from '../listen/stream.js';
 import { openMic } from '../listen/mic.js';
-import { makeCoach, correction, drawKeys, pitchReadout } from './coach.js';
+import { makeCoach, correction, drawKeys, pitchReadout, pianoReminder, preferredInput, rememberInput } from './coach.js';
 import { loadPiano, tapPiano, tick, playSteps, stopPlayback, primePlayback } from '../audio/playback.js';
 import { getProgress, saveProgress } from '../store/db.js';
 
@@ -142,6 +142,16 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
   const feedback = el('span', { className: 'feedback' });
   const followHint = 'Miss a note? Retry it or keep playing.';
   const keys = el('div', { className: 'keyboard', hidden: true });
+  const reminder = pianoReminder();
+  const screenKeys = el('button', { className: 'bar-button', textContent: 'Screen keys', onclick: useScreen });
+  function useScreen() {
+    if (!coach.options.autoMic && preferredInput() !== 'touch') rememberInput('touch');
+    if (!coach.options.keys) {
+      coach.useScreen();
+      view.fit();
+    }
+    say('');
+  }
   const pressed = new Set();
   let misses = 0;
   const hint = el('button', {
@@ -253,10 +263,18 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       begin();
       startMic({ manual: !withMic });
     };
-    actions.append(button(action, withMic ? beginListening : begin, !actions.childElementCount));
+    if (starting) {
+      const preferred = preferredInput();
+      const choices = [
+        ['mic', withMic ? 'Start' : 'Start with mic', beginListening],
+        ...(navigator.requestMIDIAccess ? [['midi', 'Start with MIDI', () => { begin(); toggleMidi(); }]] : []),
+        ['touch', withMic ? 'Start without mic' : 'Start with screen keys', () => { begin(); useScreen(); }],
+      ];
+      choices.sort(([a], [b]) => Number(b === preferred) - Number(a === preferred));
+      for (const [, title, run] of choices) actions.append(button(title, run, !actions.childElementCount));
+      if (!coach.options.keys) actions.append(button('Score only', begin));
+    } else actions.append(button(action, begin, !actions.childElementCount));
     if (reviewBar !== null) actions.append(button('Practise bar ' + (reviewBar + 1), () => practise(reviewBar)));
-    if (starting)
-      actions.append(withMic ? button('Start without mic', begin) : button('Start with mic', beginListening));
     if (lesson.yearWeek ? !passed : !lesson.slug || !passed)
       actions.append(button(backText === 'Back' ? 'Back to ' + piece.returnTo : backText, onBack));
     directions.replaceChildren(
@@ -293,8 +311,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
         : []),
       ...(starting ? [el('small', {
         textContent: withMic
-          ? 'Start uses your mic. You can skip it for this lesson.'
-          : 'Start with mic remembers your choice for future songs.',
+          ? 'Start uses your mic. Start without mic gives you screen keys for this lesson.'
+          : 'We’ll remember your input. For the best practice, use a real piano or keyboard.',
       })] : []),
       actions,
     );
@@ -334,6 +352,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       modelBadge,
       remeasure,
       connect,
+      ...(lessonKeys ? [screenKeys, reminder] : []),
       message,
       loopText,
       stopLoop,
@@ -359,7 +378,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     wakeLock = null;
 
   const intro = lessonKeys
-    ? 'Play your piano with the mic or enable the keyboard in Coach.'
+    ? 'Use your piano with the microphone or MIDI.'
     : 'Allow the mic for this and future songs, or connect MIDI.';
   const say = (text) => {
     message.textContent = text;
@@ -647,6 +666,7 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
       pressed.clear();
       midi = access;
       coach.rememberMic(false);
+      rememberInput('midi');
       micButton.hidden = true;
       connect.textContent = 'Disconnect MIDI';
       function bind() {
@@ -715,6 +735,8 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     go.textContent = 'End run';
     const falling = lessonKeys && mode.value === 'Follow along' && coach.options.falling;
     keys.hidden = !lessonKeys || (!!(mic || midi) && !coach.options.keys && !falling);
+    screenKeys.hidden = true;
+    reminder.hidden = keys.hidden || !!(mic || midi);
     keys.classList.toggle('with-roll', falling);
     let next = 0,
       pulse = -5;
@@ -1056,6 +1078,9 @@ export function mountPlayer(host, { piece, onBack, onNext, onSkill, testing = fa
     }
     if (current) showCue(current.notes, barOf(current));
     else keys.hidden = true;
+    const canTap = lessonKeys && current && !(playing || opening || mic || midi);
+    screenKeys.hidden = !canTap || !keys.hidden;
+    reminder.hidden = !canTap || keys.hidden;
     listen.disabled = !current || calibrating || opening;
     mute.hidden = remeasure.hidden = !mic;
     modelBadge.hidden = !mic || !modelBadge.textContent;

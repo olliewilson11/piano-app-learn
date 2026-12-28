@@ -11,7 +11,7 @@ test('song courses limit the score, require a complete pass and persist across v
     await click(page, 'Practice Ode to Joy');
 
     await click(page, 'Start lesson');
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     await page.waitForFunction(() => window.__test);
     await page.evaluate(() => {
       for (let i = 0; i < 4; i++)
@@ -72,7 +72,7 @@ test('Free play opens scores, Practice opens song lessons and Daily workout keep
     await click(page, 'Back');
     await click(page, 'Practice Neon Tide');
     await click(page, 'Start lesson');
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     await page.locator('.keyboard .white').first().waitFor();
     await click(page, 'Back');
     assert.equal(await page.getByRole('searchbox').inputValue(), 'Neon Tide');
@@ -113,7 +113,7 @@ test('all 27 guided sections can be completed in sequence', async () => {
       const count = await course.locator('.chapter').count();
       await course.locator('.chapter button').first().click();
       for (let j = 0; j < count; j++) {
-        await click('Start');
+        await click('Start with screen keys');
         await page.waitForFunction(() => window.__test);
         const msg = await page.evaluate(() => {
           const node = document.querySelector('.directions');
@@ -150,7 +150,7 @@ test('Jingle Bells opens with instructions and keeps the current note when they 
     const dialog = page.getByRole('dialog', { name: 'Lesson instructions' });
     await dialog.waitFor();
     assert.match(await dialog.innerText(), /Bars 1–3 · Right hand/);
-    await tap('Start');
+    await tap('Score only');
     assert.equal(await dialog.isVisible(), false);
     const scoreHeight = () => page.locator('.score').evaluate((node) => node.clientHeight);
     const height = await scoreHeight();

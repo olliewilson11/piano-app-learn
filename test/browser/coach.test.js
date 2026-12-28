@@ -41,11 +41,11 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
     await click(page, 'Songs');
     await click(page, 'Practice Ode to Joy');
     await page.locator('.study-panel').locator('.chapter button').nth(3).click();
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     await page.waitForFunction(() => window.__test);
     await click(page, 'Controls');
     await click(page, 'Coach');
-    await page.getByText('Practice keyboard').click();
+    assert.equal(await page.getByRole('checkbox', {name: /Practice keyboard/}).isChecked(), true);
     await page.getByText('Falling notes').click();
     await click(page, 'Done');
     await click(page, 'C3');
@@ -66,7 +66,7 @@ test('touch chords wait for every key, settings persist and Hear note uses sampl
     await click(page, 'Back');
     await page.reload();
     await click(page, 'Resume lesson');
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     await page.locator('.keyboard .target').first().waitFor();
     assert.equal(await page.locator('.keyboard .target').count(), 2);
     await page.getByLabel('Practice mode').selectOption('Follow along');

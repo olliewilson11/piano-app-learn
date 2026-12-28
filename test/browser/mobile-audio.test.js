@@ -219,7 +219,7 @@ test('practice keyboard, Hear note, Echo and timed metronome play through the ph
       await openOnPhone(page, url);
       await tap(page, 'Practice Ode to Joy');
       await page.locator('.study-panel').locator('.chapter button').nth(3).tap();
-      await tap(page, 'Start');
+      await tap(page, 'Start with screen keys');
       await hear(page, 'C3');
       await hear(page, 'E4');
       await hear(page, 'Hear note');

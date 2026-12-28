@@ -157,7 +157,8 @@ test('a screen key followed by a piano note keeps microphone access and ignores 
           oscillator.stop(time + 0.46);
         };
       });
-      await studio.getByLabel('Piano input').selectOption('mic');
+      assert.equal(await studio.getByLabel('Piano input').inputValue(), 'mic');
+      await click('Enable mic');
       await studio.getByText(/Listening for one piano/).waitFor();
       await click('C4');
       assert.equal(await studio.getByLabel('Piano input').inputValue(), 'mic');

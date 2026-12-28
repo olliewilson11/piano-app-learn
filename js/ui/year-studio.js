@@ -44,7 +44,7 @@ export function yearStudio(session, pieces, progress, reload, stop) {
   list.append(text('small', 'Ten turns per skill. Continue with variations or take the check early after ten. Save whenever you need a break. Stop if your hands feel strained.'));
   const dialog = el('dialog', { className:'first-studio year-studio', attrs:{'aria-label':week.title} });
   panel.append(row(main(done ? 'Continue to song checks' : saved.some(Boolean) ? 'Resume lesson' : 'Start lesson',
-    panel.startSession), text('strong', 'Screen, mic or MIDI')), list, dialog);
+    panel.startSession), text('strong', 'Mic, MIDI or screen keys')), list, dialog);
 
   const status = el('div', { className:'studio-status', attrs:{role:'status'} });
   const meta = box('first-meta');
@@ -58,9 +58,9 @@ export function yearStudio(session, pieces, progress, reload, stop) {
       interruptDemo?.();
       if (input.select.value === 'mic') {
         input.close();
-        status.textContent = 'Microphone paused for sound check. Select it again to listen.';
+        status.textContent = 'Microphone paused for sound check. Tap Enable mic to resume.';
       }
-    }), input.select);
+    }), box('studio-choice', input.connection, input.select));
   dialog.append(box('studio-header', header, meta, meter), box('input-line', status, input.monitor), stage);
 
   function save() {
@@ -142,7 +142,7 @@ export function yearStudio(session, pieces, progress, reload, stop) {
     meter.value = Math.min(10, state.round);
     const heading = text('h2', title);
     heading.tabIndex = -1;
-    guide.replaceChildren(text('div', eyebrow, 'eyebrow'), heading, text('p', description, 'first-cue'));
+    guide.replaceChildren(text('div', eyebrow, 'eyebrow'), heading, text('p', description, 'first-cue'), input.reminder);
     desk.replaceChildren();
     dialog.scrollTop = 0;
     heading.focus({ preventScroll:true });

@@ -47,6 +47,25 @@ export function saveSettings(patch) {
   }
 }
 
+// Selecting a real instrument does not grant microphone access. Only a
+// successful connection or the explicit coach switch enables automatic use.
+export function preferredInput() {
+  const settings = coachSettings();
+  if (settings.autoMic) return 'mic';
+  return ['touch', 'midi'].includes(settings.pianoInput) ? settings.pianoInput : 'mic';
+}
+
+export function rememberInput(pianoInput) {
+  saveSettings({ pianoInput, autoMic: pianoInput === 'mic' });
+}
+
+export function pianoReminder() {
+  return el('small', {
+    className: 'piano-reminder',
+    textContent: 'Try a real piano for better finger control.',
+  });
+}
+
 // Keep the last actual attack visible until the next one. The score cue
 // may already be pointing at a different key by the time the player looks.
 export function pitchReadout() {
@@ -83,8 +102,8 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
     follow: true,
     feedback: true,
     repeat: false,
-    // Keep the score readable when a lesson opens on a phone held sideways.
-    keys: lessonKeys && !matchMedia('(orientation: landscape) and (max-height: 520px)').matches,
+    // Keep the score clear until screen keys are chosen.
+    keys: lessonKeys && preferredInput() === 'touch',
     tuning: 440,
     scale: 1,
     sensitivity: 1,
@@ -108,7 +127,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   function rememberMic(enabled) {
     if (options.autoMic === enabled) return;
     options.autoMic = autoMic.checked = enabled;
-    saveSetting('autoMic', enabled);
+    saveSettings({ autoMic: enabled, pianoInput: 'mic' });
   }
   autoMic.onchange = () => rememberMic(autoMic.checked);
   panel.append(el('label', {}, [
@@ -132,6 +151,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
       }), modelStatus]), toggle,
     ]));
   }
+  let keyboardToggle;
   for (const [id, label, help] of [
     [
       'heard',
@@ -175,6 +195,7 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   ]) {
     if (!lessonKeys && (id === 'keys' || id === 'falling')) continue;
     const toggle = el('input', { type: 'checkbox', checked: options[id] });
+    if (id === 'keys') keyboardToggle = toggle;
     toggle.onchange = () => {
       options[id] = toggle.checked;
       save(id);
@@ -254,7 +275,12 @@ export function makeCoach(refresh, measure, { lessonKeys, firstWeek }) {
   };
   panel.append(el('label', {}, ['Strike sensitivity', sensitivity]));
   panel.append(el('button', { className: 'primary', textContent: 'Done', onclick: () => panel.close() }));
-  return { panel, options, rememberMic, modelStatus };
+  function useScreen() {
+    options.keys = true;
+    if (keyboardToggle) keyboardToggle.checked = true;
+    refresh();
+  }
+  return { panel, options, rememberMic, modelStatus, useScreen };
 }
 
 // Keep the target chord in view, including keys outside the middle octaves.

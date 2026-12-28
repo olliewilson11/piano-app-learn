@@ -1,3 +1,5 @@
+import { policy } from '../tools/preview-headers.mjs';
+
 // Protect every Pages route, including asset URLs and the coach. The pilot is private by default.
 // A public launch needs a separately reviewed deployment and access policy.
 const denied = {
@@ -19,6 +21,7 @@ export async function onRequest({ request, env, next }) {
     });
   const response = await next();
   const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(policy)) headers.set(name, value);
   headers.set('X-Robots-Tag', 'noindex, nofollow');
   headers.set('Cache-Control', 'private, no-store');
   return new Response(response.body, { status: response.status, headers });

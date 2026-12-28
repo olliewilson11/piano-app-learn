@@ -24,7 +24,7 @@ test('preview follows the selected edition and Practice prepares a playable pass
     assert.equal(await preview.textContent(), 'Preview');
     await click(page, 'Practice Neon Tide');
     await click(page, 'Start lesson');
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     await page.waitForFunction(() => window.__test);
     assert.match(await page.locator('.bar-title').textContent(), /Beginner/);
     assert.equal(await page.locator('[data-staff="1"]').count(), 0);
@@ -199,7 +199,7 @@ test('an opted-in learner can start before the model replies and keep playing th
       await page.locator('input[type=file]').setInputFiles('pieces/starter.musicxml');
       await click(page, 'Practice starter');
       await click(page, 'Start lesson');
-      await click(page, 'Start');
+      await click(page, 'Start with screen keys');
       await page.waitForFunction(() => window.__test);
       assert.equal(await page.evaluate(() => performance.getEntriesByName('piano.import.local-ready').length), 1);
     } finally {

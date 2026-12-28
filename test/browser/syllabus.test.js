@@ -31,7 +31,7 @@ test('a theory round leads to the matching bars, previews and resumes the same s
       await click(page, 'Stop');
       await start.click();
       await page.getByText(/Skip to My Lou · Bars 1–3 · Right hand/).waitFor();
-      await click(page, 'Start');
+      await click(page, 'Start with screen keys');
       await page.waitForFunction(() => window.__test);
       await page.evaluate(() =>
         window.__test.verdict({ verdict: 'right', unchecked: [], missing: [], wrong: [] }),
@@ -68,7 +68,7 @@ test('standalone skill drills open the intended bars and save all 144 checkpoint
       if (l.independent) assert.equal(await page.getByRole('button', { name: 'Hear passage' }).count(), 0);
       await click(page, 'Play passage');
       await page.getByRole('dialog', { name: 'Lesson instructions' }).waitFor();
-      await click(page, 'Start');
+      await click(page, 'Start with screen keys');
       await page.waitForFunction(() => window.__test);
       assert.equal(await page.getByLabel('Playback tempo').inputValue(), String(l.bpm));
       if (l.independent) {
@@ -151,7 +151,7 @@ test('a saved independent attempt stays open after reload and ends at its own ex
       );
       const attempt = async (wrong) => {
         await click(page, 'Play passage');
-        await click(page, 'Start');
+        await click(page, 'Start with screen keys');
         await page.waitForFunction(() => window.__test);
         return page.evaluate((wrong) => {
           if (wrong) window.__test.verdict({ verdict: 'wrong', missing: [60], wrong: [64], unchecked: [] });

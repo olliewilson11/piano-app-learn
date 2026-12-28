@@ -13,7 +13,7 @@ export const days = [
     blocks: [
       workshop(
         'Meet the keyboard',
-        'Rest your feet, level your forearms and relax your shoulders. Stop if anything hurts. Find the pair of black keys. The white key just to their left is C. Tap it below, or choose your piano input above.',
+        'Rest your feet, level your forearms and relax your shoulders. Stop if anything hurts. Find the pair of black keys. The white key just to their left is C. Play it on your piano or use the keys below.',
         'Which landmark helps you find C?',
         ['Just left of two black keys', 'Between two black keys', 'Right of three black keys'],
         'Find a pair of black keys. C touches the left edge of that pair. The white key between them is D.',
@@ -91,7 +91,7 @@ export const days = [
       ),
       workshop(
         'Listen for direction',
-        'A pitch is how high or low a sound is. Say “up”, “down” or “same” between sounds. Sing or hum the shape softly before answering. Use Show notes if listening is difficult.',
+        'A pitch is how high or low a sound is. Hum the shape softly, then play it back. Use Show notes if listening is difficult.',
         'You hear E then D. Which way did the tune move?',
         ['Down', 'Up', 'Stayed still'],
         'D is one white key left of E. The pitch drops even when you play louder.',
@@ -453,7 +453,7 @@ export const days = [
         ['D', 'F', 'Nothing'],
         'The space for D is between these two lines. Keep finger 2 hovering.',
         [
-          ['echo', 'Sing before you play. Describe the first move as up, down or same.', 'CDE', 'EED'],
+          ['echo', 'Hum the pattern, then copy it on your piano.', 'CDE', 'EED'],
           ['echo', 'Find the repeated sound. Copy it with the same finger twice.', 'DEEF', 'FEED'],
           ['map', 'Compare a line-to-line skip with a space-to-space skip.', 'CECD', 'DFDE'],
           [
@@ -653,7 +653,7 @@ export const days = [
       ),
       workshop(
         'Write an answer',
-        'You can make a tune by changing only its ending. A question mark is a space for a note you choose on screen or with MIDI. Listen to your version afterwards. Ending on C often makes the answer feel settled here.',
+        'You can make a tune by changing only its ending. A question mark leaves space for you to play C, D or E. Listen to your version afterwards. Ending on C often makes the answer feel settled here.',
         'How can you make a related answer?',
         ['Keep the rhythm and change the ending', 'Always use identical notes', 'Lose the beat between bars'],
         'Keeping one feature makes a change easier to hear. Try changing the last two pitches.',
@@ -978,19 +978,4 @@ export function extraRound(block, index, trouble = {}) {
     modes.push(['fingers', 'Use the finger numbers to try a new order. Keep the other fingers relaxed.']);
   const [mode, cue] = modes[index % modes.length];
   return { mode, notes, cue: (focus ? 'Look out for ' + focus + '. ' : '') + cue };
-}
-
-// Ask for a prediction before the learner has heard an example. The letters
-// stay visible so this tests understanding rather than short-term memory.
-export function prediction(notes) {
-  const sounds = events(notes);
-  const a = sounds[0].letter,
-    b = sounds[1].letter;
-  const direction = pitches[b] - pitches[a];
-  const answer = direction > 0 ? 'Up' : direction < 0 ? 'Down' : 'Same';
-  const why =
-    direction === 0
-      ? 'Release ' + a + ' before playing it again.'
-      : b + ' sits to the ' + (direction > 0 ? 'right' : 'left') + ' of ' + a + '.';
-  return { answer, why };
 }

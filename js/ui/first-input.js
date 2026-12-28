@@ -2,17 +2,26 @@ import { openMic } from '../listen/mic.js';
 import { profileInput } from '../listen/profile.js';
 import { StepListener } from '../listen/stream.js';
 import { combinedInput } from '../listen/combined.js';
-import { combinedEnabled, coachSettings, pitchReadout, saveSetting } from './coach.js';
+import { combinedEnabled, coachSettings, pitchReadout, saveSetting, preferredInput, rememberInput, pianoReminder } from './coach.js';
 import { el } from './dom.js';
 
 // The current turn owns the expected note. Drop pending strikes during
 // demonstrations, tap-pad work, feedback and changes of input.
 export function pianoInput(strike, message) {
   const select = el('select', { attrs: { 'aria-label': 'Piano input' } }, [
-    el('option', { textContent: 'Screen keys', value: 'touch' }),
     el('option', { textContent: 'Microphone', value: 'mic' }),
     el('option', { textContent: 'MIDI piano', value: 'midi' }),
+    el('option', { textContent: 'Screen keys', value: 'touch' }),
   ]);
+  select.value = preferredInput();
+  const connection = el('button', { className: 'input-connect', onclick: () => choose(select.value) });
+  const reminder = pianoReminder();
+  function showChoice(pending = false) {
+    const touch = select.value === 'touch';
+    reminder.hidden = !touch;
+    connection.hidden = touch || pending || !!(mic || device);
+    connection.textContent = select.value === 'mic' ? 'Enable mic' : 'Connect MIDI';
+  }
   const settings = coachSettings();
   const heard = pitchReadout();
   const toggle = el('button', { className: 'text-link' });
@@ -34,6 +43,7 @@ export function pianoInput(strike, message) {
     device,
     listener,
     expected,
+    exploring = false,
     speakerTimer,
     ready = false;
   const combined = combinedInput(state => {
@@ -48,7 +58,7 @@ export function pianoInput(strike, message) {
     }
     if (event.type === 'unclear') heard.show([]);
     if (event.type !== 'verdict') return;
-    heard.show(event.heard, event.verdict === 'wrong');
+    heard.show(event.heard, !exploring && event.verdict === 'wrong');
     const detected = event.heard.length === 1 ? event.heard[0] : null;
     const different = event.wrong[0] ?? (detected !== expected ? detected : null);
     const note = event.verdict === 'right' && !event.unchecked.length ? expected : different;
@@ -57,19 +67,19 @@ export function pianoInput(strike, message) {
     if (note != null) strike(note, performance.now() - (listener.count / listener.rate - event.strike) * 1000);
     else message('I could not hear a clear note. Release the key and try again.');
   });
-  function expect(note) {
+  function expect(note, explore = false) {
     expected = note;
+    exploring = explore;
     listener?.expect(ready && !speakerTimer && note ? { notes: [note] } : null);
   }
-  // A learner using the mic can choose a creative note on screen, then
-  // return to the piano on the next beat without requesting access again.
+  // Silence recognition of the app’s own key sound without releasing access.
   function ignoreSpeaker() {
     if (!mic) return;
     listener.expect(null);
     clearTimeout(speakerTimer);
     speakerTimer = setTimeout(() => {
       speakerTimer = null;
-      expect(expected);
+      expect(expected, exploring);
     }, 650);
   }
   function close() {
@@ -82,22 +92,30 @@ export function pianoInput(strike, message) {
     select.title = '';
     mic?.close();
     mic = device = listener = null;
-    select.value = 'touch';
     monitor.hidden = true;
+    showChoice();
   }
   function fallback(reason) {
     close();
-    message(reason + ' Use the screen keys.');
+    select.value = 'touch';
+    showChoice();
+    message(reason + ' You can use screen keys.');
   }
   async function choose(choice) {
     close();
     select.value = choice;
-    if (choice !== 'mic') saveSetting('autoMic', false);
+    showChoice(true);
     const token = request;
-    if (choice === 'touch') return message('Tap the keyboard below.');
+    if (choice === 'touch') {
+      rememberInput('touch');
+      return message('');
+    }
     try {
       if (choice === 'midi') {
-        const access = await navigator.requestMIDIAccess();
+        if (coachSettings().autoMic) saveSetting('autoMic', false);
+        if (!navigator.requestMIDIAccess) return fallback('This browser doesn’t support MIDI.');
+        message('Connecting to your piano…');
+        const access = await navigator.requestMIDIAccess({ sysex: false });
         if (token !== request) return;
         device = [...access.inputs.values()][0];
         if (!device) return fallback('No MIDI piano found.');
@@ -106,10 +124,11 @@ export function pianoInput(strike, message) {
         };
         device.onmidimessage = ({ data, timeStamp }) => {
           if ((data[0] & 240) === 144 && data[2] > 0) {
-            if (expected) heard.show([data[1]], data[1] !== expected);
+            if (expected) heard.show([data[1]], !exploring && data[1] !== expected);
             strike(data[1], timeStamp);
           }
         };
+        rememberInput('midi');
         showMonitor();
         message('Connected to ' + device.name + '.');
       } else {
@@ -117,7 +136,6 @@ export function pianoInput(strike, message) {
         const stream = await openMic();
         if (token !== request) return stream.close();
         mic = stream;
-        saveSetting('autoMic', true);
         listener = new StepListener({
           sampleRate: mic.sampleRate,
           tuneCents: 1200 * Math.log2((settings.tuning || 440) / 440),
@@ -129,7 +147,8 @@ export function pianoInput(strike, message) {
         listener.calibrate();
         combined.attach(listener);
         combined.enable(combinedEnabled(coachSettings()));
-        mic.onEnded(() => fallback('Microphone stopped.'));
+        rememberInput('mic');
+        mic.onEnded(() => { if (stream === mic) fallback('Microphone stopped.'); });
         mic.onBlock((block) => {
           if (stream !== mic) return;
           block = input.prepare(block);
@@ -139,7 +158,7 @@ export function pianoInput(strike, message) {
           if (!ready && !listener.calibration) {
             ready = true;
             showMonitor();
-            expect(expected);
+            expect(expected, exploring);
             message('Listening for one piano key at a time.');
           }
         });
@@ -150,9 +169,63 @@ export function pianoInput(strike, message) {
       fallback(error.message === 'mic-denied' ? 'Microphone access is off.' : 'Could not connect.');
     }
   }
+  showChoice();
   select.onchange = () => choose(select.value);
   function restore() {
-    if (coachSettings().autoMic && !document.hidden) choose('mic');
+    select.value = preferredInput();
+    showChoice();
+    if (!document.hidden && (coachSettings().autoMic || select.value === 'midi')) choose(select.value);
   }
-  return { select, monitor, expect, ignoreSpeaker, close, restore };
+  return { listening: () => !!mic, select, connection, reminder, monitor, expect, ignoreSpeaker, close, restore };
+}
+
+// Short drills share a single input across questions. The music demonstration
+// owns the speaker until it finishes, even if the learner changes input.
+export function exerciseInput() {
+  const status = el('div', { className: 'input-message', attrs: { role: 'status' } });
+  let receive, target, demo;
+  const input = pianoInput(
+    (note) => { if (!demo && target != null) receive(note); },
+    (text) => { status.textContent = text; },
+  );
+  const node = el('div', { className: 'exercise-input' }, [
+    input.select, input.connection, input.monitor, status, input.reminder,
+  ]);
+  function bind(handler, note) {
+    receive = handler;
+    target = note;
+    input.expect(demo ? null : target);
+  }
+  async function demonstrate(play) {
+    const token = {};
+    demo = token;
+    input.expect(null);
+    try {
+      await play();
+    } finally {
+      if (token === demo) {
+        demo = null;
+        input.expect(target);
+      }
+    }
+  }
+  function pause() {
+    input.close();
+    status.textContent = '';
+  }
+  const hide = () => { if (document.hidden) pause(); };
+  document.addEventListener('visibilitychange', hide);
+  window.addEventListener('pagehide', pause);
+  function dispose() {
+    document.removeEventListener('visibilitychange', hide);
+    window.removeEventListener('pagehide', pause);
+    demo = null;
+    bind(null, null);
+    pause();
+  }
+  function tap() {
+    input.ignoreSpeaker();
+    if (input.monitor.hidden) input.reminder.hidden = false;
+  }
+  return { node, bind, demonstrate, pause, dispose, tap, restore: input.restore };
 }

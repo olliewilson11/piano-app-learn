@@ -81,7 +81,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
       await page.getByText(/D4 · Right hand · Index/).waitFor();
       await click(page, 'Stop study');
       await page.locator('.year-task.current').getByRole('button', { name: 'Practise' }).click();
-      await click(page, 'Start');
+      await click(page, 'Start with screen keys');
       await page.getByRole('button', { name: 'C4', exact: true }).waitFor();
       assert.equal(await page.locator('.keyboard .white').count(), 8);
       for (const name of 'C4 D4 E4 D4 C4 C4 E4 C4'.split(' ')) await click(page, name);
@@ -95,7 +95,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
       await page.locator('.year-task.current').getByRole('button', { name: 'Hear passage' }).click();
       await click(page, 'Stop');
       await page.locator('.year-task.current').getByRole('button', { name: 'Practise' }).click();
-      await click(page, 'Start');
+      await click(page, 'Start with screen keys');
       for (const name of 'C4 D4 E4 C4'.split(' ')) await click(page, name);
       await click(page, 'Back to session');
       await page.getByText(/Finish guided practice above/).waitFor();
@@ -107,7 +107,7 @@ test('a beginner can use the onscreen piano, resume a session and practise an ea
       for (const name of ['C4', 'D4', 'E4']) await click(page, name);
       await page.getByText('Echo complete').waitFor();
       await page.locator('.year-task.current').getByRole('button', { name: 'Practise' }).click();
-      await click(page, 'Start');
+      await click(page, 'Start with screen keys');
       assert.equal(await page.getByLabel('Practice mode').inputValue(), 'Learn');
       assert.equal(await page.getByRole('button', { name: 'Listen' }).count(), 0);
       await click(page, 'Piano year');
@@ -140,8 +140,7 @@ test('the final recital rejects silence and a slow take, then saves an accurate 
       });
     });
     await click(page, 'Open performance');
-    await click(page, 'Start');
-    await click(page, 'Connect MIDI');
+    await click(page, 'Start with MIDI');
     await page.getByText(/MIDI · Test MIDI/).waitFor();
     const perform = async (bpm, silent) => {
       if (!(await page.getByLabel('Playback tempo').isVisible())) await click(page, 'Controls');
@@ -206,7 +205,7 @@ test('rhythm replay and three clean bar repairs do not award a performance', asy
     await page.getByText(/Tap 2 came early/).waitFor();
     await page.locator('.year-tab').nth(4).click();
     await click(page, 'Open performance');
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     await page.evaluate(() => {
       const original = performance.now.bind(performance);
       let ms = 0;
@@ -218,7 +217,7 @@ test('rhythm replay and three clean bar repairs do not award a performance', asy
       });
     });
     await click(page, 'Practise bar 1');
-    await click(page, 'Start');
+    await click(page, 'Start with screen keys');
     await page.waitForFunction(() => window.__test);
     await page.evaluate(() => {
       for (let i = 0; i < 12; i++)

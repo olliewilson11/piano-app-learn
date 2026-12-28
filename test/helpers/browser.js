@@ -42,7 +42,7 @@ export function serve(prefix = '', fixtures = new Map()) {
  * mobile: use iPhone touch and viewport settings with the browser autoplay policy enabled.
  * prefix: serve the app under this path, such as '/piano', the way GitHub Pages serves a project site.
  */
-export async function withPage(fn, { fakeMicWav = null, prefix = '', mobile = false } = {}) {
+export async function withPage(fn, { fakeMicWav = null, prefix = '', mobile = false, firstVisit = false } = {}) {
   const server = await serve(prefix);
   const baseUrl = `http://127.0.0.1:${server.address().port}${prefix}`;
   const args = ['--no-sandbox',
@@ -56,6 +56,9 @@ export async function withPage(fn, { fakeMicWav = null, prefix = '', mobile = fa
     // of the download itself install their own higher-priority routes.
     await context.route(/^https:\/\/(cdn\.jsdelivr\.net|raw\.githubusercontent\.com)\//, route => route.abort());
     await context.grantPermissions(['microphone'], { origin: new URL(baseUrl).origin });
+    if (!firstVisit) await context.addInitScript(() => {
+      try { localStorage.setItem('piano-input-ack-v1', 'yes'); } catch {}
+    });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));

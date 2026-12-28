@@ -11,6 +11,8 @@ function post(body, code = 'pilot') {
   return onRequestPost({ request, env });
 }
 test('AI endpoint requires a valid pilot invite and accepts only bounded bar metrics', async () => {
+  const request = new Request('https://piano.test/api/coach', { method: 'POST' });
+  assert.equal((await onRequestPost({ request, env: {} })).status, 503);
   assert.equal((await post({ check: true }, 'wrong')).status, 403);
   assert.equal((await post({ check: true })).status, 200);
   assert.equal((await post({ bars: [['private title']] })).status, 400);

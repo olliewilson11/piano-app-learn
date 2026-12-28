@@ -3225,3 +3225,46 @@ html:has(.piano-setup[open]) { overflow: hidden; }
   .piano-setup[data-listening] .setup-hands { gap:5px; }
   .piano-setup[data-listening] .setup-hand .setup-diagram > span { height:53px; }
 }
+
+/* The first visit is the only full-size prompt. Keep later advice beside
+   the input choice, outside the question and its live feedback. */
+.input-welcome .setup-kicker { margin-bottom: 8px; }
+.exercise-input {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:6px 10px; padding:9px; margin:12px auto; border-radius:16px; background:var(--stand);
+}
+.exercise-input select, .input-connect {
+  border-radius:11px; min-height:40px; padding:6px 10px;
+  font:inherit; font-size:16px; border:1px solid var(--rule); color:var(--ink); background:white;
+}
+.input-connect { color:white; background:var(--teal); border:0; font-size:14px; font-weight:650; }
+.input-connect:hover { background:var(--teal-deep); }
+.input-message { width:100%; text-align:center; font-size:13px; color:var(--ink-soft); }
+.input-message:empty { display:none; }
+.exercise-input .input-monitor { margin:0; padding:0; flex-wrap:wrap; justify-content:center; }
+.input-line { flex-wrap:wrap; }
+.input-line .studio-status:not(:empty) { flex:1 1 124px; }
+.piano-reminder, .piano-year .piano-reminder, .theory .piano-reminder {
+  font-size:12px; line-height:1.35; font-weight:450; color:var(--ink-soft); text-align:center;
+}
+.first-guide .piano-reminder { display:block; margin:6px 0 0; text-align:left; -webkit-text-size-adjust:100%; }
+.player .piano-reminder { flex:1 1 160px; }
+.studio-choice { display:flex; align-items:center; overflow:clip; border-radius:11px; flex:none; }
+.studio-choice .input-connect {
+  background:#ccf7eb; color:#152d36; font-size:14px; padding-inline:10px;
+  border-radius:11px 0 0 11px;
+}
+.studio-choice .input-connect:not([hidden]) + select {
+  width:40px; padding:0; overflow:hidden; color:transparent; border-radius:0 11px 11px 0;
+  background-position:right 19px center, right 14px center;
+}
+.studio-choice option { color:white; }
+.studio-choice:focus-within { outline:2px solid #ffc96e; outline-offset:2px; }
+@media (max-height:360px) and (min-width:560px) {
+  .first-stage { padding-block:5px; }
+  .first-stage .first-desk { gap:3px; padding-block:4px; }
+  .first-stage .first-phase { line-height:1.15; }
+}
+.input-welcome::backdrop {
+  background:linear-gradient(145deg, #1d183cbc, #1918447a), url('../art/stage.webp') 62% 50% / cover;
+}

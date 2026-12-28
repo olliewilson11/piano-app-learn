@@ -11,7 +11,6 @@ import {
   moveHint,
   pitches,
   events,
-  prediction,
   timingError,
   extraRound,
   targetMs,
@@ -176,10 +175,10 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
     soundButton(() => {
       if (input.select.value === 'mic') {
         input.close();
-        notice.textContent = 'Microphone paused for sound check. Select Microphone to listen again.';
+        notice.textContent = 'Microphone paused for sound check. Tap Enable mic to resume.';
       }
     }),
-    input.select,
+    box('studio-choice', input.connection, input.select),
   );
   const meta = box('first-meta');
   const meter = el('progress', { max: 10, attrs: { 'aria-label': 'Practice turns completed' } });
@@ -226,7 +225,7 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
         ? checksDone
           ? label('strong', 'All five skills complete')
           : button('Continue song checks', goToCheck, 'primary')
-        : label('strong', 'Right hand · Screen, mic or MIDI'),
+        : label('strong', 'Right hand · Mic, MIDI or screen keys'),
     ),
     list,
     dialog,
@@ -319,6 +318,7 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
     guide.replaceChildren(label('div', step, 'eyebrow'), heading);
     heading.focus({ preventScroll: true });
     if (extra) guide.append(label('p', extra, 'first-cue'));
+    guide.append(input.reminder);
     desk.replaceChildren();
     dialog.scrollTop = 0;
   }
@@ -379,19 +379,23 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
         label('small', 'C sits on a short line. D sits just below the bottom line, E on it and F just above.'));
     } else {
       const landmark = !day && !index;
-      const detail = label('div', landmark ? 'Tap the blue C. Try D beside it.' :
+      const detail = label('div', landmark ? 'Play middle C. Try D beside it.' :
         'Try C, D and E with fingers 1, 2 and 3.', 'first-feedback');
       detail.setAttribute('role', 'status');
       const test = piano((n) => {
-        engage();
         input.ignoreSpeaker();
         tapPiano(n);
+        receive(n);
+      });
+      receive = (n) => {
+        engage();
         keyAccent(test, n);
         const letter = tones.find((k) => pitches[k] === n);
         detail.textContent = letter
           ? noteName(n) + ' · Right ' + fingers[finger(letter) - 1] + ' (' + finger(letter) + ')'
           : noteName(n) + (n === 72 ? ' · Higher C. Try the C at the left.' : ' · Try the first four white keys.');
-      });
+      };
+      input.expect(60, true);
       test.firstChild.classList.add('target');
       if (landmark) test.classList.add('landmark');
       desk.append(detail, test);
@@ -542,7 +546,7 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
         return ear
           ? 'Listen first. Start on ' + expected[0].letter + '.'
           : 'Watch first, then copy from memory.';
-      if (target()?.letter === '?') return 'Choose any white key from C to E. Tap below or use MIDI.';
+      if (target()?.letter === '?') return 'Play C, D or E. You choose the ending.';
       if (ear && !shown && !recorded.length) return 'Start on ' + target().letter + '. Copy what you heard.';
       if (mode === 'guide' || shown)
         return (
@@ -601,7 +605,9 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
           highlight && !pad && Number(key.dataset.midi) === pitches[current?.letter],
         );
       }
-      input.expect(!busy && !finished && armed && !pad ? pitches[current?.letter] : null);
+      const chooseNote = current?.letter === '?';
+      const nextPitch = chooseNote ? pitches.C : pitches[current?.letter];
+      input.expect(!busy && !finished && armed && !pad ? nextPitch : null, chooseNote);
       if (!model && !finished) {
         const prompt = !armed ? (entry ? 'Get ready' : 'Listen first') :
           (pad ? 'Tap along' : 'Your turn') + ' · ' + (times.length + 1) + ' of ' + expected.length;
@@ -717,7 +723,7 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
           return;
         }
         [...pulses.children].forEach((dot, j) => dot.classList.toggle('lit', i === j));
-        if (input.select.value !== 'mic') tapPiano(48);
+        if (!input.listening()) tapPiano(48);
         feedback.textContent = 'Count in  ·  ' + (i + 1) + ' / 4';
         setTimeout(() => beat(i + 1), Math.max(0, start + (i + 1) * beatMs - performance.now()));
       }
@@ -898,32 +904,6 @@ export function firstWeek(day, progress, reload, stop, checksDone) {
     desk.append(feedback, work, tools);
     if (count > core) guide.append(button('Take skill check', quiz, 'text-link'));
     paint();
-    if (count > core && mode === 'letters') {
-      const { answer, why } = prediction(notes);
-      armed = false;
-      input.expect(null);
-      work.hidden = tools.hidden = true;
-      status('Predict', 'waiting');
-      feedback.textContent = 'Which way do the first two sounds move?';
-      const options = box('year-row prediction');
-      for (const direction of ['Up', 'Same', 'Down']) {
-        const guess = button(direction, () => {
-          engage();
-          if (answer !== direction) {
-            guess.disabled = true;
-            feedback.textContent = why + ' Try again.';
-            return;
-          }
-          options.remove();
-          armed = true;
-          work.hidden = tools.hidden = false;
-          paint();
-          feedback.textContent = why + ' Now play the whole line.';
-        });
-        options.append(guess);
-      }
-      feedback.after(options);
-    }
   }
   return panel;
 }

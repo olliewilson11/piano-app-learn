@@ -169,12 +169,12 @@ test('on slow loads, starting a Home lesson shows progress above the phone bar',
       const rect = await status.boundingBox();
       const bar = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
       assert.ok(rect.y + rect.height <= bar.y + 1);
-      assert.equal(await button(page, 'Start').count(), 0);
+      assert.equal(await button(page, 'Start with screen keys').count(), 0);
     } finally {
       release();
     }
     const dialog = page.getByRole('dialog', { name: 'Lesson instructions' });
-    await dialog.getByRole('button', { name: 'Start', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Start with screen keys', exact: true }).click();
     await page.locator('.keyboard .white').first().waitFor();
     assert.deepEqual(errors, []);
   }, { mobile: true });

@@ -109,6 +109,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
     onDiagnostics();
   }, 'check');
   const setup = pianoSetup(host, () => {
+    overview.firstChild?.pauseInput?.();
     cancelOpening();
     study.stop();
   });
@@ -229,7 +230,7 @@ export function mountLibrary(host, { onOpen, onDiagnostics, skillSlug, snapshot 
   host.replaceChildren(
     el('header', { className: 'mast' }, [
       el('div', { className: 'wrap' }, [
-        brand, nav, el('div', { className: 'audio-tools' }, [soundButton(), check, setup.open]),
+        brand, nav, el('div', { className: 'audio-tools' }, [soundButton(() => overview.firstChild?.pauseInput?.()), check, setup.open]),
       ]),
     ]),
     el('div', { className: 'wrap library' }, [

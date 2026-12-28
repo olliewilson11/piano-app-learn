@@ -1,3 +1,4 @@
+import { exerciseInput } from './first-input.js';
 import { keyAccent } from './notes.js';
 import { songTransfer } from './syllabus.js';
 import { el } from './dom.js';
@@ -164,19 +165,19 @@ function picker(name, values, onchange) {
     values.map((value) => label('option', value)),
   );
 }
-function demonstrate(notes, message, answer = false, onStep = null) {
+function demonstrate(input, notes, message, answer = false, onStep = null) {
   primePlayback();
-  playSteps(
+  input.demonstrate(() => playSteps(
     notes.map((value, j) => ({
       t: j / 4,
       notes: [value].flat().map((midi) => ({ midi, duration: 0.2 })),
     })),
     { bpm: answer ? 100 : 88, onStep },
-  ).catch(() => {
+  )).catch(() => {
     message.textContent = 'Audio could not start. Tap again to retry.';
   });
 }
-function explanation(topic) {
+function explanation(topic, input) {
   const [title, intro, more, tip, examples] = lessons[topic];
   const message = status();
   return el('section', { className: 'concept' }, [
@@ -186,13 +187,13 @@ function explanation(topic) {
       label('summary', 'Explore with sound'),
       label('p', more),
       label('p', tip),
-      controls(...examples.map(([text, notes]) => button(text, () => demonstrate(notes, message)))),
+      controls(...examples.map(([text, notes]) => button(text, () => demonstrate(input, notes, message)))),
       message,
     ]),
   ]);
 }
 
-function quiz(topic, transfer) {
+function quiz(topic, transfer, input) {
   const [tip, prompts] = topics[topic];
   const queue = [...prompts];
   const ear = topic === 'Ear training';
@@ -221,11 +222,10 @@ function quiz(topic, transfer) {
     const listen = button(ear ? 'Hear interval' : 'Hear answer', () => {
       if (!ear && pos < answer.length) clean = false;
       for (const k of keys.children) k.disabled = false;
-      demonstrate(ear ? [60, ...answer] : answer, message, true);
+      input.bind(check, answer[pos]);
+      demonstrate(input, ear ? [60, ...answer] : answer, message, true);
     });
-    drawKeys(keys, [48, 72], false, new Set(), (n) => {
-      stopPlayback();
-      tapPiano(n);
+    function check(n) {
       if (pos === answer.length) return;
       if (n !== answer[pos]) {
         clean = false;
@@ -236,6 +236,7 @@ function quiz(topic, transfer) {
       keyAccent(keys, n);
       keys.querySelector('[data-midi="' + n + '"]').classList.add('pressed');
       pos++;
+      input.bind(check, answer[pos]);
       message.textContent = 'Correct · ' + names.slice(0, pos).join(' ');
       if (pos !== answer.length) return;
       feedback.textContent = reason || '';
@@ -246,8 +247,15 @@ function quiz(topic, transfer) {
         transfer.reveal();
         message.textContent += ' · ' + score + ' / ' + queue.length + ' first try without hints';
         next.textContent = 'Play again';
-        next.onclick = () => body.replaceWith(quiz(topic, transfer));
+        next.onclick = () => body.replaceWith(quiz(topic, transfer, input));
       }
+    }
+    input.bind(check, ear ? null : answer[pos]);
+    drawKeys(keys, [48, 72], false, new Set(), (n) => {
+      input.tap();
+      stopPlayback();
+      tapPiano(n);
+      check(n);
     });
     for (const k of keys.children) {
       k.disabled = ear;
@@ -269,7 +277,7 @@ function quiz(topic, transfer) {
   return body;
 }
 
-function techniquePractice(topic, pieces, open, exercise, transfer) {
+function techniquePractice(topic, pieces, open, exercise, transfer, input) {
   const arp = topic === 'Arpeggios';
   const tonic = picker('Tonic', tonics, draw);
   const form = picker('Scale type', arp ? ['major', 'minor'] : forms, draw);
@@ -295,13 +303,12 @@ function techniquePractice(topic, pieces, open, exercise, transfer) {
     const progress = el('progress', { value: 0, max: notes.length, attrs: { 'aria-label': 'Notes completed' } });
     const nameFor = (n) => notes.find((item) => item.midi === n)?.name ?? noteName(n);
     const next = () => {
+      input.bind(check, notes[index].midi);
       target.textContent = (index <= notes.length / 2 ? 'Up' : 'Down') + ' · Play ' + notes[index].name;
     };
     next();
     const replay = button('Try again', draw);
-    drawKeys(keys, [48, 72], false, new Set(), (n) => {
-      stopPlayback();
-      tapPiano(n);
+    function check(n) {
       if (index === notes.length) return;
       const wanted = notes[index];
       if (n !== wanted.midi) {
@@ -324,11 +331,18 @@ function techniquePractice(topic, pieces, open, exercise, transfer) {
         message.textContent = 'Correct · ' + wanted.name;
         next();
       } else {
+        input.bind(null, null);
         saveRound(topic, correct, notes.length, { root, form: form.value, title });
         transfer.reveal();
         target.textContent = title + ' complete';
         message.textContent = correct + ' / ' + notes.length + ' notes correct first try';
       }
+    }
+    drawKeys(keys, [48, 72], false, new Set(), (n) => {
+      input.tap();
+      stopPlayback();
+      tapPiano(n);
+      check(n);
     });
     for (const k of keys.children) {
       k.textContent = '';
@@ -336,6 +350,7 @@ function techniquePractice(topic, pieces, open, exercise, transfer) {
     }
     const hear = button('Hear pattern', () =>
       demonstrate(
+        input,
         notes.map((n) => n.midi),
         message,
         false,
@@ -574,6 +589,7 @@ function readingPractice(guide, change, selected, open, transfer) {
 }
 
 export function theory(topic, pieces, open, navigate) {
+  const input = exerciseInput();
   const transfer = songTransfer(pieces, navigate);
   loadPiano();
   const body = el('div');
@@ -595,13 +611,21 @@ export function theory(topic, pieces, open, navigate) {
     select.value = name;
     for (const item of links.children) item.setAttribute('aria-pressed', String(item.textContent === name));
     const guide = name === 'Level guide';
-    body.replaceChildren(guide ? label('h2', 'Find your level') : explanation(name));
-    if (guide || name === 'Sight-reading') body.append(readingPractice(guide, change, selected, open, transfer));
-    else if (name === 'Scales' || name === 'Arpeggios')
-      body.append(techniquePractice(name, pieces, open, exercise, transfer));
-    else {
-      transfer.suggest(name);
-      body.append(quiz(name, transfer));
+    const wasPlaying = body.contains(input.node);
+    input.bind(null, null);
+    body.replaceChildren(guide ? label('h2', 'Find your level') : explanation(name, input));
+    if (guide || name === 'Sight-reading') {
+      input.pause();
+      body.append(readingPractice(guide, change, selected, open, transfer));
+    } else {
+      body.append(input.node);
+      if (name === 'Scales' || name === 'Arpeggios')
+        body.append(techniquePractice(name, pieces, open, exercise, transfer, input));
+      else {
+        transfer.suggest(name);
+        body.append(quiz(name, transfer, input));
+      }
+      if (!wasPlaying) input.restore();
     }
     body.append(transfer.node);
     if (body.isConnected && body.getBoundingClientRect().top < 0) body.scrollIntoView();
@@ -614,6 +638,10 @@ export function theory(topic, pieces, open, navigate) {
     transfer.draw();
   };
   node.getTopic = () => select.value;
-  node.dispose = stopPlayback;
+  node.pauseInput = input.pause;
+  node.dispose = () => {
+    input.dispose();
+    stopPlayback();
+  };
   return node;
 }

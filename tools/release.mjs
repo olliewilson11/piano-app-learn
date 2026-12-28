@@ -1,3 +1,4 @@
+import { policy } from './preview-headers.mjs';
 // Produce a review inventory and an isolated static preview. No uploads.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -112,7 +113,12 @@ if (process.argv.includes('--build')) {
   );
   writeFileSync(
     dir + '/_headers',
-    "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Permissions-Policy: microphone=(self), midi=(self), camera=()\n  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'\n/sw.js\n  Cache-Control: no-cache\n",
+    '/*\n' + Object.entries(policy).map(([name, value]) => '  ' + name + ': ' + value + '\n').join('') +
+      '/sw.js\n  Cache-Control: no-cache\n',
   );
+  if (edition === 'preview') {
+    // All assets, including scores, must go through the private gate.
+    writeFileSync(dir + '/_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: [] }) + '\n');
+  }
   console.log(dir);
 }
