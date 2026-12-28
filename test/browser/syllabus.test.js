@@ -48,55 +48,58 @@ test('a theory round leads to the matching bars, previews and resumes the same s
   );
 });
 
-test('standalone skill drills open the intended bars and save all 144 checkpoints', { timeout: 200000 }, async () => {
-  await withPage(async (page, url, errors) => {
-    page.setDefaultTimeout(9000);
-    await page.goto(url + '/?test');
-    // Exercise all the content independently, including skills not currently
-    // suggested by a Theory topic. No course index is exposed to the player.
-    for (const l of checkpoints) {
-      if (l.stage === 'Guided') {
-        await page.evaluate((topic) => {
-          const state = { library: { ...history.state.library, page: 'Skill', topic } };
-          history.replaceState(state, '');
-          dispatchEvent(new PopStateEvent('popstate', { state }));
-        }, l.slug);
-        await page.getByRole('heading', { name: l.question, exact: true }).waitFor();
-        await click(page, l.options[0]);
+// Keep all three stages of every skill together. A separate browser per
+// level isolates saved progress and identifies which set of scores failed.
+for (const [level, drills] of Object.entries(Object.groupBy(checkpoints, l => l.level))) {
+  const name = `standalone skill drills open the intended bars and save all ${drills.length} ${level} checkpoints`;
+  test(name, { timeout: 200000 }, async () => {
+    await withPage(async (page, url, errors) => {
+      page.setDefaultTimeout(9000);
+      await page.goto(url + '/?test');
+      for (const l of drills) {
+        if (l.stage === 'Guided') {
+          await page.evaluate((topic) => {
+            const state = { library: { ...history.state.library, page: 'Skill', topic } };
+            history.replaceState(state, '');
+            dispatchEvent(new PopStateEvent('popstate', { state }));
+          }, l.slug);
+          await page.getByRole('heading', { name: l.question, exact: true }).waitFor();
+          await click(page, l.options[0]);
+        }
+        await page.locator('.syllabus-stages [aria-pressed="true"]').filter({ hasText: l.stage }).waitFor();
+        if (l.independent) assert.equal(await page.getByRole('button', { name: 'Hear passage' }).count(), 0);
+        await click(page, 'Play passage');
+        await page.getByRole('dialog', { name: 'Lesson instructions' }).waitFor();
+        await click(page, 'Start with screen keys');
+        await page.waitForFunction(() => window.__test);
+        assert.equal(await page.getByLabel('Playback tempo').inputValue(), String(l.bpm));
+        if (l.independent) {
+          assert.equal(await page.getByRole('button', { name: 'Hear note' }).count(), 0);
+          assert.equal(await page.getByRole('button', { name: 'Listen', exact: true }).count(), 0);
+          assert.doesNotMatch(await page.locator('.cue').textContent(), /Next/);
+        }
+        const result = await page.evaluate(() => {
+          const dialog = document.querySelector('.lesson-panel');
+          for (let i = 0; i < 800 && !dialog.open; i++)
+            window.__test.verdict({ verdict: 'right', unchecked: [], missing: [], wrong: [] });
+          return JSON.parse(localStorage.getItem('practice-v1') || '[]')[0];
+        });
+        assert.equal(result?.lesson, l.id, l.title);
+        assert.equal(result.lessonPassed, true, l.title);
+        assert.equal(result.hand, l.hand, l.title);
+        assert.equal(result.id, l.file === 'starter.musicxml' ? 'starter' : 'library:' + l.file);
+        assert.equal(result.bars, l.end - l.start + 1, l.title);
+        if (l.stage === 'Guided') await click(page, 'New song');
+        else if (!l.independent) await click(page, 'Independent check');
+        else {
+          await click(page, 'Finish exercise');
+          await page.getByText('Lesson complete ✓', { exact: true }).waitFor();
+        }
       }
-      await page.locator('.syllabus-stages [aria-pressed="true"]').filter({ hasText: l.stage }).waitFor();
-      if (l.independent) assert.equal(await page.getByRole('button', { name: 'Hear passage' }).count(), 0);
-      await click(page, 'Play passage');
-      await page.getByRole('dialog', { name: 'Lesson instructions' }).waitFor();
-      await click(page, 'Start with screen keys');
-      await page.waitForFunction(() => window.__test);
-      assert.equal(await page.getByLabel('Playback tempo').inputValue(), String(l.bpm));
-      if (l.independent) {
-        assert.equal(await page.getByRole('button', { name: 'Hear note' }).count(), 0);
-        assert.equal(await page.getByRole('button', { name: 'Listen', exact: true }).count(), 0);
-        assert.doesNotMatch(await page.locator('.cue').textContent(), /Next/);
-      }
-      const result = await page.evaluate(() => {
-        const dialog = document.querySelector('.lesson-panel');
-        for (let i = 0; i < 800 && !dialog.open; i++)
-          window.__test.verdict({ verdict: 'right', unchecked: [], missing: [], wrong: [] });
-        return JSON.parse(localStorage.getItem('practice-v1') || '[]')[0];
-      });
-      assert.equal(result?.lesson, l.id, l.title);
-      assert.equal(result.lessonPassed, true, l.title);
-      assert.equal(result.hand, l.hand, l.title);
-      assert.equal(result.id, l.file === 'starter.musicxml' ? 'starter' : 'library:' + l.file);
-      assert.equal(result.bars, l.end - l.start + 1, l.title);
-      if (l.stage === 'Guided') await click(page, 'New song');
-      else if (!l.independent) await click(page, 'Independent check');
-      else {
-        await click(page, 'Finish exercise');
-        await page.getByText('Lesson complete ✓', { exact: true }).waitFor();
-      }
-    }
-    assert.deepEqual(errors, []);
+      assert.deepEqual(errors, []);
+    });
   });
-});
+}
 
 test('old bookmarks open Piano year and every Theory topic links to a real passage', async () => {
   await withPage(async (page, url, errors) => {

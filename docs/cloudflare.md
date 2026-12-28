@@ -131,7 +131,10 @@ For each release, verify `main` still matches the approved SHA. Send the hook a 
 **macOS or Linux** — Open Terminal and run this command.
 
 ```bash
-bash -c 'read -rsp "Cloudflare deploy hook URL: " hook && echo && curl -fsS -X POST "$hook"'
+bash -c '
+  read -rsp "Cloudflare deploy hook URL: " hook && echo &&
+  curl -fsS -X POST "$hook"
+'
 ```
 
 **Windows** — Open PowerShell and run these lines.
